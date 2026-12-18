@@ -22,18 +22,19 @@ void tcApp::setup() {
     cornerSlider->setPos(60, 240);
     addChild(cornerSlider);
 
-    // Every RectNode has a mousePressed event. Listen to it to know about a click.
+    // A button's clicked event fires when the mouse goes down and comes up on it
     auto colorButton = addButton("Next color", 60);
-    colorListener = colorButton->mousePressed.listen(this, &tcApp::nextColor);
+    colorListener = colorButton->clicked.listen(this, &tcApp::nextColor);
 
     auto resetButton = addButton("Reset", 220);
-    resetListener = resetButton->mousePressed.listen(this, &tcApp::reset);
+    resetListener = resetButton->clicked.listen(this, &tcApp::reset);
 }
 
 shared_ptr<RectNodeButton> tcApp::addButton(const string& label, float x) {
     auto button = make_shared<RectNodeButton>();
     button->setRect(x, 330, 140, 44);
     button->label = label;
+    button->cornerRadius = 8;
     button->normalColor = Color(0.15f, 0.17f, 0.22f);
     button->hoverColor = Color(0.24f, 0.27f, 0.35f);
     button->pressColor = Color(0.35f, 0.60f, 0.95f);

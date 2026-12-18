@@ -42,9 +42,21 @@ class AppPchTests(unittest.TestCase):
 #error C must not receive the C++ PCH
 #endif
 #define APP_PCH_INCLUDED 1
+#ifdef TC_HOT_RELOAD_GUEST
+#define APP_PCH_GUEST 1
+#else
+#define APP_PCH_GUEST 0
+#endif
 ''', encoding='utf-8')
                 (src / 'main.cpp').write_text('''#if EXPECT_PCH && !defined(APP_PCH_INCLUDED)
 #error missing app PCH
+#endif
+#if EXPECT_PCH
+#ifdef TC_HOT_RELOAD_GUEST
+static_assert(APP_PCH_GUEST == 1);
+#else
+static_assert(APP_PCH_GUEST == 0);
+#endif
 #endif
 int main() { return 0; }
 ''', encoding='utf-8')
@@ -65,6 +77,7 @@ set(CMAKE_CXX_STANDARD 20)
 include("{(ROOT / 'core/cmake/trussc_app.cmake').as_posix()}")
 add_executable(app_pch main.cpp probe.c custom.cpp)
 add_library(guest SHARED main.cpp probe.c custom.cpp)
+target_compile_definitions(guest PRIVATE TC_HOT_RELOAD_BUILD TC_HOT_RELOAD_GUEST)
 foreach(target app_pch guest)
     target_include_directories(${{target}} PRIVATE "${{CMAKE_CURRENT_SOURCE_DIR}}")
     target_compile_definitions(${{target}} PRIVATE EXPECT_PCH=${{EXPECT_PCH}})

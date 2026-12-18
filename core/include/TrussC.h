@@ -467,6 +467,17 @@ namespace internal {
     inline float targetPixelScale() {
         return currentTarget().isFbo || pixelPerfectMode() ? 1.0f : windowDimensions(currentWindowContext()).dpiScale;
     }
+    // Snap a screen coordinate (logical units of the current target) to whole
+    // physical pixels. Screen-fixed bitmap text uses it for its top-left: the
+    // glyph atlas is sampled without filtering, so a block that starts half a
+    // pixel off the grid puts every sample on a texel boundary and each glyph
+    // (or pixel column / row) falls to either side on its own. Half a pixel
+    // goes towards +x / +y (floor, not round), so text moved by whole pixels
+    // keeps its spacing across zero.
+    inline float snapToTargetPixel(float v) {
+        const float scale = targetPixelScale();
+        return scale > 0 ? std::floor(v * scale + 0.5f) / scale : v;
+    }
     // Camera coordinates retain fractional logical extents at fractional DPI.
     inline Vec2 targetLogicalSize() {
         const auto& target = currentTarget();
@@ -1533,7 +1544,9 @@ inline void ensureFontAtlasForText(const std::string& text) {
 }
 
 // Draw bitmap string
-// screenFixed = true (default): fixed to screen (cancel rotation/scale)
+// For the (x, y) forms scale, alignment and screenFixed are independent:
+// screenFixed = true (default): fixed to screen (cancel rotation/scale); the
+//                               glyphs are `scale` times their normal pixel size
 // screenFixed = false: follow current matrix transformation (rotation/scale applied)
 inline void drawBitmapString(const std::string& text, Vec3 pos, bool screenFixed = true) {
     ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, screenFixed);
@@ -1544,23 +1557,30 @@ inline void drawBitmapString(const std::string& text, float x, float y, bool scr
 }
 
 // Draw bitmap string (with scale)
+// The Vec3 form is a billboard whose size follows perspective (see RenderContext)
 inline void drawBitmapString(const std::string& text, Vec3 pos, float scale) {
     ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, scale);
 }
 
-inline void drawBitmapString(const std::string& text, float x, float y, float scale) {
-    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale);
+inline void drawBitmapString(const std::string& text, float x, float y, float scale, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale, screenFixed);
 }
 
 // Draw bitmap string (with alignment)
 inline void drawBitmapString(const std::string& text, Vec3 pos,
-                              Direction h, Direction v) {
-    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, h, v);
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, pos, h, v, screenFixed);
 }
 
 inline void drawBitmapString(const std::string& text, float x, float y,
-                              Direction h, Direction v) {
-    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, h, v);
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, h, v, screenFixed);
+}
+
+// Draw bitmap string (with scale and alignment)
+inline void drawBitmapString(const std::string& text, float x, float y, float scale,
+                              Direction h, Direction v, bool screenFixed = true) {
+    ::trussc::internal::getDefaultContext().drawBitmapString(text, x, y, scale, h, v, screenFixed);
 }
 
 // Set text alignment
@@ -1637,10 +1657,13 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     const Vec2 offset = internal::bitmapAlignOffset(textWidth, textHeight, getTextAlignH(), getTextAlignV());
     const float offsetX = offset.x, offsetY = offset.y;
 
-    // Convert local coordinates to world coordinates (including offset)
+    // Convert the anchor to world coordinates, then align on screen (same rule
+    // as the screen-fixed drawBitmapString: the offset does not go through the
+    // matrix) and snap to whole pixels. The box below is placed from the
+    // snapped position, so it stays on its text.
     Mat4 currentMat = getMatrix();
-    float worldX = currentMat.m[0]*(x + offsetX) + currentMat.m[1]*(y + offsetY) + currentMat.m[3];
-    float worldY = currentMat.m[4]*(x + offsetX) + currentMat.m[5]*(y + offsetY) + currentMat.m[7];
+    float worldX = internal::snapToTargetPixel(currentMat.m[0]*x + currentMat.m[1]*y + currentMat.m[3] + offsetX);
+    float worldY = internal::snapToTargetPixel(currentMat.m[4]*x + currentMat.m[5]*y + currentMat.m[7] + offsetY);
 
     // Switch to ortho projection (same coordinate system as drawBitmapString)
     sgl_matrix_mode_projection();
@@ -1665,7 +1688,7 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     sgl_c4f(foreground.r, foreground.g, foreground.b, foreground.a);
     const float charH = bitmapfont::CELL_H;
     const float tabW  = bitmapfont::CELL_W * 8.0f;
-    float cursorX = worldX;
+    float cursorX = worldX + internal::bitmapLineOffset(text.data(), text.data() + text.size(), getTextAlignH(), offsetX);
     float cursorY = worldY;
 
     {
@@ -1673,7 +1696,7 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
         const char* pe = p + text.size();
         while (p < pe) {
             unsigned char b0 = (unsigned char)*p;
-            if (b0 == '\n') { ++p; cursorX = worldX; cursorY += lineHeight; continue; }
+            if (b0 == '\n') { ++p; cursorX = worldX + internal::bitmapLineOffset(p, pe, getTextAlignH(), offsetX); cursorY += lineHeight; continue; }
             if (b0 == '\t') { ++p; cursorX += tabW; continue; }
             if (b0 < 32)    { ++p; continue; }
             uint32_t cp = bitmapfont::utf8Decode(p, pe);
@@ -2318,7 +2341,8 @@ namespace internal {
     bool captureWindowAsync(
         const std::function<void(const CaptureReadback&)>& completion,
         const std::shared_ptr<CaptureStagingPool>& pool = nullptr,
-        const std::function<void()>& finished = {});
+        const std::function<void()>& finished = {},
+        int requestedWidth = 0);
 #endif
 }
 
@@ -2355,82 +2379,28 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline bool grabScreen(Pixels& o
 }
 
 namespace internal {
-    // Capture every path queued by saveScreenshot() on the CURRENT window's
-    // queue (WindowContext::pendingScreenshotPaths). Requests appended during
-    // the drain remain queued for the next drain. The common host tick calls
-    // this after the complete afterFrame notification, while that window's
-    // context and lastSwapchainDrawable are current, for main and secondaries
-    // on every rendering backend. Failures log via logError.
-    // Each window also answers the MCP requests aimed at it here
-    // (tc_get_screenshot / tc_save_screenshot with a window index): only
-    // inside its own tick is its drawable the one a readback sees (#243).
+    // Called with this window's finished drawable current, after afterFrame.
     inline void drainPendingScreenshots() {
         auto& ctx = currentWindowContext();
-        auto& queue = ctx.pendingScreenshotPaths;
-        // Snapshot before any stage that can log: saves queued from a callback
-        // during this drain wait for the next one.
-        const size_t count = queue.size();
         #ifndef __EMSCRIPTEN__
         mcp::internal::drainDeferredResponses(ctx.deferredResponseTarget, true, windowClockNow(), false);
         #endif
         captureScreenshots(ctx.asyncScreenshots);
-        if (count == 0) return;
-        for (size_t i = 0; i < count && i < queue.size(); ++i) {
-            // Logging callbacks may append without invalidating the local path.
-            auto path = std::move(queue[i]);
-            captureWindowToFile(path);
-        }
-        queue.erase(queue.begin(), queue.begin() + std::min(count, queue.size()));
     }
 }
 
 namespace internal {
-// App-authored captures use their existing queue. External requests use MCP's
-// admitted deferral path instead.
 inline bool queueScreenshot(const std::filesystem::path& path) {
-    auto* resolvedContext = findWindowApiContext();
-    if (!resolvedContext) return false;
-    std::filesystem::path resolved;
-#ifdef __EMSCRIPTEN__
-    auto name = internal::resolveScreenshotDownloadName(path);
-    if (!internal::prepareOutputPath(name, resolved, "Screenshot", true)) return false;
-#else
-    if (path.empty()) {
-        internal::reportSaveFailure(internal::saveFailure(getDataPath(path), "No file name in path"), "Screenshot");
-        return false;
-    }
-    const auto destination = internal::resolveScreenshotPath(path);
-    if (!internal::prepareOutputPath(destination, resolved, "Screenshot")) return false;
-#endif
-
-    resolvedContext->pendingScreenshotPaths.push_back(std::move(resolved));
-    resolvedContext->loop.redrawCount = std::max(resolvedContext->loop.redrawCount, 1);
-    return true;
+    auto* ctx = headless::isActive() ? nullptr : findWindowApiContext();
+    return submitScreenshot(ctx, path)->queued;
 }
-} // namespace internal
+}
 
-// Save a screenshot of the current frame to a file. Safe to call from anywhere
-// (setup/update/draw/event handlers): the actual capture is deferred to just
-// after present() and the complete events().afterFrame notification. A request
-// queued by an afterFrame listener captures that same finished frame. It always
-// grabs the fully-rendered frame — no black
-// captures on Linux when called inside draw().
-//
-// Returns true if the destination was prepared and the capture was queued;
-// false if the destination is inside the app bundle (with an Error naming
-// getUserDataPath()) or the parent directory could not be created (e.g. no write
-// permission). The rare failure of the deferred write itself (permission/disk
-// after the directory check) is reported via logError("Screenshot").
-// Relative paths resolve against the data path. The format comes from the
-// extension (case-insensitive): png/jpg/jpeg/bmp; macOS also writes tiff/tif/gif,
-// Windows also tga. Unsupported or missing extensions append .png and warn
-// with the actual destination and supported formats.
-//
-// Web: queue a canvas download (PNG/JPEG). Only the filename is used; an empty
-// name gets a timestamped default. Returns true when queued; encoded output is
-// handed to the browser (disk completion is not observable). Later failures
-// (including a tainted canvas) are logged. The browser may ask for permission
-// to allow multiple downloads.
+// Queue the requesting window's finished frame. Desktop GPU readback is
+// asynchronous; encoding and writing run on the Writer. The bool reports queue
+// acceptance. onScreenshotSave() reports success or failure on main in a later
+// frame, including rejected requests. Paths are prepared at submission.
+// Web submits a canvas download; browser disk completion is not observable.
 inline bool saveScreenshot(const std::filesystem::path& path) {
     return internal::queueScreenshot(path);
 }
@@ -3108,6 +3078,7 @@ inline void bindCursorImage(Cursor cursor, const Image& image,
 
 // TrussC custom shader
 #include "tc/gpu/tcStorageBuffer.h"
+#include "tc/gpu/tcIndexBuffer.h"
 #include "tc/gpu/tcShader.h"
 #include "tc/graphics/tcGlyphBatch.h"
 #include "tc/gpu/tcComputeShader.h"
@@ -3241,6 +3212,8 @@ inline void drawCone(float x, float y, float z, float radius, float height, int 
 
 #include "tc/types/tcLayerNode.h"
 #include "tc/types/tcViewportNode.h"
+#include "tc/types/tcCameraNode.h"
+#include "tc/types/tcOrbitMod.h"
 
 // TrussC headless mode (no window)
 #include "tc/app/tcHeadlessApp.h"

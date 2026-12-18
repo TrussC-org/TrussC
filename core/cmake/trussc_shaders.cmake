@@ -101,12 +101,13 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
         file(MAKE_DIRECTORY "${_TC_SHADERS_OUTPUT_DIR}")
     endif()
 
-    # Headers live in source folders shared by apps (core, addons). Generate
-    # into this build tree and copy only changed content: an unchanged header
-    # must keep its timestamp so another app's build cannot recompile core or
-    # relink a running hot reload host. Use a stamp OUTPUT with the header as
-    # a BYPRODUCT for every generator; Ninja restats each output independently.
+    # Headers may be shared by build trees. Check input content on every build:
+    # restored stamps can be newer than checkout sources, so mtimes alone do
+    # not establish that a header matches its shader. The script runs shdc only
+    # on a changed fingerprint and copies only changed header content.
     set(_TC_SHADER_TMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/tc_shaders/${_TC_TARGET}")
+    set(_TC_SHADER_CHECK_SCRIPT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tc_generate_shader.cmake")
+    set(_TC_SHADER_MANIFEST "include([==[${_TC_SHADER_CHECK_SCRIPT}]==])\n")
 
     # Shared shader blocks use a separate extension so they are not compiled
     # as programs. Rebuild consumers when an included block changes.
@@ -143,34 +144,27 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
         get_filename_component(_shader_rel_dir "${_shader_rel}" DIRECTORY)
         set(_shader_tmp_dir "${_TC_SHADER_TMP_DIR}/${_shader_rel_dir}")
         file(MAKE_DIRECTORY "${_shader_tmp_dir}")
-        # The stamp records successful generation even when content is unchanged.
-        # Keeping the shared header as a BYPRODUCT also protects it from CMake's
-        # changed-rule cleanup when another app configures with different paths.
         set(_shader_rule_output "${_shader_tmp_dir}/${_shader_name}.stamp")
-        set(_shader_byproducts "${_shader_tmp_dir}/${_shader_name}.h" "${_shader_out}")
-        # Reconfigure if a header is deleted, then invalidate its stamp.
-        # Make does not rebuild a missing BYPRODUCT on its own; this is harmless
-        # with Ninja, which also tracks the header as an output of the rule.
-        file(GLOB _shader_existing_header CONFIGURE_DEPENDS "${_shader_out}")
-        if(NOT _shader_existing_header)
-            file(REMOVE "${_shader_rule_output}")
-        endif()
-        list(APPEND _TC_SHADER_RULE_OUTPUTS "${_shader_rule_output}")
-        add_custom_command(
-            OUTPUT ${_shader_rule_output}
-            BYPRODUCTS ${_shader_byproducts}
-            COMMAND ${_TC_SOKOL_SHDC} -i ${_shader_src} -o ${_shader_name}.h -l ${_TC_SOKOL_SLANG} --ifdef
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_shader_name}.h ${_shader_out}
-            COMMAND ${CMAKE_COMMAND} -E touch "${_shader_rule_output}"
-            WORKING_DIRECTORY ${_shader_tmp_dir}
-            DEPENDS ${_shader_src} ${_TC_SHADER_INCLUDES} "${_TC_SOKOL_SHDC}"
-                "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
-            COMMENT "[${_TC_TARGET}] Compiling shader: ${_shader_name}"
-            VERBATIM
-        )
+        list(APPEND _TC_SHADER_RULE_OUTPUTS
+            "${_shader_rule_output}" "${_shader_tmp_dir}/${_shader_name}.h" "${_shader_out}")
+        string(APPEND _TC_SHADER_MANIFEST
+            "trussc_generate_shader(\n"
+            "  [==[${_shader_src}]==] [==[${_shader_out}]==]\n"
+            "  [==[${_shader_tmp_dir}]==] [==[${_shader_rule_output}]==]\n"
+            "  [==[${_TC_SOKOL_SHDC}]==] [==[${_TC_SOKOL_SLANG}]==]\n"
+            "  [==[${CMAKE_CURRENT_FUNCTION_LIST_FILE}]==] [==[${_TC_TARGET}]==]\n")
+        foreach(_include IN LISTS _TC_SHADER_INCLUDES)
+            string(APPEND _TC_SHADER_MANIFEST "  [==[${_include}]==]\n")
+        endforeach()
+        string(APPEND _TC_SHADER_MANIFEST ")\n")
     endforeach()
 
-    add_custom_target(${_TC_TARGET}_shaders_gen DEPENDS ${_TC_SHADER_RULE_OUTPUTS})
+    set(_TC_SHADER_MANIFEST_PATH "${_TC_SHADER_TMP_DIR}/generate.cmake")
+    file(GENERATE OUTPUT "${_TC_SHADER_MANIFEST_PATH}" CONTENT "${_TC_SHADER_MANIFEST}")
+    add_custom_target(${_TC_TARGET}_shaders_gen
+        COMMAND "${CMAKE_COMMAND}" -P "${_TC_SHADER_MANIFEST_PATH}"
+        BYPRODUCTS ${_TC_SHADER_RULE_OUTPUTS}
+        VERBATIM)
     # MSBuild hashes long default tlog names using the solution path (#1224).
     # A short, fixed name lets solutions sharing this build tree use one tlog.
     # Other generators ignore VS_GLOBAL_* properties.

@@ -41,9 +41,10 @@ protected:
             if (!pass.active()) return;
             Node::drawChildren();
         }
-        // Fbo pixels are premultiplied: opacity must modulate RGB and alpha.
+        // Texture::draw premultiplies the tint: pass straight white so opacity
+        // modulates the premultiplied Fbo's RGB and alpha exactly once.
         auto style = scopedStyle();
-        setColor(opacity_, opacity_, opacity_, opacity_);
+        setColor(1, 1, 1, opacity_);
         fbo_.draw(0, 0, getWidth(), getHeight());
     }
 

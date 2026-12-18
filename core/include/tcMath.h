@@ -1116,7 +1116,7 @@ inline float remap(float value, float inMin, float inMax, float outMin, float ou
 }
 
 // Sign
-inline float sign(float value) { return (value > 0) - (value < 0); }
+inline float sign(float value) { return float((value > 0) - (value < 0)); }
 
 // Fractional part
 inline float fract(float value) { return value - std::floor(value); }

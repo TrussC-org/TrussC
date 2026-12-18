@@ -103,8 +103,8 @@ class AddonWorkflowTests(unittest.TestCase):
             self.assertNotIn('paths', trigger)
             self.assertNotIn('paths-ignore', trigger)
         job = self.workflow['jobs']['addon-tests']
-        self.assertNotIn('if', job)
-        self.assertEqual(job['strategy']['matrix']['os'], ['ubuntu-latest', 'macos-latest'])
+        self.assertEqual(job['if'], "github.event_name != 'schedule'")
+        self.assertIn("github.event_name == 'pull_request'", job['strategy']['matrix']['os'])
         self.assertIn('needs.changes.outputs.addons', job['strategy']['matrix']['selected'][0])
         steps = job['steps']
         self.assertEqual(steps[0]['if'], "matrix.selected == '[]'")
@@ -122,7 +122,7 @@ class AddonWorkflowTests(unittest.TestCase):
             for docs in ('true', 'false'):
                 for result in ('success', 'skipped', 'failure', 'cancelled'):
                     env = dict(os.environ, EVENT_NAME=event, DOCS_ONLY=docs,
-                               **{key: 'success' for key in ('R_CHANGES', 'R_BUILD', 'R_ANDROID',
+                               **{key: 'success' for key in ('R_CHANGES', 'R_BUILD', 'R_CLI', 'R_ANDROID',
                                   'R_WEB', 'R_IOS', 'R_REF', 'R_HDR', 'R_RENDER')}, R_ADDONS=result)
                     proc = subprocess.run(['bash', '-eu', '-c', script], env=env,
                                           capture_output=True, text=True, encoding='utf-8')

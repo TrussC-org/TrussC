@@ -118,6 +118,138 @@ sg_swapchain dummySwapchain(void*) {
     result.sample_count = 1;
     return result;
 }
+// #1825: exercise real public draw paths without a window or GPU pixels.
+bool shaderTextureDrawProbe() {
+    DrawingWindowState state;
+    auto* previous = internal::currentWindowCtx();
+    auto& window = state.context;
+    internal::currentWindowCtx() = &window;
+    window.swapchainTarget.resources().context = sgl_default_context();
+    window.acquireSwapchain = dummySwapchain;
+    internal::ensureCurrentPass();
+    Shader shader;
+    bool ok = shader.load(descriptor);
+    Texture texture; texture.allocate(4, 4, 4, TextureUsage::Dynamic);
+    auto& draws = internal::currentTarget().deferredShaderDraws;
+    shader.setTexture(0, texture.getView(), texture.getSampler());
+    pushShader(shader);
+    const auto first = draws.size();
+    texture.drawSubsection(2, 3, 8, 10, 1, 1, 2, 2);
+    const bool routed = draws.size() == first + 1;
+    ok &= routed;
+    if (routed) {
+        const auto& vertices = draws.back().vertices;
+        ok &= vertices.size() == 4 && vertices[0].u == 0.25f && vertices[0].v == 0.25f &&
+              vertices[2].u == 0.75f && vertices[2].v == 0.75f &&
+              draws.back().bindings.views[0].id == texture.getView().id;
+    }
+    std::printf("SHADER TEXTURE routed=%d ok=%d\n", routed, ok);
+    for (auto mode : {PrimitiveMode::Triangles, PrimitiveMode::TriangleStrip, PrimitiveMode::TriangleFan}) {
+        for (bool indexed : {false, true}) for (bool textured : {false, true}) {
+            Mesh mesh; mesh.setMode(mode);
+            mesh.addVertex(0,0,0).addVertex(8,0,0).addVertex(0,8,0);
+            mesh.addTexCoord(0.25f,0.75f).addTexCoord(0.5f,0.25f).addTexCoord(0.75f,0.5f);
+            if (indexed) mesh.addIndex(2).addIndex(0).addIndex(1);
+            const auto before = draws.size();
+            if (textured) mesh.draw(texture); else mesh.draw();
+            bool uv = draws.size() == before + 1;
+            if (uv) {
+                const auto& vertices = draws.back().vertices;
+                const auto expected = mesh.getTexCoords()[indexed ? 2 : 0];
+                uv = !vertices.empty() && vertices[0].u == expected.x && vertices[0].v == expected.y;
+            }
+            std::printf("SHADER MESH mode=%d indexed=%d textured=%d uv=%d\n", int(mode), indexed, textured, uv);
+            ok &= uv;
+        }
+    }
+    // Unsupported shader topologies keep the pre-existing textured sgl fallback.
+    for (auto mode : {PrimitiveMode::Lines, PrimitiveMode::LineStrip, PrimitiveMode::LineLoop, PrimitiveMode::Points}) {
+        for (bool indexed : {false, true}) {
+            Mesh mesh; mesh.setMode(mode);
+            mesh.addVertex(0,0,0).addVertex(8,0,0).addVertex(0,8,0);
+            mesh.addTexCoord(0,0).addTexCoord(1,0).addTexCoord(0,1);
+            if (indexed) mesh.addIndex(2).addIndex(0).addIndex(1);
+            const auto queued = draws.size();
+            const int start = sgl_num_vertices();
+            mesh.draw(texture);
+            const int expected = mode == PrimitiveMode::LineLoop ? 4 : 3;
+            const bool retained = draws.size() == queued && sgl_num_vertices() - start == expected;
+            std::printf("TEXTURED FALLBACK mode=%d indexed=%d retained=%d\n", int(mode), indexed, retained);
+            ok &= retained;
+        }
+    }
+    // A draw argument does not replace an explicitly selected shader binding.
+    Texture otherTexture; otherTexture.allocate(2, 2, 4, TextureUsage::Dynamic);
+    Mesh bounded; bounded.addVertex(0,0,0).addVertex(8,0,0).addVertex(0,8,0);
+    bounded.draw(otherTexture);
+    ok &= draws.back().bindings.views[0].id == texture.getView().id;
+    // Exercise preflight without allocating a large input, including fan expansion.
+    auto& staging = internal::shaderWriter;
+    const auto capacity = staging.vertices.capacity();
+    const size_t limit = size_t(INT_MAX) / sizeof(ShaderVertex);
+    bool boundedCounts = !staging.prepare(limit + 1) && !staging.prepare(limit / 3 + 1, 3) &&
+        !staging.prepare((std::numeric_limits<size_t>::max)(), 3) && staging.vertices.capacity() == capacity;
+    ok &= boundedCounts;
+    std::printf("SHADER STAGING bounds=%d\n", boundedCounts);
+    // Fail the first staging allocation through each new public draw boundary.
+    for (int kind = 0; kind < 3; ++kind) {
+        bounded.setMode(kind == 2 ? PrimitiveMode::TriangleFan : PrimitiveMode::Triangles);
+        std::vector<ShaderVertex>().swap(staging.vertices);
+        const auto queued = draws.size();
+        bool escaped = false;
+        allocationsUntilFailure = 0;
+        try {
+            if (kind == 0) texture.draw(0,0); else bounded.draw(texture);
+        } catch (...) { escaped = true; }
+        allocationsUntilFailure = -1;
+        const bool contained = !escaped && draws.size() == queued;
+        ok &= contained;
+        std::printf("SHADER STAGING allocation kind=%d contained=%d\n", kind, contained);
+        const auto recovery = draws.size();
+        if (kind == 0) texture.draw(0,0); else bounded.draw(texture);
+        ok &= draws.size() == recovery + 1;
+    }
+    // An incremental writer failure drops the whole draw and resets at begin().
+    std::vector<ShaderVertex>().swap(staging.vertices);
+    const auto queued = draws.size();
+    staging.begin(PrimitiveType::Triangles);
+    allocationsUntilFailure = 0;
+    bool escaped = false;
+    try { staging.vertex(0,0,0); staging.vertex(1,0,0); staging.vertex(0,1,0); staging.end(); }
+    catch (...) { escaped = true; }
+    allocationsUntilFailure = -1;
+    ok &= !escaped && draws.size() == queued;
+    bounded.draw(texture);
+    ok &= draws.size() == queued + 1;
+    Mesh missing;
+    missing.addVertex(0,0,0).addVertex(8,0,0).addVertex(0,8,0);
+    missing.addTexCoord(0.9f,0.9f); // Incomplete UV arrays use the same fallback as textured meshes.
+    const auto beforeMissing = draws.size();
+    missing.draw();
+    bool zeroUv = draws.size() == beforeMissing + 1;
+    if (zeroUv) for (const auto& vertex : draws.back().vertices)
+        zeroUv &= vertex.u == 0 && vertex.v == 0;
+    ok &= zeroUv;
+    std::printf("SHADER MESH incomplete UV zero=%d\n", zeroUv);
+    Image image; image.allocate(2,2);
+    const auto beforeImage = draws.size(); image.draw(0,0);
+    const bool imageRouted = draws.size() == beforeImage + 1;
+    ok &= imageRouted;
+    popShader();
+    Fbo source; source.allocate(4,4); source.begin(1,1,1,1); source.end();
+    pushShader(shader);
+    const auto beforeFbo = draws.size(); source.draw(0,0);
+    const bool fboRouted = draws.size() == beforeFbo + 1;
+    ok &= fboRouted;
+    popShader();
+    const auto afterPop = draws.size(); texture.draw(0,0);
+    ok &= draws.size() == afterPop;
+    std::printf("SHADER IMAGE routed=%d FBO routed=%d final_ok=%d\n", imageRouted, fboRouted, ok);
+    window.swapchainTarget.endPass();
+    internal::currentWindowCtx() = previous;
+    sg_commit(); sgl_tc_context_reset(sgl_default_context());
+    return ok;
+}
 bool probe(bool parentFlush) {
     submittedDraws = 0;
     DrawingWindowState windowState; internal::WindowContext& window = windowState.context;
@@ -212,20 +344,34 @@ bool inheritedPipelineProbe() {
     Fbo fbo; fbo.allocate(16,16);
     bool ok = true;
     for (bool depth : {false,true}) {
-        setBlendMode(BlendMode::Add);
-        if (depth) enableDepthTest(); else disableDepthTest();
-        fbo.begin(0,0,0);
-        const auto role = internal::currentTarget().selectedPipeline;
-        setColor(1,0,0,0.5f); drawRect(0,0,16,16);
-        setColor(0,1,0,0.5f); drawRect(0,0,16,16);
-        fbo.end();
-        const bool correct = role == internal::fillSelection(BlendMode::Add, depth) &&
-            !appliedPipeline.depth.write_enabled &&
-            appliedPipeline.depth.compare == (depth ? SG_COMPAREFUNC_LESS_EQUAL : SG_COMPAREFUNC_ALWAYS) &&
-            appliedPipeline.colors[0].blend.src_factor_rgb == SG_BLENDFACTOR_SRC_ALPHA &&
-            appliedPipeline.colors[0].blend.dst_factor_rgb == SG_BLENDFACTOR_ONE;
-        std::printf("INHERITED PIPELINE depth=%d role=0x%x descriptor=%d expected=1\n",depth,unsigned(role.role),correct);
-        ok &= correct;
+        for (int selection = 0; selection < 3; ++selection) {
+            setBlendMode(BlendMode::Add);
+            if (depth) enableDepthTest(); else disableDepthTest();
+            fbo.begin(0,0,0);
+            // Fbo screen setup starts depth-tested, independently of the inherited
+            // logical depth flag. Explicit setters select a blend pipeline again.
+            if (selection == 1) {
+                if (depth) enableDepthTest(); else disableDepthTest();
+            } else if (selection == 2) {
+                setBlendMode(BlendMode::Add);
+            }
+            const bool pipelineDepth = selection == 0 || depth;
+            auto expected = internal::fillSelection(BlendMode::Add, pipelineDepth);
+            if (selection == 0) expected.role = internal::PipelineRole::Geometry3D;
+            const bool inheritedDepth = internal::currentTarget().depthTestEnabled == depth;
+            const auto role = internal::currentTarget().selectedPipeline;
+            setColor(1,0,0,0.5f); drawRect(0,0,16,16);
+            setColor(0,1,0,0.5f); drawRect(0,0,16,16);
+            fbo.end();
+            const bool correct = inheritedDepth && role == expected &&
+                !appliedPipeline.depth.write_enabled &&
+                appliedPipeline.depth.compare == (pipelineDepth ? SG_COMPAREFUNC_LESS_EQUAL : SG_COMPAREFUNC_ALWAYS) &&
+                appliedPipeline.colors[0].blend.src_factor_rgb == SG_BLENDFACTOR_SRC_ALPHA &&
+                appliedPipeline.colors[0].blend.dst_factor_rgb == SG_BLENDFACTOR_ONE;
+            const char* selections[] = {"begin", "depth", "blend"};
+            std::printf("INHERITED PIPELINE depth=%d selection=%s role=0x%x descriptor=%d expected=1\n",depth,selections[selection],unsigned(role.role),correct);
+            ok &= correct;
+        }
     }
     window.teardownTargets();
     internal::currentWindowCtx() = previous;
@@ -2424,6 +2570,9 @@ int main(int argc, char** argv) {
     hooks.apply_viewport = viewportApplied; hooks.apply_scissor_rect = scissorApplied; sg_install_trace_hooks(&hooks);
     if (!raiiPairsProbe()) return 1;
     internal::currentWindowCtx() = &fixture;
+    const bool shaderTextureDraws = shaderTextureDrawProbe();
+    if (argc == 2 && std::strcmp(argv[1], "--shader-texture") == 0)
+        return shaderTextureDraws ? 0 : 1;
     const bool textureUploads = textureUploadLayoutProbe();
     const bool closedWindows = closedWindowContextProbe();
     if (argc > 1 && std::strcmp(argv[1],"--closed-window") == 0) return closedWindows ? 0 : 1;
@@ -2477,7 +2626,7 @@ int main(int argc, char** argv) {
     const bool curveRollback = curveRollbackProbe();
     const bool retirementRestart = retirementRestartProbe();
     const bool shadowRestart = shadowDeviceRestartProbe();
-    const int result=textureUploads && strokeStyles && curveRollback && retirementRestart && closedWindows && targetStacks && shadowReplay && shadowRestart && teardown && inherited && replay && normal && flushed && failedLease && stores && pipelines && recipes && lazyResize && tickRestore && interleaved && parity && rawKinds && parking && shadowOwnership && shadowParking && capturePhase && foreignTeardown && retirement && growth && overflowWarning && rawFailure && resizeBeforeDraw && scissorLogical && destruction ? 0 : 1;
+    const int result=shaderTextureDraws && textureUploads && strokeStyles && curveRollback && retirementRestart && closedWindows && targetStacks && shadowReplay && shadowRestart && teardown && inherited && replay && normal && flushed && failedLease && stores && pipelines && recipes && lazyResize && tickRestore && interleaved && parity && rawKinds && parking && shadowOwnership && shadowParking && capturePhase && foreignTeardown && retirement && growth && overflowWarning && rawFailure && resizeBeforeDraw && scissorLogical && destruction ? 0 : 1;
     return result;
 }
 #else

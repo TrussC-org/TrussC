@@ -77,6 +77,8 @@ void encodingChecks() {
 }
 #ifndef __EMSCRIPTEN__
 struct CaptureApp : App {
+    bool saveFinished = false;
+    EventListener saveListener;
     EventListener listener;
     Pixels captured;
     const fs::path queuedPath = fs::current_path() / ".capture-straight-alpha-queued.png";
@@ -95,6 +97,9 @@ struct CaptureApp : App {
         check(label, correct);
     }
     void setup() override {
+        saveListener = onScreenshotSave().listen([this](ScreenshotSaveEventArgs& e) {
+            if (e.path == queuedPath) { check("queued save completes", bool(e.result)); saveFinished = true; }
+        });
         listener = events().afterFrame.listen([this] {
             if (completed) return;
             Pixels pixels;
@@ -104,7 +109,7 @@ struct CaptureApp : App {
                 checkPixels(pixels, "afterFrame pixels match window appearance and export alpha");
                 // Exercise the platform file path as well as direct Pixels.
                 const auto path = fs::current_path() / ".capture-straight-alpha.png";
-                check("captureWindowToFile succeeds", internal::captureWindowToFile(path));
+                check("screenshot encoder succeeds", internal::saveScreenshotPixels(pixels, path));
                 Pixels decoded;
                 check("saved PNG loads", static_cast<bool>(decoded.load(path)));
                 check("PNG and grabScreen have identical bytes", decoded.getTotalBytes() == pixels.getTotalBytes() &&
@@ -117,7 +122,7 @@ struct CaptureApp : App {
         });
     }
     void update() override {
-        if (!completed) return;
+        if (!completed || !saveFinished) return;
         Pixels decoded;
         check("queued saveScreenshot PNG loads", static_cast<bool>(decoded.load(queuedPath)));
         check("queued screenshot and grabScreen have identical bytes", decoded.getTotalBytes() == captured.getTotalBytes() &&

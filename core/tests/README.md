@@ -309,6 +309,15 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   Android NativeActivity has no argv route, so the standalone app runs the
   slot check by default and logs the samplerless SKIP to logcat's TrussC tag.
   On Linux, run with an explicitly numbered private Xvfb display.
+- `indexBufferDraw/` — `IndexBuffer` and `Shader::drawVertices(IndexBuffer, n)` (#1884).
+  Headless: an empty buffer, allocation refused without a GPU (one warning),
+  empty vectors refused, moves, and an unallocated draw that warns once and does
+  nothing. `allCoreTests indexBufferDraw --gpu-check` (in `display-test`) allocates
+  UInt16/UInt32 buffers, checks counts, clear, re-allocation and moves, then draws
+  an instanced 8x6-quad grid into an Fbo through the default, own-blend, scoped and
+  FullscreenShader paths. Each indexed draw must record the matching pipeline index
+  type and read back exactly the pixels of the equivalent non-indexed draw (UInt32
+  indices carry +65536). A buffer cleared after recording still draws.
 - `stringPatterns/` — empty substring patterns count as zero or leave the
   input unchanged (#405); replacements are left-to-right and nonoverlapping,
   including the internal timestamp helper. Covers deletion, growth, and many

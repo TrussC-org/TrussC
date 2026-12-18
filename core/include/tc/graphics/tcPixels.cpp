@@ -322,8 +322,13 @@ SaveResult Pixels::save(const fs::path& path) const {
 
     // Encode to memory first: an encode error leaves an existing file
     // untouched. The encoder follows the extension, whatever its case
-    // (.PNG, .Jpg); the file is written under the path as given.
+    // (PNG, JPG/JPEG, BMP, TGA); other extensions use PNG.
+    // The file is written under the path as given.
     auto ext = toLower(getFileExtension(savePath));
+    // Bound (format): TGA axes are unsigned 16-bit fields; reject dimensions above 65535.
+    if (ext == "tga" && (width_ > 65535 || height_ > 65535))
+        return internal::reportSaveFailure(internal::saveFailure(savePath,
+            "TGA dimensions exceed 65535"), "Pixels");
     struct Encoded { std::vector<unsigned char> bytes; bool failed = false; } encoded;
     auto append = [](void* ctx, void* d, int size) noexcept {
         auto& out = *static_cast<Encoded*>(ctx);
@@ -337,8 +342,10 @@ SaveResult Pixels::save(const fs::path& path) const {
         result = stbi_write_jpg_to_func(append, &encoded, width_, height_, channels_, data_, 90);
     } else if (ext == "bmp") {
         result = stbi_write_bmp_to_func(append, &encoded, width_, height_, channels_, data_);
+    } else if (ext == "tga") {
+        result = stbi_write_tga_to_func(append, &encoded, width_, height_, channels_, data_);
     } else {
-        // Default is PNG
+        // PNG is also the fallback for unrecognized or missing extensions.
         result = stbi_write_png_to_func(append, &encoded, width_, height_, channels_, data_, width_ * channels_);
     }
     // stb's void callback cannot cancel encoding. Discard partial bytes and

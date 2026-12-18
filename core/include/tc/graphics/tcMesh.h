@@ -636,6 +636,15 @@ public:
     // Draw with texture
     void draw(const Texture& texture) const {
         if (vertices_.empty()) return;
+        if (mode_ == PrimitiveMode::Points) {
+            drawNoLightingWithTexture(texture);
+            return;
+        }
+        if (hasNormals() && normals_.size() >= vertices_.size() &&
+            internal::currentWindowContext().currentMaterial) {
+            drawGpuPbrWithBaseColorTexture(&texture);
+            return;
+        }
         drawNoLightingWithTexture(texture);
     }
 
@@ -647,6 +656,21 @@ public:
     // Normal drawing without lighting
     void drawNoLighting() const {
         if (vertices_.empty()) return;
+
+        if (internal::isShaderActive()) {
+            size_t count = hasIndices() ? indices_.size() : vertices_.size();
+            size_t expansion = 1;
+            if (mode_ == PrimitiveMode::TriangleFan) {
+                count = hasIndices() && indices_.size() >= 3 ? indices_.size() : vertices_.size();
+                count = count >= 3 ? count - 2 : 0;
+                expansion = 3;
+            } else if (mode_ == PrimitiveMode::LineLoop) {
+                // Include the closing vertex without overflowing the input count.
+                if (count == (std::numeric_limits<size_t>::max)()) return;
+                ++count;
+            }
+            if (!internal::shaderWriter.prepare(count, expansion)) return;
+        }
 
         bool useColors = hasColors() && colors_.size() >= vertices_.size();
         bool useIndices = hasIndices();
@@ -692,6 +716,7 @@ public:
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
+                    writeTexCoord(writer, idx);
                     writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
                 }
             }
@@ -702,6 +727,7 @@ public:
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
+                writeTexCoord(writer, i);
                 writer.vertex(vertices_[i].x, vertices_[i].y, vertices_[i].z);
             }
         }
@@ -711,6 +737,12 @@ public:
 
     // Draw with lighting (CPU-side lighting calculation)
     void drawWithLighting() const {
+        drawWithLightingTexture(nullptr);
+    }
+
+private:
+    // CPU fallback keeps the per-draw texture and material/vertex RGBA.
+    void drawWithLightingTexture(const Texture* texture) const {
         if (mode_ == PrimitiveMode::Points) {
             drawNoLighting();
             return;
@@ -724,6 +756,7 @@ public:
         Material mat = baseMaterial;
         const Color& base = baseMaterial.getBaseColor();
 
+        if (texture) texture->bind();
         if (internal::isLineMesh(mode_)) sgl_begin_lines();
         else sgl_begin_triangles();
 
@@ -742,6 +775,10 @@ public:
                                    base.b * color.b, base.a * color.a));
             const Color litColor = calculateLighting(worldPos, worldNormal, mat);
 
+            if (texture) {
+                const Vec2 uv = idx < texCoords_.size() ? texCoords_[idx] : Vec2(0, 0);
+                sgl_t2f(uv.x, uv.y);
+            }
             sgl_c4f(litColor.r, litColor.g, litColor.b, litColor.a);
             sgl_v3f(localPos.x, localPos.y, localPos.z);
         };
@@ -760,11 +797,21 @@ public:
         }
 
         sgl_end();
+        if (texture) texture->unbind();
     }
 
+public:
     // Draw with texture (no lighting)
     void drawNoLightingWithTexture(const Texture& texture) const {
         if (vertices_.empty()) return;
+        if (internal::isShaderActive() &&
+            (mode_ == PrimitiveMode::Triangles || mode_ == PrimitiveMode::TriangleStrip ||
+             mode_ == PrimitiveMode::TriangleFan)) {
+            // Shader::setTexture selects custom shader bindings for triangles.
+            // Other topologies retain their existing textured sgl path.
+            drawNoLighting();
+            return;
+        }
 
         bool useColors = hasColors() && colors_.size() >= vertices_.size();
         bool useIndices = hasIndices();
@@ -895,6 +942,14 @@ public:
     }
 
 private:
+    void writeTexCoord(internal::VertexWriter& writer, size_t index) const {
+        const Vec2 uv = hasValidTexCoords() ? texCoords_[index] : Vec2(0, 0);
+        writer.texCoord(uv.x, uv.y);
+    }
+
+    // Per-draw override; never changes the active Material.
+    void drawGpuPbrWithBaseColorTexture(const Texture* texture) const;
+
     // Draw Triangle Fan as triangles
     void drawTriangleFan(bool useColors, bool useIndices) const {
         if (vertices_.size() < 3) return;
@@ -917,6 +972,7 @@ private:
                         } else {
                             writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                         }
+                        writeTexCoord(writer, idx);
                         writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
                     }
                 }
@@ -930,6 +986,7 @@ private:
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
+                    writeTexCoord(writer, j);
                     writer.vertex(vertices_[j].x, vertices_[j].y, vertices_[j].z);
                 }
             }
@@ -954,6 +1011,7 @@ private:
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
+                    writeTexCoord(writer, idx);
                     writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
                 }
             }
@@ -965,6 +1023,7 @@ private:
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
+                writeTexCoord(writer, idx);
                 writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
             }
         } else {
@@ -974,6 +1033,7 @@ private:
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
+                writeTexCoord(writer, i);
                 writer.vertex(vertices_[i].x, vertices_[i].y, vertices_[i].z);
             }
             // Close
@@ -982,6 +1042,7 @@ private:
             } else {
                 writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
             }
+            writeTexCoord(writer, 0);
             writer.vertex(vertices_[0].x, vertices_[0].y, vertices_[0].z);
         }
 

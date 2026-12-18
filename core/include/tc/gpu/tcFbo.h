@@ -1,6 +1,7 @@
 #pragma once
 #include "tc/utils/tcDebugName.h"
 #include "tc/utils/tcAnnotations.h"
+#include "tc/utils/internal/tcPixelAlpha.h"
 
 // =============================================================================
 // tcFbo.h - Framebuffer Object (off-screen rendering)
@@ -437,6 +438,11 @@ public:
         image.allocate(target_.width, target_.height, 4);
         bool result = readPixels(image.getPixelsData());
         if (result) {
+            if (curColorTex_().isPremultipliedAlpha()) {
+                internal::unpremultiplyRgba8(image.getPixelsData(),
+                    static_cast<std::size_t>(target_.width) * target_.height);
+            }
+            image.getTexture().setPremultipliedAlpha(false);
             image.setDirty();
             image.update();
         }
@@ -899,7 +905,7 @@ private:
         target_.scissorStack.clear();
     }
 
-    void beginInternal(float r, float g, float b, float a, bool doClear) {
+    void beginInternal(float r, float g, float b, float a, bool doClear, bool preserveDepth = false) {
         if (!allocated_) return;
         if (sg_query_view_state(depthAttView_) != SG_RESOURCESTATE_VALID ||
             sg_query_view_state(target_.sampleCount > 1 ? msaaColorAttView_ : curColorTex_().getAttachmentView()) != SG_RESOURCESTATE_VALID ||
@@ -967,13 +973,18 @@ private:
             target_.clearAction = {};
             target_.clearAction.colors[0].load_action = doClear ? SG_LOADACTION_CLEAR : SG_LOADACTION_LOAD;
             target_.clearAction.colors[0].clear_value = {r, g, b, a};
-            target_.clearAction.depth.load_action = SG_LOADACTION_CLEAR;
+            // Camera passes clear only their own viewport, or preserve depth.
+            // Public Fbo::begin keeps its existing full-depth-clear behavior.
+            target_.clearAction.depth.load_action = preserveDepth ? SG_LOADACTION_LOAD : SG_LOADACTION_CLEAR;
             target_.clearAction.depth.clear_value = 1;
             target_.clearAction.stencil.load_action = SG_LOADACTION_LOAD;
             internal::setupScreenFovWithSize(TAU / 8, float(target_.width), float(target_.height), 0, 0, false);
-            // Match the base: camera setup selects 3D; a fresh Fbo starts in
-            // the inherited 2D blend mode, including its logical depth flag.
-            internal::loadPipeline(internal::active2D(target_.currentBlendMode));
+            // Start depth-tested like the window's screen setup, while keeping
+            // the inherited blend mode. Explicit blend/depth calls still use
+            // the inherited logical depth flag, independently of this selection.
+            auto selection = internal::fillSelection(target_.currentBlendMode, true, target_.customBlendId);
+            selection.role = internal::PipelineRole::Geometry3D;
+            internal::loadPipeline(target_.immediatePipeline(selection));
             if (!internal::startPreparedTarget(target_, token)) {
                 target_.finalize = nullptr;
                 internal::popTarget(target_, token);
