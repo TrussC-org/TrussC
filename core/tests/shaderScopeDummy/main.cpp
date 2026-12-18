@@ -223,14 +223,17 @@ bool shaderTextureDrawProbe() {
     ok &= draws.size() == queued + 1;
     Mesh missing;
     missing.addVertex(0,0,0).addVertex(8,0,0).addVertex(0,8,0);
-    missing.addTexCoord(0.9f,0.9f); // Incomplete UV arrays use the same fallback as textured meshes.
+    missing.addTexCoord(0.9f,0.9f); // Incomplete UV arrays keep their prefix; missing UVs are (0, 0) (#1934).
     const auto beforeMissing = draws.size();
     missing.draw();
-    bool zeroUv = draws.size() == beforeMissing + 1;
-    if (zeroUv) for (const auto& vertex : draws.back().vertices)
-        zeroUv &= vertex.u == 0 && vertex.v == 0;
+    bool zeroUv = draws.size() == beforeMissing + 1 && draws.back().vertices.size() == 3;
+    if (zeroUv) {
+        const auto& vertices = draws.back().vertices;
+        zeroUv &= vertices[0].u == 0.9f && vertices[0].v == 0.9f;
+        zeroUv &= vertices[1].u == 0 && vertices[1].v == 0 && vertices[2].u == 0 && vertices[2].v == 0;
+    }
     ok &= zeroUv;
-    std::printf("SHADER MESH incomplete UV zero=%d\n", zeroUv);
+    std::printf("SHADER MESH incomplete UV prefix=%d\n", zeroUv);
     Image image; image.allocate(2,2);
     const auto beforeImage = draws.size(); image.draw(0,0);
     const bool imageRouted = draws.size() == beforeImage + 1;
