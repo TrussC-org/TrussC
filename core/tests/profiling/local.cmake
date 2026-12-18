@@ -36,7 +36,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     add_dependencies(${PROJECT_NAME} profilingFixtures)
 endif()
 # A separate guest TU exercises the same accessor branch as hot-reload DLLs.
+# Its guest define differs from the app PCH; compile this fixture without it.
 target_sources(${PROJECT_NAME} PRIVATE
     "$<$<NOT:$<CONFIG:Release,MinSizeRel>>:${CMAKE_CURRENT_LIST_DIR}/fixtures/scopeGuest.cpp>")
 set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/fixtures/scopeGuest.cpp" PROPERTIES
-    COMPILE_DEFINITIONS TC_HOT_RELOAD_GUEST)
+    COMPILE_DEFINITIONS TC_HOT_RELOAD_GUEST
+    SKIP_PRECOMPILE_HEADERS ON)

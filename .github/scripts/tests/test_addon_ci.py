@@ -103,7 +103,7 @@ class AddonWorkflowTests(unittest.TestCase):
             self.assertNotIn('paths', trigger)
             self.assertNotIn('paths-ignore', trigger)
         job = self.workflow['jobs']['addon-tests']
-        self.assertNotIn('if', job)
+        self.assertEqual(job['if'], "github.event_name != 'schedule'")
         self.assertIn("github.event_name == 'pull_request'", job['strategy']['matrix']['os'])
         self.assertIn('needs.changes.outputs.addons', job['strategy']['matrix']['selected'][0])
         steps = job['steps']

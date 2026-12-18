@@ -388,7 +388,7 @@ class WorkflowTests(unittest.TestCase):
     def test_aggregate_gate_for_each_event_and_result(self):
         workflow = yaml.load((ROOT/'.github/workflows/build.yml').read_text(encoding="utf-8"),Loader=yaml.BaseLoader)
         script = workflow['jobs']['ci-ok']['steps'][0]['run']
-        for event in ('push','workflow_dispatch','pull_request','merge_group'):
+        for event in ('workflow_dispatch','pull_request','merge_group'):
             for result in ('success','skipped','failure','cancelled'):
                 for docs in ('true','false'):
                     env = dict(driver.os.environ, EVENT_NAME=event, DOCS_ONLY=docs,

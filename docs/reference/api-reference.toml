@@ -18317,6 +18317,12 @@ description.en = "Represents a PBR surface material using the glTF-compatible me
 description.ja = "glTF 互換の metallic-roughness 方式による PBR 表面マテリアルを表す。"
 description.ko = "glTF 호환 metallic-roughness 방식의 PBR 표면 재질을 나타낸다."
 details.en = '''
+- GPU PBR defaults to `AlphaMode::Opaque`. `Cutout` discards alpha below `getAlphaCutoff()` (default `0.5`); alpha is base color × vertex color × base color texture. Cutout shadows use the same alpha. `Blend` enables alpha blending and depth testing, with depth writes off; it casts a full opaque shadow (there is no API for partial Blend shadows). Opaque and Cutout test and write depth.
+- Blend meshes are not sorted automatically; draw opaque objects first, then Blend objects back to front.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - Call `setMaterial(material)` to select it for subsequent mesh draws in the current window, and `clearMaterial()` to stop using it. `Mesh::draw` uses GPU PBR when a material and enough vertex normals are available; point meshes use their separate rendering path.
 - Defaults are base color `Color(0.8f, 0.8f, 0.8f, 1.0f)`, metallic `0`, roughness `0.5`, ambient occlusion `1`, black emissive color, and emissive strength `0`.
 - Setters clamp metallic and ambient occlusion to `[0, 1]`, roughness to `[0.045, 1]`, and emissive strength to a nonnegative value. GPU PBR uses color components directly as linear values without automatic sRGB conversion.
@@ -18327,6 +18333,12 @@ details.en = '''
 - GPU rendering evaluates Cook–Torrance GGX lighting per fragment. `calculateLighting` provides a separate CPU Phong approximation using the material's parameters.
 '''
 details.ja = '''
+- GPU PBR の既定値は `AlphaMode::Opaque` です。`Cutout` はベース色 × 頂点色 × ベース色テクスチャのアルファが `getAlphaCutoff()`（既定値 `0.5`）未満なら破棄し、影にも同じアルファを使います。`Blend` はアルファブレンドと深度判定を有効にし、深度を書き込まず、完全に不透明な影を落とします（Blend の部分的な影を指定する API はありません）。Opaque と Cutout は深度の判定と書き込みを行います。
+- Blend メッシュは自動で並べ替えません。不透明な物体の後に、Blend の物体を奥から手前へ描画してください。
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - `setMaterial(material)` で現在のウィンドウの以降のメッシュ描画に設定し、`clearMaterial()` で使用を解除します。`Mesh::draw` はマテリアルと十分な数の頂点法線がある場合に GPU PBR を使います。点メッシュは専用の描画経路を使います。
 - 初期値はベース色が `Color(0.8f, 0.8f, 0.8f, 1.0f)`、金属度が `0`、粗さが `0.5`、アンビエントオクルージョンが `1`、発光色が黒、発光強度が `0` です。
 - セッターは金属度とアンビエントオクルージョンを `[0, 1]`、粗さを `[0.045, 1]`、発光強度をゼロ以上に制限します。GPU PBR は色成分を線形値としてそのまま使い、自動的な sRGB 変換は行いません。
@@ -18337,6 +18349,12 @@ details.ja = '''
 - GPU 描画はフラグメントごとに Cook–Torrance GGX のライティングを計算します。`calculateLighting` は、マテリアルのパラメーターを使う別の CPU Phong 近似計算を提供します。
 '''
 details.ko = '''
+- GPU PBR의 기본값은 `AlphaMode::Opaque`입니다. `Cutout`은 기본 색상 × 정점 색상 × 기본 색상 텍스처의 알파가 `getAlphaCutoff()`(기본값 `0.5`)보다 작으면 버리며 그림자에도 같은 알파를 사용합니다. `Blend`는 알파 블렌딩과 깊이 판정을 켜고 깊이 기록을 끄며 완전히 불투명한 그림자를 만듭니다(Blend의 부분 그림자 API는 없습니다). Opaque와 Cutout은 깊이를 판정하고 기록합니다.
+- Blend 메시는 자동 정렬되지 않습니다. 불투명 물체를 먼저 그리고 Blend 물체를 뒤에서 앞으로 그리세요.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - `setMaterial(material)`로 현재 윈도우의 이후 메쉬 렌더링에 설정하고 `clearMaterial()`로 사용을 해제합니다. `Mesh::draw`는 재질과 충분한 정점 법선이 있으면 GPU PBR을 사용합니다. 점 메쉬는 별도 렌더링 경로를 사용합니다.
 - 초기값은 기본 색상 `Color(0.8f, 0.8f, 0.8f, 1.0f)`, 금속성 `0`, 거칠기 `0.5`, 앰비언트 오클루전 `1`, 검은 발광 색상, 발광 강도 `0`입니다.
 - 세터는 금속성과 앰비언트 오클루전을 `[0, 1]`, 거칠기를 `[0.045, 1]`, 발광 강도를 0 이상으로 제한합니다. GPU PBR은 색상 성분을 선형 값으로 그대로 사용하며 자동 sRGB 변환을 수행하지 않습니다.
@@ -60835,11 +60853,17 @@ description.en = "Selects a material for subsequent mesh drawing."
 description.ja = "以降のメッシュ描画に使うマテリアルを選択する。"
 description.ko = "이후 메시 그리기에 사용할 재질을 선택한다."
 details.en = '''
+- GPU PBR defaults to `AlphaMode::Opaque`. `Cutout` discards alpha below `getAlphaCutoff()` (default `0.5`); alpha is base color × vertex color × base color texture. Cutout shadows use the same alpha. `Blend` enables alpha blending and depth testing, with depth writes off; it casts a full opaque shadow (there is no API for partial Blend shadows). Opaque and Cutout test and write depth.
+- Blend meshes are not sorted automatically; draw opaque objects first, then Blend objects back to front.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - Accepts a `Material&` and selects it in the current window. Ordinary `Mesh::draw()` uses GPU PBR when the mesh has a normal for every vertex; point meshes use their separate drawing path.
 - Selection stores the object's address without copying or owning it. Keep it at a stable address while selected; subsequent draws read its current values. Destroying it clears matching selections in all window contexts.
 - The selection persists until another material is selected or `clearMaterial()` is called; clearing does not restore an earlier selection.
-- Lit drawing is opaque and always tests and writes depth; `enableDepthTest()`, `disableDepthTest()` and the blend mode do not apply to it. Call `clearMaterial()` before drawing that should follow them.
+- GPU PBR uses the Material alpha mode instead of the global depth flag and blend mode. Call `clearMaterial()` before drawing that should follow those flags.
 ```cpp
 void tcApp::draw() {
     cam.begin();
@@ -60853,11 +60877,17 @@ void tcApp::draw() {
 ```
 '''
 details.ja = '''
+- GPU PBR の既定値は `AlphaMode::Opaque` です。`Cutout` はベース色 × 頂点色 × ベース色テクスチャのアルファが `getAlphaCutoff()`（既定値 `0.5`）未満なら破棄し、影にも同じアルファを使います。`Blend` はアルファブレンドと深度判定を有効にし、深度を書き込まず、完全に不透明な影を落とします（Blend の部分的な影を指定する API はありません）。Opaque と Cutout は深度の判定と書き込みを行います。
+- Blend メッシュは自動で並べ替えません。不透明な物体の後に、Blend の物体を奥から手前へ描画してください。
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - `Material&` を受け取り、現在のウィンドウで選択します。通常の `Mesh::draw()` は、すべての頂点に法線がある場合に GPU で PBR 描画します。点のメッシュは専用の描画処理を使います。
 - オブジェクトをコピー・所有せず、そのアドレスを保存します。選択中はアドレスが変わらない場所に保持してください。以降の描画では現在の値を読み取り、破棄するとすべてのウィンドウの該当する選択を解除します。
 - 別のマテリアルを選択するか `clearMaterial()` を呼ぶまで選択を保持します。解除しても以前の選択には戻りません。
-- 光を使う描画は不透明で、常に深度の判定と書き込みを行います。`enableDepthTest()`、`disableDepthTest()`、ブレンドモードは適用されません。これらに従わせたい描画の前に `clearMaterial()` を呼んでください。
+- GPU PBR はグローバルの深度フラグとブレンドモードの代わりに Material のアルファモードを使います。これらのフラグに従わせる描画の前に `clearMaterial()` を呼んでください。
 ```cpp
 void tcApp::draw() {
     cam.begin();
@@ -60871,11 +60901,17 @@ void tcApp::draw() {
 ```
 '''
 details.ko = '''
+- GPU PBR의 기본값은 `AlphaMode::Opaque`입니다. `Cutout`은 기본 색상 × 정점 색상 × 기본 색상 텍스처의 알파가 `getAlphaCutoff()`(기본값 `0.5`)보다 작으면 버리며 그림자에도 같은 알파를 사용합니다. `Blend`는 알파 블렌딩과 깊이 판정을 켜고 깊이 기록을 끄며 완전히 불투명한 그림자를 만듭니다(Blend의 부분 그림자 API는 없습니다). Opaque와 Cutout은 깊이를 판정하고 기록합니다.
+- Blend 메시는 자동 정렬되지 않습니다. 불투명 물체를 먼저 그리고 Blend 물체를 뒤에서 앞으로 그리세요.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - `Material&`를 받아 현재 창에서 선택합니다. 일반적인 `Mesh::draw()`는 모든 정점에 법선이 있으면 GPU PBR로 그립니다. 점 메시는 별도의 그리기 경로를 사용합니다.
 - 객체를 복사하거나 소유하지 않고 주소를 저장합니다. 선택된 동안 주소가 바뀌지 않는 곳에 보관하세요. 이후 그리기는 현재 값을 읽으며, 객체를 파괴하면 모든 창의 해당 선택을 해제합니다.
 - 다른 재질을 선택하거나 `clearMaterial()`을 호출할 때까지 선택을 유지합니다. 해제해도 이전 선택은 복원하지 않습니다.
-- 조명을 사용하는 그리기는 불투명하며 항상 깊이를 판정하고 기록합니다. `enableDepthTest()`, `disableDepthTest()`, 블렌드 모드는 적용되지 않습니다. 이들을 따라야 하는 그리기 전에 `clearMaterial()`을 호출하세요.
+- GPU PBR은 전역 깊이 플래그와 블렌드 모드 대신 Material 알파 모드를 사용합니다. 전역 플래그를 따를 그리기 전에 `clearMaterial()`을 호출하세요.
 ```cpp
 void tcApp::draw() {
     cam.begin();
@@ -82494,3 +82530,33 @@ category = "scene_graph"
 description.en = "Accepts CameraNode owners; rejects other types with a warning through the Mod policy hook."
 description.ja = "Mod の制約フックで CameraNode を許可し、それ以外は警告して拒否します。"
 description.ko = "Mod 정책 훅으로 CameraNode 소유자를 허용하고 다른 타입은 경고와 함께 거절합니다."
+
+["AlphaMode"]
+description.en = "Controls GPU PBR alpha handling: Opaque, Cutout or Blend."
+description.ja = "GPU PBR のアルファ処理を Opaque、Cutout、Blend から選ぶ。"
+description.ko = "GPU PBR 알파 처리를 Opaque, Cutout, Blend 중에서 선택한다."
+related = ["Material", "setMaterial"]
+
+["Material::setAlphaMode"]
+description.en = "Sets the GPU PBR alpha mode; the default is AlphaMode::Opaque. Returns this material."
+description.ja = "GPU PBR のアルファモードを設定する。既定値は AlphaMode::Opaque。自身を返す。"
+description.ko = "GPU PBR 알파 모드를 설정한다. 기본값은 AlphaMode::Opaque이며 자신을 반환한다."
+related = ["Material", "setMaterial"]
+
+["Material::getAlphaMode"]
+description.en = "Returns the alpha mode; the default is AlphaMode::Opaque."
+description.ja = "アルファモードを返す。既定値は AlphaMode::Opaque。"
+description.ko = "알파 모드를 반환한다. 기본값은 AlphaMode::Opaque이다."
+related = ["Material", "setMaterial"]
+
+["Material::setAlphaCutoff"]
+description.en = "Sets the Cutout alpha threshold, clamped to [0, 1]; the default is 0.5. Returns this material."
+description.ja = "Cutout のアルファしきい値を [0, 1] に制限して設定する。既定値は 0.5。自身を返す。"
+description.ko = "Cutout 알파 임계값을 [0, 1]로 제한하여 설정한다. 기본값은 0.5이며 자신을 반환한다."
+related = ["Material", "setMaterial"]
+
+["Material::getAlphaCutoff"]
+description.en = "Returns the Cutout alpha threshold; the default is 0.5."
+description.ja = "Cutout のアルファしきい値を返す。既定値は 0.5。"
+description.ko = "Cutout 알파 임계값을 반환한다. 기본값은 0.5이다."
+related = ["Material", "setMaterial"]

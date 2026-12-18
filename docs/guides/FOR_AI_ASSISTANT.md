@@ -4400,6 +4400,8 @@ Material Material::bronze()  // Creates a bronze material preset.
 Material Material::copper()  // Creates a copper material preset.
 Material Material::emerald()  // Creates an emerald material preset.
 Material Material::fromPhong(const Color & diffuse, const Color & specular, float shininess, const Color & emissive = Color(0, 0, 0))  // Converts Phong material parameters into a PBR material.
+float Material::getAlphaCutoff() const  // Returns the Cutout alpha threshold; the default is 0.5.
+AlphaMode Material::getAlphaMode() const  // Returns the alpha mode; the default is AlphaMode::Opaque.
 float Material::getAo() const  // Returns the ambient occlusion factor.
 const Color & Material::getBaseColor() const  // Returns the material's base color.
 const Texture * Material::getBaseColorTexture() const  // Returns the base color texture pointer.
@@ -4421,6 +4423,8 @@ Material Material::iron()  // Creates an iron material preset.
 Material Material::plastic(const Color & baseColor, float roughness = 0.5)  // Creates a plastic-like material with the supplied color.
 Material Material::rubber(const Color & baseColor)  // Creates a rubber-like material with the supplied color.
 Material Material::ruby()  // Creates a ruby material preset.
+Material & Material::setAlphaCutoff(float cutoff)  // Sets the Cutout alpha threshold, clamped to [0, 1]; the default is 0.5. Returns this material.
+Material & Material::setAlphaMode(AlphaMode mode)  // Sets the GPU PBR alpha mode; the default is AlphaMode::Opaque. Returns this material.
 Material & Material::setAo(float ao)  // Sets the ambient occlusion factor.
 Material & Material::setBaseColor(const Color & c) [+1]  // Sets the material's base color.
 Material & Material::setBaseColorTexture(const Texture * tex)  // Sets the base color texture map.
@@ -6051,6 +6055,7 @@ ToolBuilder & mcp::ToolBuilder::level(ToolLevel value)  // Sets the access level
 ## Enums
 
 ```cpp
+enum AlphaMode { Opaque, Cutout, Blend }  // Controls GPU PBR alpha handling: Opaque, Cutout or Blend.
 enum Appearance { Auto, Light, Dark }  // Selects automatic, light, or dark native window appearance.
 enum AudioBackend { Default, Null, WASAPI, DirectSound, WinMM, CoreAudio, PulseAudio, ALSA, JACK, AAudio, OpenSLES, WebAudio }  // Selects the audio engine backend.
 enum AudioContentType { Default, Music }  // Selects the AAudio output content type for background music.

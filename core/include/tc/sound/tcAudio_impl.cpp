@@ -3008,6 +3008,15 @@ void failMicStart(const std::shared_ptr<MicState>& state, bool asynchronous, std
 constexpr const char* micDenied = "Microphone access denied (System Settings → Privacy & Security → Microphone)";
 } // namespace
 void launchMic(const std::shared_ptr<MicState>& state, bool asynchronous) {
+    // Device selection overrides the playback engine's backend, as in openMic.
+    // Null capture never accesses a microphone and needs no platform consent.
+    const bool nullCapture = state->selectedDevice
+        ? state->selectedDevice->backend == AudioBackend::Null
+        : state->backend == static_cast<int>(ma_backend_null);
+    if (nullCapture) {
+        startMicLifecycle(state, asynchronous);
+        return;
+    }
     // Query BEFORE even creating a capture context/device: CoreAudio can block
     // inside ma_device_init while the system consent dialog remains unanswered.
     const auto& backend = micTestBackend();
