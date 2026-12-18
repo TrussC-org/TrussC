@@ -81,7 +81,7 @@ public:
                 const auto color = slotColor(i);
                 std::memcpy(pixels.getData(), color.data(), 4);
                 textures_[i].allocate(pixels);
-                shader_.setTexture(i, textures_[i].getView(), textures_[i].getSampler());
+                shader_.setTexture(i, textures_[i]);
             }
         }
 #if defined(SOKOL_WGPU)
