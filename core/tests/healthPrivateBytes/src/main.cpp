@@ -119,6 +119,9 @@ struct HealthApp : App {
 #elif defined(__linux__)
         check("Linux health includes privateBytes", snapshot.contains("privateBytes"));
         if (!snapshot.contains("privateBytes")) { exitApp(); return; }
+        // Compare adjacent reads. The setup snapshot precedes CPU/thread tests,
+        // whose allocations (especially ASan quarantine/shadow pages) can grow RSS.
+        const auto memorySnapshot = health();
         std::ifstream status("/proc/self/status");
         std::string line;
         int64_t manualBytes = -1;
@@ -129,14 +132,14 @@ struct HealthApp : App {
                 manualBytes *= 1024;
             }
         }
-        const auto measured = snapshot.at("privateBytes").get<int64_t>();
+        const auto measured = memorySnapshot.at("privateBytes").get<int64_t>();
         std::printf("privateBytes=%lld manual RssAnon=%lld\n",
                     (long long)measured, (long long)manualBytes);
         // Other threads in the shared test runner allocate between reads; 8 MiB
         // still catches a unit error (kB vs bytes is a 1024x gap).
         constexpr int64_t slack = 8 * 1024 * 1024;
         check("resident getter agrees with health RSS",
-              std::abs(int64_t(getResidentMemoryUsage()) - snapshot.at("rssBytes").get<int64_t>()) <= slack);
+              std::abs(int64_t(getResidentMemoryUsage()) - memorySnapshot.at("rssBytes").get<int64_t>()) <= slack);
         check("public getter agrees with health",
               std::abs(int64_t(getMemoryUsage()) - measured) <= slack);
         check("privateBytes agrees with independent RssAnon read",

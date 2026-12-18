@@ -1032,7 +1032,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         expectStatus("Origin null -> 403", post({{"Origin", "null"}}, "application/json"), 403);
         check("own origin localhost -> 200", status(post({{"Origin", "http://localhost:" + p}}, "application/json")) == 200);
         check("own origin 127.0.0.1 -> 200", status(post({{"Origin", "http://127.0.0.1:" + p}}, "application/json")) == 200);
-        expectStatus("localhost on another port -> 403", post({{"Origin", "http://localhost:5173"}}, "application/json"), 403);
+        expectStatus("localhost on another port -> 403", post({{"Origin", "http://localhost:" + to_string(port == 65535 ? 65534 : port + 1)}}, "application/json"), 403);
 
         // Host (DNS rebinding: the page's own name, resolving to 127.0.0.1)
         expectStatus("rebinding Host -> 403", post({{"Host", "evil.example:" + p}}, "application/json"), 403);
