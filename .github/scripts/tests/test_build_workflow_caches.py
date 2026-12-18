@@ -66,6 +66,68 @@ class BuildWorkflowCacheTests(unittest.TestCase):
         self.workflow = yaml.load((ROOT / '.github/workflows/build.yml').read_text(encoding="utf-8"),
                                   Loader=yaml.BaseLoader)
 
+    def test_schedule_refreshes_main_without_verification_or_air_jobs(self):
+        from test_daily_workflow import should_run
+        from test_macos_ci import matrix_rows
+
+        self.assertEqual(set(self.workflow['on']),
+                         {'pull_request', 'merge_group', 'workflow_dispatch', 'schedule'})
+        self.assertEqual(self.workflow['on']['schedule'], [{'cron': '23 18 * * *'}])
+        jobs = self.workflow['jobs']
+
+        def enabled(item, event='schedule', **context):
+            condition = item.get('if', 'success()')
+            values = {'github.event_name': event, 'github.ref': 'refs/heads/main',
+                      'needs.changes.outputs.docs_only': 'false',
+                      'needs.changes.outputs.macos_full': 'true', **context}
+            for key, value in values.items():
+                condition = condition.replace(key, repr(value))
+            outcomes = {step['id']: 'success' for job in jobs.values()
+                        for step in job.get('steps', []) if 'id' in step}
+            if event == 'schedule':
+                outcomes['warning_build_3'] = 'skipped'
+            return should_run({'if': condition}, outcomes)
+
+        rows = matrix_rows(jobs['build']['strategy']['matrix'], 'schedule')
+        self.assertEqual({(row['preset'], int(row['shard'])) for row in rows},
+                         {('linux', 1), ('windows', 1)})
+        skipped = ('trusscli-tests', 'addon-tests', 'build-ios', 'reference-check',
+                   'header-state-check', 'render-regression', 'ci-ok')
+        for name in skipped:
+            with self.subTest(job=name):
+                self.assertFalse(enabled(jobs[name]))
+                if name != 'render-regression':
+                    self.assertTrue(enabled(jobs[name], 'workflow_dispatch'))
+        for name in ('changes', 'build', 'build-android', 'build-web', 'ccache-prune'):
+            self.assertTrue(enabled(jobs[name]), name)
+
+        # Check actual runnable steps, including compiler diagnostic probes.
+        for name in ('build', 'build-android', 'build-web'):
+            contexts = [dict()] if name != 'build' else [
+                {'runner.os': os_name, 'runner.environment': 'github-hosted', 'matrix.shard': 1}
+                for os_name in ('Linux', 'Windows')]
+            for context in contexts:
+                active = [step for step in jobs[name]['steps'] if enabled(step, **context)]
+                runs = '\n'.join(step.get('run', '') for step in active)
+                for forbidden in ('--core-tests-only', '/tests/', 'verify_warning_cache.py',
+                                  'contracts-test', 'native-test.py', 'pre-window-native.py'):
+                    self.assertNotIn(forbidden, runs.replace('examples/tests/AllFeaturesExample', ''), name)
+                self.assertTrue(any(step.get('name') == 'Build trusscli' for step in active))
+                self.assertTrue(any('AllFeaturesExample' in step.get('name', '') for step in active))
+                cache = next(s for s in active if s.get('uses', '').startswith('hendrikmuhs/'))
+                self.assertTrue(enabled({'if': cache['with']['save']}, **context))
+                for prefix in ('Cache FetchContent', 'Cache sokol-shdc',
+                               'Cache Android build' if name == 'build-android' else 'Cache build directories'):
+                    self.assertTrue(any(s.get('name') == prefix and s['uses'] == 'actions/cache@v5'
+                                        for s in active), (name, prefix))
+
+        # Manual refresh/prune is restricted to main; verification still runs
+        # on a manually selected branch, without deleting main caches.
+        for event in ('schedule', 'workflow_dispatch', 'pull_request', 'merge_group'):
+            for ref in ('refs/heads/main', 'refs/heads/topic'):
+                self.assertEqual(enabled(jobs['ccache-prune'], event, **{'github.ref': ref}),
+                                 event in ('schedule', 'workflow_dispatch') and ref == 'refs/heads/main')
+
     def test_daily_core_build_caches_are_isolated_in_both_directions(self):
         daily = yaml.load((ROOT / '.github/workflows/daily.yml').read_text(encoding="utf-8"),
                           Loader=yaml.BaseLoader)
@@ -291,12 +353,12 @@ class BuildWorkflowCacheTests(unittest.TestCase):
 
     def test_ccache_prune_runs_only_after_main_builds(self):
         # #776: one compiler-cache save per platform. The prune job deletes
-        # Actions caches, so it must run only on main pushes, after every job
+        # Actions caches, so it must run only on scheduled/manual main runs, after every job
         # that saves a ccache, and must not gate merges.
         jobs = self.workflow['jobs']
         prune = jobs['ccache-prune']
         self.assertEqual(prune['if'],
-                         "always() && github.event_name == 'push' && github.ref == 'refs/heads/main'")
+                         "always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'")
         self.assertEqual(prune['permissions'], {'actions': 'write'})
         savers = sorted(name for name, job in jobs.items()
                         if any(step.get('uses', '').startswith('hendrikmuhs/ccache-action@')

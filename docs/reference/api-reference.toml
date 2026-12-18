@@ -18317,6 +18317,12 @@ description.en = "Represents a PBR surface material using the glTF-compatible me
 description.ja = "glTF 互換の metallic-roughness 方式による PBR 表面マテリアルを表す。"
 description.ko = "glTF 호환 metallic-roughness 방식의 PBR 표면 재질을 나타낸다."
 details.en = '''
+- GPU PBR defaults to `AlphaMode::Opaque`. `Cutout` discards alpha below `getAlphaCutoff()` (default `0.5`); alpha is base color × vertex color × base color texture. Cutout shadows use the same alpha. `Blend` enables alpha blending and depth testing, with depth writes off; it casts a full opaque shadow (there is no API for partial Blend shadows). Opaque and Cutout test and write depth.
+- Blend meshes are not sorted automatically; draw opaque objects first, then Blend objects back to front.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - Call `setMaterial(material)` to select it for subsequent mesh draws in the current window, and `clearMaterial()` to stop using it. `Mesh::draw` uses GPU PBR when a material and enough vertex normals are available; point meshes use their separate rendering path.
 - Defaults are base color `Color(0.8f, 0.8f, 0.8f, 1.0f)`, metallic `0`, roughness `0.5`, ambient occlusion `1`, black emissive color, and emissive strength `0`.
 - Setters clamp metallic and ambient occlusion to `[0, 1]`, roughness to `[0.045, 1]`, and emissive strength to a nonnegative value. GPU PBR uses color components directly as linear values without automatic sRGB conversion.
@@ -18327,6 +18333,12 @@ details.en = '''
 - GPU rendering evaluates Cook–Torrance GGX lighting per fragment. `calculateLighting` provides a separate CPU Phong approximation using the material's parameters.
 '''
 details.ja = '''
+- GPU PBR の既定値は `AlphaMode::Opaque` です。`Cutout` はベース色 × 頂点色 × ベース色テクスチャのアルファが `getAlphaCutoff()`（既定値 `0.5`）未満なら破棄し、影にも同じアルファを使います。`Blend` はアルファブレンドと深度判定を有効にし、深度を書き込まず、完全に不透明な影を落とします（Blend の部分的な影を指定する API はありません）。Opaque と Cutout は深度の判定と書き込みを行います。
+- Blend メッシュは自動で並べ替えません。不透明な物体の後に、Blend の物体を奥から手前へ描画してください。
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - `setMaterial(material)` で現在のウィンドウの以降のメッシュ描画に設定し、`clearMaterial()` で使用を解除します。`Mesh::draw` はマテリアルと十分な数の頂点法線がある場合に GPU PBR を使います。点メッシュは専用の描画経路を使います。
 - 初期値はベース色が `Color(0.8f, 0.8f, 0.8f, 1.0f)`、金属度が `0`、粗さが `0.5`、アンビエントオクルージョンが `1`、発光色が黒、発光強度が `0` です。
 - セッターは金属度とアンビエントオクルージョンを `[0, 1]`、粗さを `[0.045, 1]`、発光強度をゼロ以上に制限します。GPU PBR は色成分を線形値としてそのまま使い、自動的な sRGB 変換は行いません。
@@ -18337,6 +18349,12 @@ details.ja = '''
 - GPU 描画はフラグメントごとに Cook–Torrance GGX のライティングを計算します。`calculateLighting` は、マテリアルのパラメーターを使う別の CPU Phong 近似計算を提供します。
 '''
 details.ko = '''
+- GPU PBR의 기본값은 `AlphaMode::Opaque`입니다. `Cutout`은 기본 색상 × 정점 색상 × 기본 색상 텍스처의 알파가 `getAlphaCutoff()`(기본값 `0.5`)보다 작으면 버리며 그림자에도 같은 알파를 사용합니다. `Blend`는 알파 블렌딩과 깊이 판정을 켜고 깊이 기록을 끄며 완전히 불투명한 그림자를 만듭니다(Blend의 부분 그림자 API는 없습니다). Opaque와 Cutout은 깊이를 판정하고 기록합니다.
+- Blend 메시는 자동 정렬되지 않습니다. 불투명 물체를 먼저 그리고 Blend 물체를 뒤에서 앞으로 그리세요.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - `setMaterial(material)`로 현재 윈도우의 이후 메쉬 렌더링에 설정하고 `clearMaterial()`로 사용을 해제합니다. `Mesh::draw`는 재질과 충분한 정점 법선이 있으면 GPU PBR을 사용합니다. 점 메쉬는 별도 렌더링 경로를 사용합니다.
 - 초기값은 기본 색상 `Color(0.8f, 0.8f, 0.8f, 1.0f)`, 금속성 `0`, 거칠기 `0.5`, 앰비언트 오클루전 `1`, 검은 발광 색상, 발광 강도 `0`입니다.
 - 세터는 금속성과 앰비언트 오클루전을 `[0, 1]`, 거칠기를 `[0.045, 1]`, 발광 강도를 0 이상으로 제한합니다. GPU PBR은 색상 성분을 선형 값으로 그대로 사용하며 자동 sRGB 변환을 수행하지 않습니다.
@@ -60835,11 +60853,17 @@ description.en = "Selects a material for subsequent mesh drawing."
 description.ja = "以降のメッシュ描画に使うマテリアルを選択する。"
 description.ko = "이후 메시 그리기에 사용할 재질을 선택한다."
 details.en = '''
+- GPU PBR defaults to `AlphaMode::Opaque`. `Cutout` discards alpha below `getAlphaCutoff()` (default `0.5`); alpha is base color × vertex color × base color texture. Cutout shadows use the same alpha. `Blend` enables alpha blending and depth testing, with depth writes off; it casts a full opaque shadow (there is no API for partial Blend shadows). Opaque and Cutout test and write depth.
+- Blend meshes are not sorted automatically; draw opaque objects first, then Blend objects back to front.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - GPU PBR and `drawWithLighting()` multiply vertex RGBA into the material base RGBA. Missing vertex colors count as white, including when only part of the mesh has colors.
 - Accepts a `Material&` and selects it in the current window. Ordinary `Mesh::draw()` uses GPU PBR when the mesh has a normal for every vertex; point meshes use their separate drawing path.
 - Selection stores the object's address without copying or owning it. Keep it at a stable address while selected; subsequent draws read its current values. Destroying it clears matching selections in all window contexts.
 - The selection persists until another material is selected or `clearMaterial()` is called; clearing does not restore an earlier selection.
-- Lit drawing is opaque and always tests and writes depth; `enableDepthTest()`, `disableDepthTest()` and the blend mode do not apply to it. Call `clearMaterial()` before drawing that should follow them.
+- GPU PBR uses the Material alpha mode instead of the global depth flag and blend mode. Call `clearMaterial()` before drawing that should follow those flags.
 ```cpp
 void tcApp::draw() {
     cam.begin();
@@ -60853,11 +60877,17 @@ void tcApp::draw() {
 ```
 '''
 details.ja = '''
+- GPU PBR の既定値は `AlphaMode::Opaque` です。`Cutout` はベース色 × 頂点色 × ベース色テクスチャのアルファが `getAlphaCutoff()`（既定値 `0.5`）未満なら破棄し、影にも同じアルファを使います。`Blend` はアルファブレンドと深度判定を有効にし、深度を書き込まず、完全に不透明な影を落とします（Blend の部分的な影を指定する API はありません）。Opaque と Cutout は深度の判定と書き込みを行います。
+- Blend メッシュは自動で並べ替えません。不透明な物体の後に、Blend の物体を奥から手前へ描画してください。
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - GPU PBR と `drawWithLighting()` は頂点の RGBA をマテリアルのベース RGBA に乗算します。一部の頂点だけに色がある場合も、色のない頂点は白として扱います。
 - `Material&` を受け取り、現在のウィンドウで選択します。通常の `Mesh::draw()` は、すべての頂点に法線がある場合に GPU で PBR 描画します。点のメッシュは専用の描画処理を使います。
 - オブジェクトをコピー・所有せず、そのアドレスを保存します。選択中はアドレスが変わらない場所に保持してください。以降の描画では現在の値を読み取り、破棄するとすべてのウィンドウの該当する選択を解除します。
 - 別のマテリアルを選択するか `clearMaterial()` を呼ぶまで選択を保持します。解除しても以前の選択には戻りません。
-- 光を使う描画は不透明で、常に深度の判定と書き込みを行います。`enableDepthTest()`、`disableDepthTest()`、ブレンドモードは適用されません。これらに従わせたい描画の前に `clearMaterial()` を呼んでください。
+- GPU PBR はグローバルの深度フラグとブレンドモードの代わりに Material のアルファモードを使います。これらのフラグに従わせる描画の前に `clearMaterial()` を呼んでください。
 ```cpp
 void tcApp::draw() {
     cam.begin();
@@ -60871,11 +60901,17 @@ void tcApp::draw() {
 ```
 '''
 details.ko = '''
+- GPU PBR의 기본값은 `AlphaMode::Opaque`입니다. `Cutout`은 기본 색상 × 정점 색상 × 기본 색상 텍스처의 알파가 `getAlphaCutoff()`(기본값 `0.5`)보다 작으면 버리며 그림자에도 같은 알파를 사용합니다. `Blend`는 알파 블렌딩과 깊이 판정을 켜고 깊이 기록을 끄며 완전히 불투명한 그림자를 만듭니다(Blend의 부분 그림자 API는 없습니다). Opaque와 Cutout은 깊이를 판정하고 기록합니다.
+- Blend 메시는 자동 정렬되지 않습니다. 불투명 물체를 먼저 그리고 Blend 물체를 뒤에서 앞으로 그리세요.
+```cpp
+void tcApp::draw() { Material m; m.setAlphaMode(AlphaMode::Blend); setMaterial(m);
+    drawSphere(0, 0, -200, 40); drawSphere(0, 0, -100, 40); clearMaterial(); }
+```
 - GPU PBR과 `drawWithLighting()`은 정점 RGBA를 재질의 기본 RGBA에 곱합니다. 일부 정점에만 색상이 있어도 색상이 없는 정점은 흰색으로 처리합니다.
 - `Material&`를 받아 현재 창에서 선택합니다. 일반적인 `Mesh::draw()`는 모든 정점에 법선이 있으면 GPU PBR로 그립니다. 점 메시는 별도의 그리기 경로를 사용합니다.
 - 객체를 복사하거나 소유하지 않고 주소를 저장합니다. 선택된 동안 주소가 바뀌지 않는 곳에 보관하세요. 이후 그리기는 현재 값을 읽으며, 객체를 파괴하면 모든 창의 해당 선택을 해제합니다.
 - 다른 재질을 선택하거나 `clearMaterial()`을 호출할 때까지 선택을 유지합니다. 해제해도 이전 선택은 복원하지 않습니다.
-- 조명을 사용하는 그리기는 불투명하며 항상 깊이를 판정하고 기록합니다. `enableDepthTest()`, `disableDepthTest()`, 블렌드 모드는 적용되지 않습니다. 이들을 따라야 하는 그리기 전에 `clearMaterial()`을 호출하세요.
+- GPU PBR은 전역 깊이 플래그와 블렌드 모드 대신 Material 알파 모드를 사용합니다. 전역 플래그를 따를 그리기 전에 `clearMaterial()`을 호출하세요.
 ```cpp
 void tcApp::draw() {
     cam.begin();
@@ -81841,9 +81877,9 @@ void tcApp::draw() {
 
 ["CameraNode::setPerspective"]
 category = "scene_graph"
-description.en = "Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. In direct matrix mode, call useNodePose() to use the stored lens."
-description.ja = "透視投影を保存します。視野角はラジアンで 0 より大きく TAU / 2 未満です。クリップ距離は有限で 0 < nearClip < farClip が必要です。不正な入力では前の設定を保持します。直接行列モードでは useNodePose() で保存したレンズを使います。"
-description.ko = "원근 렌즈를 저장합니다. 시야각은 라디안이며 0보다 크고 TAU / 2보다 작아야 합니다. 클립 거리는 유한하며 0 < nearClip < farClip이어야 합니다. 잘못된 입력은 이전 설정을 유지합니다. 직접 행렬 모드에서는 useNodePose()로 저장한 렌즈를 사용합니다."
+description.en = "Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. A valid call selects this computed lens and the Node pose."
+description.ja = "透視投影を保存します。視野角はラジアンで 0 より大きく TAU / 2 未満です。クリップ距離は有限で 0 < nearClip < farClip が必要です。不正な入力では前の設定を保持します。有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "원근 렌즈를 저장합니다. 시야각은 라디안이며 0보다 크고 TAU / 2보다 작아야 합니다. 클립 거리는 유한하며 0 < nearClip < farClip이어야 합니다. 잘못된 입력은 이전 설정을 유지합니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81855,9 +81891,9 @@ void tcApp::draw() {
 
 ["CameraNode::setOrtho"]
 category = "scene_graph"
-description.en = "Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). Direct matrix mode remains active until useNodePose()."
-description.ja = "有限で正のワールド座標の表示高さを持つ平行投影を保存します。幅は viewport の縦横比から決まり、カメラ距離には依存しません。クリップ距離は setPerspective() と同じです。直接行列モードは useNodePose() まで有効です。"
-description.ko = "유한한 양수의 월드 공간 높이로 직교 렌즈를 저장합니다. 너비는 viewport 비율을 따르며 카메라 거리와 무관합니다. 클립 거리는 setPerspective()와 같습니다. 직접 행렬 모드는 useNodePose()까지 유지됩니다."
+description.en = "Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). A valid call selects this computed lens and the Node pose."
+description.ja = "有限で正のワールド座標の表示高さを持つ平行投影を保存します。幅は viewport の縦横比から決まり、カメラ距離には依存しません。クリップ距離は setPerspective() と同じです。有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "유한한 양수의 월드 공간 높이로 직교 렌즈를 저장합니다. 너비는 viewport 비율을 따르며 카메라 거리와 무관합니다. 클립 거리는 setPerspective()와 같습니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81869,9 +81905,9 @@ void tcApp::draw() {
 
 ["CameraNode::setFov"]
 category = "scene_graph"
-description.en = "Updates the stored perspective fov in radians without changing projection mode. Accepts finite values in (0, TAU / 2)."
-description.ja = "投影モードを変えず、保存した透視投影の視野角をラジアンで更新します。有限の (0, TAU / 2) の値を受け取ります。"
-description.ko = "투영 모드를 바꾸지 않고 저장된 원근 시야각을 라디안으로 갱신합니다. 유한한 (0, TAU / 2) 값을 받습니다."
+description.en = "Updates the stored perspective fov in radians and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, TAU / 2)."
+description.ja = "保存した透視投影の視野角をラジアンで更新し、計算レンズとノード姿勢を選びます。保存した透視・平行投影の選択は保持します。有限の (0, TAU / 2) の値を受け取ります。"
+description.ko = "저장된 원근 시야각을 라디안으로 갱신하고 계산 렌즈와 노드 자세를 선택합니다. 저장된 원근/직교 선택은 유지합니다. 유한한 (0, TAU / 2) 값을 받습니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81882,9 +81918,9 @@ void tcApp::draw() {
 
 ["CameraNode::setFovDeg"]
 category = "scene_graph"
-description.en = "Updates the stored perspective fov in degrees without changing projection mode. Accepts finite values in (0, 180)."
-description.ja = "投影モードを変えず、保存した透視投影の視野角を度で更新します。有限の (0, 180) の値を受け取ります。"
-description.ko = "투영 모드를 바꾸지 않고 저장된 원근 시야각을 도 단위로 갱신합니다. 유한한 (0, 180) 값을 받습니다."
+description.en = "Updates the stored perspective fov in degrees and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, 180)."
+description.ja = "保存した透視投影の視野角を度で更新し、計算レンズとノード姿勢を選びます。保存した透視・平行投影の選択は保持します。有限の (0, 180) の値を受け取ります。"
+description.ko = "저장된 원근 시야각을 도 단위로 갱신하고 계산 렌즈와 노드 자세를 선택합니다. 저장된 원근/직교 선택은 유지합니다. 유한한 (0, 180) 값을 받습니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81895,9 +81931,9 @@ void tcApp::draw() {
 
 ["CameraNode::setNearClip"]
 category = "scene_graph"
-description.en = "Updates the stored near clip. Requires a finite positive value less than the stored far clip."
-description.ja = "保存した近クリップ距離を更新します。有限で正の値、かつ保存した遠クリップ距離未満が必要です。"
-description.ko = "저장된 가까운 클립 거리를 갱신합니다. 유한한 양수이며 저장된 먼 클립 거리보다 작아야 합니다."
+description.en = "Updates the stored near clip. Requires a finite positive value less than the stored far clip. A valid call selects the computed lens and Node pose."
+description.ja = "保存した近クリップ距離を更新します。有限で正の値、かつ保存した遠クリップ距離未満が必要です。 有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "저장된 가까운 클립 거리를 갱신합니다. 유한한 양수이며 저장된 먼 클립 거리보다 작아야 합니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -81908,9 +81944,9 @@ void tcApp::draw() {
 
 ["CameraNode::setFarClip"]
 category = "scene_graph"
-description.en = "Updates the stored far clip. Requires a finite value greater than the stored near clip."
-description.ja = "保存した遠クリップ距離を更新します。有限で保存した近クリップ距離より大きい値が必要です。"
-description.ko = "저장된 먼 클립 거리를 갱신합니다. 유한하며 저장된 가까운 클립 거리보다 커야 합니다."
+description.en = "Updates the stored far clip. Requires a finite value greater than the stored near clip. A valid call selects the computed lens and Node pose."
+description.ja = "保存した遠クリップ距離を更新します。有限で保存した近クリップ距離より大きい値が必要です。 有効な呼び出しで計算レンズとノード姿勢を選びます。"
+description.ko = "저장된 먼 클립 거리를 갱신합니다. 유한하며 저장된 가까운 클립 거리보다 커야 합니다. 유효한 호출은 계산 렌즈와 노드 자세를 선택합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -82038,6 +82074,17 @@ void tcApp::draw() { CameraNode camera;
 }
 '''
 
+["CameraNode::setProjection"]
+category = "scene_graph"
+description.en = "Supplies a GL clip-Z [-1, 1] projection while the view and lighting eye follow the Node and its parents. The matrix is converted once per scope. Singular or non-finite input retains the previous settings. The last valid lens call wins: setPerspective, setOrtho, setFov, setFovDeg, setNearClip and setFarClip select the computed lens and Node pose; setMatrices overrides both matrices. useNodePose preserves a setProjection lens, but returns from setMatrices to the computed lens. OrbitMod pose and distance updates preserve a supplied projection. To restore the computed perspective lens, call setPerspective."
+description.ja = "GL clip-Z [-1, 1] の投影行列を指定し、ビューと照明用の視点はノードと親の姿勢から求めます。行列はスコープごとに一度変換します。特異または非有限の入力では前の設定を保持します。最後の有効なレンズ呼び出しが優先します。setPerspective、setOrtho、setFov、setFovDeg、setNearClip、setFarClip は計算レンズとノード姿勢に戻し、setMatrices は両行列を上書きします。useNodePose は setProjection の行列を保持し、setMatrices からは計算レンズに戻します。OrbitMod の姿勢と距離の更新は指定した投影を保持します。計算した透視投影に戻すには setPerspective を呼びます。"
+description.ko = "GL clip-Z [-1, 1] 투영 행렬을 지정하며 뷰와 조명 시점은 노드와 부모 자세에서 구합니다. 행렬은 스코프마다 한 번 변환합니다. 특이하거나 유한하지 않은 입력은 이전 설정을 유지합니다. 마지막 유효한 렌즈 호출이 우선합니다. setPerspective, setOrtho, setFov, setFovDeg, setNearClip, setFarClip은 계산 렌즈와 노드 자세로 돌아가며 setMatrices는 두 행렬을 덮어씁니다. useNodePose는 setProjection 행렬을 유지하고 setMatrices에서는 계산 렌즈로 돌아갑니다. OrbitMod의 자세 및 거리 갱신은 지정한 투영을 유지합니다. 계산한 원근 투영으로 돌아가려면 setPerspective를 호출합니다."
+snippet = '''
+void tcApp::draw() { CameraNode camera; camera.setPos(0, 0, 10);
+    camera.setProjection(Mat4::frustum(-1, 2, -1, 1, 1, 100)); if (auto view = camera.scopedView()) drawBox(1);
+    camera.setPerspective(TAU / 8, 1, 100); }
+'''
+
 ["CameraNode::setMatrices"]
 category = "scene_graph"
 description.en = "Selects direct world-view and GL clip-Z [-1, 1] projection matrices. The projection is converted once to the backend convention per scope. The lighting eye comes from inverse(view). Singular or non-finite input retains the previous settings. Direct matrices override node and parent pose."
@@ -82054,9 +82101,9 @@ void tcApp::draw() {
 
 ["CameraNode::useNodePose"]
 category = "scene_graph"
-description.en = "Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing."
-description.ja = "保存したレンズと親を含むノード姿勢に戻します。親のスケールは視点位置に反映しますがレンズのズームには使わず、前方と上方向を正規直交化します。退化した姿勢ではパスをスキップするため、if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。"
-description.ko = "저장된 렌즈와 상속된 노드 자세로 돌아갑니다. 부모 배율은 시점에 적용되지만 렌즈를 확대하지 않으며 앞과 위 방향을 정규 직교화합니다. 퇴화한 자세는 패스를 건너뛰므로 if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다."
+description.en = "Uses the inherited Node pose, preserving a setProjection lens; after setMatrices, returns to the stored computed lens. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing."
+description.ja = "親を含むノード姿勢を使い、setProjection の行列は保持します。setMatrices からは保存した計算レンズに戻します。親のスケールは視点位置に反映しますがレンズのズームには使わず、前方と上方向を正規直交化します。退化した姿勢ではパスをスキップするため、if 条件で明示的な bool 変換を使うか、描画前に active() を確認します。"
+description.ko = "상속된 노드 자세를 사용하며 setProjection 행렬을 유지합니다. setMatrices에서는 저장된 계산 렌즈로 돌아갑니다. 부모 배율은 시점에 적용되지만 렌즈를 확대하지 않으며 앞과 위 방향을 정규 직교화합니다. 퇴화한 자세는 패스를 건너뛰므로 if 조건에서 명시적 bool 변환을 사용하거나 그리기 전에 active()를 확인합니다."
 snippet = '''
 // tcApp.cpp
 void tcApp::draw() {
@@ -82490,9 +82537,14 @@ description.en = "A Node holding an independent 3D world. Its transform does not
 description.ja = "独立した 3D の世界を持つ Node です。自身の変換は世界を動かしません。明示的に登録したカメラの登録順に、それぞれ一度ずつ子をツリー順で描画します。入れ子のシーンは外側のカメラごとに繰り返します。カメラ未登録では子を描画せず、登録状態が変わるまで一度警告します。addCamera() で登録します。未登録の CameraNode はパスを開始しません。ヒット判定は画面向けのビューだけです。v1 に TextureNode から世界を選択する API はありません。"
 description.ko = "독립적인 3D 세계를 담는 Node입니다. 자체 변환은 세계를 움직이지 않습니다. 명시적으로 등록한 카메라의 등록 순서대로 자식을 트리 순서로 한 번씩 그립니다. 중첩 장면은 바깥 카메라마다 반복합니다. 카메라가 없으면 자식을 건너뛰고 등록 상태가 바뀔 때까지 한 번 경고합니다. addCamera()로 등록합니다. 미등록 CameraNode는 패스를 시작하지 않습니다. 히트 검사는 화면 뷰만 사용합니다. v1에는 TextureNode에서 세계를 선택하는 API가 없습니다."
 snippet = '''
-void tcApp::setup() { auto scene = std::make_shared<Scene3D>(); addChild(scene);
-    auto camera = std::make_shared<CameraNode>(); camera->setPos(0, 0, 600);
-    scene->addChild(camera); scene->addCamera(camera); }
+void tcApp::setup() {
+    auto scene = make_shared<Scene3D>();
+    addChild(scene);
+    auto camera = make_shared<CameraNode>();
+    camera->setPos(0, 0, 600);
+    scene->addChild(camera);
+    scene->addCamera(camera);
+}
 '''
 
 ["Scene3D::addCamera"]
@@ -82501,9 +82553,14 @@ description.en = "Registers and retains a camera at the end of the pass order. N
 description.ja = "パス順の末尾にカメラを登録して保持します。null と重複登録は無視します。親子関係は別です。世界に姿勢を配置するには addChild() を使います。描画中の変更は次の走査から適用します。"
 description.ko = "패스 순서의 끝에 카메라를 등록하고 보유합니다. null과 중복 등록은 무시합니다. 부모 관계는 별도입니다. 세계에 자세를 배치하려면 addChild()를 사용합니다. 그리는 중의 변경은 다음 순회부터 적용합니다."
 snippet = '''
-void tcApp::setup() { auto scene = std::make_shared<Scene3D>(); addChild(scene);
-    auto camera = std::make_shared<CameraNode>(); camera->setPos(0, 0, 600);
-    scene->addChild(camera); scene->addCamera(camera); }
+void tcApp::setup() {
+    auto scene = make_shared<Scene3D>();
+    addChild(scene);
+    auto camera = make_shared<CameraNode>();
+    camera->setPos(0, 0, 600);
+    scene->addChild(camera);
+    scene->addCamera(camera);
+}
 '''
 
 ["Scene3D::removeCamera"]
@@ -82512,10 +82569,42 @@ description.en = "Unregisters a camera without removing it from the Node tree. A
 description.ja = "Node ツリーからは削除せず、カメラの登録を解除します。未登録のカメラは無視します。"
 description.ko = "Node 트리에서 제거하지 않고 카메라 등록을 해제합니다. 미등록 카메라는 무시합니다."
 snippet = '''
-void tcApp::setup() { auto scene = std::make_shared<Scene3D>();
-    auto camera = std::make_shared<CameraNode>(); scene->addCamera(camera);
-    scene->removeCamera(camera); }
+void tcApp::setup() {
+    auto scene = make_shared<Scene3D>();
+    auto camera = make_shared<CameraNode>();
+    scene->addCamera(camera);
+    scene->removeCamera(camera);
+}
 '''
 
 ["Scene3D::drawChildren"]
 hide = true
+["AlphaMode"]
+description.en = "Controls GPU PBR alpha handling: Opaque, Cutout or Blend."
+description.ja = "GPU PBR のアルファ処理を Opaque、Cutout、Blend から選ぶ。"
+description.ko = "GPU PBR 알파 처리를 Opaque, Cutout, Blend 중에서 선택한다."
+related = ["Material", "setMaterial"]
+
+["Material::setAlphaMode"]
+description.en = "Sets the GPU PBR alpha mode; the default is AlphaMode::Opaque. Returns this material."
+description.ja = "GPU PBR のアルファモードを設定する。既定値は AlphaMode::Opaque。自身を返す。"
+description.ko = "GPU PBR 알파 모드를 설정한다. 기본값은 AlphaMode::Opaque이며 자신을 반환한다."
+related = ["Material", "setMaterial"]
+
+["Material::getAlphaMode"]
+description.en = "Returns the alpha mode; the default is AlphaMode::Opaque."
+description.ja = "アルファモードを返す。既定値は AlphaMode::Opaque。"
+description.ko = "알파 모드를 반환한다. 기본값은 AlphaMode::Opaque이다."
+related = ["Material", "setMaterial"]
+
+["Material::setAlphaCutoff"]
+description.en = "Sets the Cutout alpha threshold, clamped to [0, 1]; the default is 0.5. Returns this material."
+description.ja = "Cutout のアルファしきい値を [0, 1] に制限して設定する。既定値は 0.5。自身を返す。"
+description.ko = "Cutout 알파 임계값을 [0, 1]로 제한하여 설정한다. 기본값은 0.5이며 자신을 반환한다."
+related = ["Material", "setMaterial"]
+
+["Material::getAlphaCutoff"]
+description.en = "Returns the Cutout alpha threshold; the default is 0.5."
+description.ja = "Cutout のアルファしきい値を返す。既定値は 0.5。"
+description.ko = "Cutout 알파 임계값을 반환한다. 기본값은 0.5이다."
+related = ["Material", "setMaterial"]

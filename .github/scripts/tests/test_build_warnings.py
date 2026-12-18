@@ -834,7 +834,7 @@ void registerSystemLogForkGuard() { pthread_atfork(nullptr, nullptr, systemLogFo
         jobs = workflow['jobs']
         for name in ('build', 'trusscli-tests', 'build-android', 'build-web', 'build-ios'):
             # build-ios also skips ordinary PRs; it still runs in the merge queue (#1943).
-            self.assertTrue(jobs[name]['if'].startswith("needs.changes.outputs.docs_only != 'true'"))
+            self.assertIn("needs.changes.outputs.docs_only != 'true'", jobs[name]['if'])
             self.assertIn(name, jobs['ci-ok']['needs'])
         self.assertIn("github.event_name == 'merge_group'", jobs['render-regression']['if'])
         self.assertIn('render-regression', jobs['ci-ok']['needs'])

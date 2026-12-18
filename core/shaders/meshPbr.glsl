@@ -57,6 +57,7 @@ void main() {
 //   lightColorIntensity[i]: rgb=light color, a=intensity scalar
 //   lightAttenuation[i]:    x=constant, y=linear, z=quadratic, w=unused
 layout(binding=1) uniform fs_params {
+    vec4 alphaParams; // x=cutout enabled, y=cutoff
     vec4 baseColor;   // rgb=albedo, a=alpha
     vec4 pbrParams;   // x=metallic, y=roughness, z=ao, w=emissiveStrength
     vec4 emissive;    // rgb=emissive color
@@ -618,6 +619,7 @@ void main() {
         albedo *= bc.rgb;
         alpha  *= bc.a;
     }
+    if (alphaParams.x > 0.5 && alpha < alphaParams.y) discard;
     if (texFlags.y > 0.5) {
         vec4 mr = texture(sampler2D(metallicRoughnessTex, metallicRoughnessTexSmp), v_uv);
         roughness *= mr.g;   // glTF: green channel = roughness

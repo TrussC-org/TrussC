@@ -3610,16 +3610,17 @@ bool CameraNode::isOrtho() const  // Returns whether the stored lens is orthogra
 void CameraNode::resetFbo()  // Selects the destination active at scope entry.
 CameraViewScope CameraNode::scopedView() const  // Starts an explicit noncopyable camera pass, enables depth and sets the lighting eye. Restores parent camera, viewport, scissor, depth, model and style on scope exit. Use the explicit bool conversion in an if condition, or check active() before drawing. There is no automatic scene traversal or Fbo compositing. A zero-size destination or rounded viewport skips the pass and warns at most once every 60 seconds.
 void CameraNode::setClearColor(const Color & color)  // Sets the viewport clear color. Transparent by default. Color is premultiplied when written to the destination.
-void CameraNode::setFarClip(float farClip)  // Updates the stored far clip. Requires a finite value greater than the stored near clip.
+void CameraNode::setFarClip(float farClip)  // Updates the stored far clip. Requires a finite value greater than the stored near clip. A valid call selects the computed lens and Node pose.
 void CameraNode::setFbo(Fbo & fbo)  // Borrows an Fbo with its lifetime token. An expired borrow warns once and skips the pass. Rebind with setFbo() or select the current destination with resetFbo(). Display the Fbo explicitly after the scope.
-void CameraNode::setFov(float fovRadians)  // Updates the stored perspective fov in radians without changing projection mode. Accepts finite values in (0, TAU / 2).
-void CameraNode::setFovDeg(float fovDegrees)  // Updates the stored perspective fov in degrees without changing projection mode. Accepts finite values in (0, 180).
+void CameraNode::setFov(float fovRadians)  // Updates the stored perspective fov in radians and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, TAU / 2).
+void CameraNode::setFovDeg(float fovDegrees)  // Updates the stored perspective fov in degrees and selects the computed lens and Node pose, preserving the stored perspective/ortho choice. Accepts finite values in (0, 180).
 void CameraNode::setMatrices(const Mat4 & view, const Mat4 & projection)  // Selects direct world-view and GL clip-Z [-1, 1] projection matrices. The projection is converted once to the backend convention per scope. The lighting eye comes from inverse(view). Singular or non-finite input retains the previous settings. Direct matrices override node and parent pose.
-void CameraNode::setNearClip(float nearClip)  // Updates the stored near clip. Requires a finite positive value less than the stored far clip.
-void CameraNode::setOrtho(float viewHeight, float nearClip, float farClip)  // Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). Direct matrix mode remains active until useNodePose().
-void CameraNode::setPerspective(float fovRadians, float nearClip, float farClip)  // Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. In direct matrix mode, call useNodePose() to use the stored lens.
+void CameraNode::setNearClip(float nearClip)  // Updates the stored near clip. Requires a finite positive value less than the stored far clip. A valid call selects the computed lens and Node pose.
+void CameraNode::setOrtho(float viewHeight, float nearClip, float farClip)  // Stores an orthographic lens with a positive finite world-space view height. Width follows the viewport aspect, independent of camera distance. Clips follow setPerspective(). A valid call selects this computed lens and the Node pose.
+void CameraNode::setPerspective(float fovRadians, float nearClip, float farClip)  // Stores the perspective lens. Fov is in radians, greater than zero and less than TAU / 2. Clips must be finite with 0 < nearClip < farClip. Invalid input retains the previous settings. A valid call selects this computed lens and the Node pose.
+void CameraNode::setProjection(const Mat4 & projection)  // Supplies a GL clip-Z [-1, 1] projection while the view and lighting eye follow the Node and its parents. The matrix is converted once per scope. Singular or non-finite input retains the previous settings. The last valid lens call wins: setPerspective, setOrtho, setFov, setFovDeg, setNearClip and setFarClip select the computed lens and Node pose; setMatrices overrides both matrices. useNodePose preserves a setProjection lens, but returns from setMatrices to the computed lens. OrbitMod pose and distance updates preserve a supplied projection. To restore the computed perspective lens, call setPerspective.
 void CameraNode::setViewportNormalized(const Rect & viewport)  // Sets a normalized rectangle with a top-left origin within the full destination, independent of the inherited viewport. The default is (0, 0, 1, 1). Finite coordinates within [0, 1] and positive extents are required; invalid input retains the previous rectangle.
-void CameraNode::useNodePose()  // Returns to the stored lens and inherited node pose. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing.
+void CameraNode::useNodePose()  // Uses the inherited Node pose, preserving a setProjection lens; after setMatrices, returns to the stored computed lens. Parent scale transforms the eye but does not zoom the lens; forward and up are orthonormalized. A degenerate pose skips the pass; use an if condition or check active() before drawing.
 ```
 
 ### CameraViewScope — A camera pass guard. Use the explicit bool conversion in an if condition, or check active() before drawing.
@@ -4399,6 +4400,8 @@ Material Material::bronze()  // Creates a bronze material preset.
 Material Material::copper()  // Creates a copper material preset.
 Material Material::emerald()  // Creates an emerald material preset.
 Material Material::fromPhong(const Color & diffuse, const Color & specular, float shininess, const Color & emissive = Color(0, 0, 0))  // Converts Phong material parameters into a PBR material.
+float Material::getAlphaCutoff() const  // Returns the Cutout alpha threshold; the default is 0.5.
+AlphaMode Material::getAlphaMode() const  // Returns the alpha mode; the default is AlphaMode::Opaque.
 float Material::getAo() const  // Returns the ambient occlusion factor.
 const Color & Material::getBaseColor() const  // Returns the material's base color.
 const Texture * Material::getBaseColorTexture() const  // Returns the base color texture pointer.
@@ -4420,6 +4423,8 @@ Material Material::iron()  // Creates an iron material preset.
 Material Material::plastic(const Color & baseColor, float roughness = 0.5)  // Creates a plastic-like material with the supplied color.
 Material Material::rubber(const Color & baseColor)  // Creates a rubber-like material with the supplied color.
 Material Material::ruby()  // Creates a ruby material preset.
+Material & Material::setAlphaCutoff(float cutoff)  // Sets the Cutout alpha threshold, clamped to [0, 1]; the default is 0.5. Returns this material.
+Material & Material::setAlphaMode(AlphaMode mode)  // Sets the GPU PBR alpha mode; the default is AlphaMode::Opaque. Returns this material.
 Material & Material::setAo(float ao)  // Sets the ambient occlusion factor.
 Material & Material::setBaseColor(const Color & c) [+1]  // Sets the material's base color.
 Material & Material::setBaseColorTexture(const Texture * tex)  // Sets the base color texture map.
@@ -6057,6 +6062,7 @@ ToolBuilder & mcp::ToolBuilder::level(ToolLevel value)  // Sets the access level
 ## Enums
 
 ```cpp
+enum AlphaMode { Opaque, Cutout, Blend }  // Controls GPU PBR alpha handling: Opaque, Cutout or Blend.
 enum Appearance { Auto, Light, Dark }  // Selects automatic, light, or dark native window appearance.
 enum AudioBackend { Default, Null, WASAPI, DirectSound, WinMM, CoreAudio, PulseAudio, ALSA, JACK, AAudio, OpenSLES, WebAudio }  // Selects the audio engine backend.
 enum AudioContentType { Default, Music }  // Selects the AAudio output content type for background music.

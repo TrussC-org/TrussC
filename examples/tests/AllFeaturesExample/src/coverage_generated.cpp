@@ -1328,6 +1328,7 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<CameraNode>().setPerspective(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<CameraNode>().setPos(af::val<const Vec3>());
         (void)af::val<CameraNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setProjection(af::val<const Mat4>());
         (void)af::val<CameraNode>().setQuaternion(af::val<const Quaternion>());
         (void)af::val<CameraNode>().setRot(af::val<float>());
         (void)af::val<CameraNode>().setRotDeg(af::val<float>());
@@ -2663,6 +2664,8 @@ struct Cover_Material : af::Scope<Material> {
         (void)af::val<Material>().copper();
         (void)af::val<Material>().emerald();
         (void)af::val<Material>().fromPhong(af::val<const Color>(), af::val<const Color>(), af::val<float>(), af::val<const Color>());
+        (void)af::val<const Material>().getAlphaCutoff();
+        (void)af::val<const Material>().getAlphaMode();
         (void)af::val<const Material>().getAo();
         (void)af::val<const Material>().getBaseColor();
         (void)af::val<const Material>().getBaseColorTexture();
@@ -2684,6 +2687,8 @@ struct Cover_Material : af::Scope<Material> {
         (void)af::val<Material>().plastic(af::val<const Color>(), af::val<float>());
         (void)af::val<Material>().rubber(af::val<const Color>());
         (void)af::val<Material>().ruby();
+        (void)af::val<Material>().setAlphaCutoff(af::val<float>());
+        (void)af::val<Material>().setAlphaMode(af::val<AlphaMode>());
         (void)af::val<Material>().setAo(af::val<float>());
         (void)af::val<Material>().setBaseColor(af::val<const Color>());
         (void)af::val<Material>().setBaseColor(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());

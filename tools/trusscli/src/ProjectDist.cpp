@@ -194,8 +194,20 @@ struct DistOperation {
         const fs::path work = input.outputDir / (plan.folderName + "-installer");
         const fs::path setup = input.outputDir / (plan.folderName + "-setup.exe");
         fs::remove_all(work, ec);
+        if (ec) {
+            error = "cannot remove " + work.string() + ": " + ec.message();
+            return {};
+        }
         fs::create_directories(work, ec);
+        if (ec) {
+            error = "cannot create " + work.string() + ": " + ec.message();
+            return {};
+        }
         fs::remove(setup, ec);
+        if (ec) {
+            error = "cannot remove " + setup.string() + ": " + ec.message();
+            return {};
+        }
 
         dist::NsisInput nsis;
         nsis.name = input.config.name;
@@ -225,6 +237,7 @@ struct DistOperation {
         {
             ofstream file(script, ios::binary);
             file << "\xEF\xBB\xBF" << dist::nsisScript(nsis);
+            file.close();
             if (!file) {
                 error = "cannot write " + script.string();
                 return {};
@@ -237,6 +250,10 @@ struct DistOperation {
             return {};
         }
         fs::remove_all(work, ec);
+        if (ec) {
+            error = "cannot remove " + work.string() + ": " + ec.message();
+            return {};
+        }
         return setup;
     }
 
@@ -354,7 +371,15 @@ struct DistOperation {
         error_code ec;
         const fs::path work = input.outputDir / (plan.folderName + "-pacman");
         fs::remove_all(work, ec);
+        if (ec) {
+            error = "cannot remove " + work.string() + ": " + ec.message();
+            return {};
+        }
         fs::create_directories(work, ec);
+        if (ec) {
+            error = "cannot create " + work.string() + ": " + ec.message();
+            return {};
+        }
 
         dist::PacmanInput pkg;
         pkg.pkgname = dist::linuxPackageName(input.config.name);
@@ -373,9 +398,17 @@ struct DistOperation {
         pkg.icon = linuxAppIcon(input, tcRoot);
         pkg.desktopFile = work / (pkg.pkgname + ".desktop");
         {
-            ofstream(pkg.desktopFile, ios::binary) << linuxDesktopEntry(input, plan, pkg.pkgname);
-            ofstream(work / "PKGBUILD", ios::binary) << dist::pkgbuild(pkg);
-            if (!fs::is_regular_file(work / "PKGBUILD", ec)) {
+            ofstream desktop(pkg.desktopFile, ios::binary);
+            desktop << linuxDesktopEntry(input, plan, pkg.pkgname);
+            desktop.close();
+            if (!desktop) {
+                error = "cannot write " + pkg.desktopFile.string();
+                return {};
+            }
+            ofstream recipe(work / "PKGBUILD", ios::binary);
+            recipe << dist::pkgbuild(pkg);
+            recipe.close();
+            if (!recipe) {
                 error = "cannot write " + (work / "PKGBUILD").string();
                 return {};
             }
@@ -385,8 +418,13 @@ struct DistOperation {
         const string pkgdest = input.outputDir.string();
         for (const auto& entry : fs::directory_iterator(input.outputDir, ec)) {
             const string file = entry.path().filename().string();
-            if (file.rfind(pkg.pkgname + "-" + pkg.version + "-1-" + pkg.arch + ".pkg.tar", 0) == 0)
+            if (file.rfind(pkg.pkgname + "-" + pkg.version + "-1-" + pkg.arch + ".pkg.tar", 0) == 0) {
                 fs::remove(entry.path(), ec);
+                if (ec) {
+                    error = "cannot remove " + entry.path().string() + ": " + ec.message();
+                    return {};
+                }
+            }
         }
         cout << "Building the pacman package with makepkg ...\n";
         int rc;
@@ -405,6 +443,10 @@ struct DistOperation {
             return {};
         }
         fs::remove_all(work, ec);
+        if (ec) {
+            error = "cannot remove " + work.string() + ": " + ec.message();
+            return {};
+        }
         return built;
     }
 
@@ -419,6 +461,10 @@ struct DistOperation {
         const fs::path work = input.outputDir / (plan.folderName + "-deb");
         const fs::path root = work / "root";
         fs::remove_all(work, ec);
+        if (ec) {
+            error = "cannot remove " + work.string() + ": " + ec.message();
+            return {};
+        }
 
         dist::DebInput deb;
         deb.package = dist::linuxPackageName(input.config.name);
@@ -430,20 +476,52 @@ struct DistOperation {
         // --- The tree: /opt/<package>, /usr/bin link, menu entry and icon ---
         const fs::path opt = root / "opt" / deb.package;
         fs::create_directories(opt.parent_path(), ec);
+        if (ec) {
+            error = "cannot create " + opt.parent_path().string() + ": " + ec.message();
+            return {};
+        }
         fs::copy(plan.packageDir, opt, fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
         if (ec) {
             error = "cannot stage the package in " + work.string() + ": " + ec.message();
             return {};
         }
         fs::create_directories(root / "usr" / "bin", ec);
+        if (ec) {
+            error = "cannot create " + (root / "usr" / "bin").string() + ": " + ec.message();
+            return {};
+        }
         fs::create_symlink("/opt/" + deb.package + "/" + plan.launcherName, root / "usr" / "bin" / deb.package, ec);
+        if (ec) {
+            error = "cannot create " + (root / "usr" / "bin" / deb.package).string() + ": " + ec.message();
+            return {};
+        }
         fs::create_directories(root / "usr" / "share" / "applications", ec);
-        ofstream(root / "usr" / "share" / "applications" / (deb.package + ".desktop"), ios::binary)
-            << linuxDesktopEntry(input, plan, deb.package);
+        if (ec) {
+            error = "cannot create " + (root / "usr" / "share" / "applications").string() + ": " + ec.message();
+            return {};
+        }
+        {
+            const fs::path desktopPath = root / "usr" / "share" / "applications" / (deb.package + ".desktop");
+            ofstream desktop(desktopPath, ios::binary);
+            desktop << linuxDesktopEntry(input, plan, deb.package);
+            desktop.close();
+            if (!desktop) {
+                error = "cannot write " + desktopPath.string();
+                return {};
+            }
+        }
         if (const fs::path icon = linuxAppIcon(input, tcRoot); !icon.empty()) {
             fs::create_directories(root / "usr" / "share" / "pixmaps", ec);
+            if (ec) {
+                error = "cannot create " + (root / "usr" / "share" / "pixmaps").string() + ": " + ec.message();
+                return {};
+            }
             fs::copy_file(icon, root / "usr" / "share" / "pixmaps" / (deb.package + ".png"),
                           fs::copy_options::overwrite_existing, ec);
+            if (ec) {
+                error = "cannot copy " + icon.string() + ": " + ec.message();
+                return {};
+            }
         }
 
         // --- ELF files: strip debug info, then find what they depend on ---
@@ -463,8 +541,17 @@ struct DistOperation {
         {
             // dpkg-shlibdeps reads debian/control in its working folder.
             fs::create_directories(work / "debian", ec);
-            ofstream(work / "debian" / "control", ios::binary)
-                << "Source: " << deb.package << "\n\nPackage: " << deb.package << "\nArchitecture: any\n";
+            if (ec) {
+                error = "cannot create " + (work / "debian").string() + ": " + ec.message();
+                return {};
+            }
+            ofstream control(work / "debian" / "control", ios::binary);
+            control << "Source: " << deb.package << "\n\nPackage: " << deb.package << "\nArchitecture: any\n";
+            control.close();
+            if (!control) {
+                error = "cannot write " + (work / "debian" / "control").string();
+                return {};
+            }
             // -l: libraries shipped in the package are found there, not reported missing.
             vector<string> argv = {"sh", "-c", "cd \"$1\" && shift && exec dpkg-shlibdeps \"$@\"", "sh",
                                    work.string(), "-O", "--ignore-missing-info", "-l" + opt.string()};
@@ -477,6 +564,10 @@ struct DistOperation {
             deb.depends = dist::parseShlibdeps(*output);
             cout << "  depends: " << (deb.depends.empty() ? string("(none)") : deb.depends) << "\n";
             fs::remove_all(work / "debian", ec);
+            if (ec) {
+                error = "cannot remove " + (work / "debian").string() + ": " + ec.message();
+                return {};
+            }
         }
 
         // --- DEBIAN/control ---
@@ -486,7 +577,19 @@ struct DistOperation {
         }
         deb.installedSizeKiB = (bytes + 1023) / 1024;
         fs::create_directories(root / "DEBIAN", ec);
-        ofstream(root / "DEBIAN" / "control", ios::binary) << dist::debControl(deb);
+        if (ec) {
+            error = "cannot create " + (root / "DEBIAN").string() + ": " + ec.message();
+            return {};
+        }
+        {
+            ofstream control(root / "DEBIAN" / "control", ios::binary);
+            control << dist::debControl(deb);
+            control.close();
+            if (!control) {
+                error = "cannot write " + (root / "DEBIAN" / "control").string();
+                return {};
+            }
+        }
 
         // System paths must have predictable modes regardless of the user's
         // umask. Never chmod through symlinks (including /usr/bin's launcher).
@@ -513,6 +616,10 @@ struct DistOperation {
 
         const fs::path out = input.outputDir / (deb.package + "_" + deb.version + "_" + deb.arch + ".deb");
         fs::remove(out, ec);
+        if (ec) {
+            error = "cannot remove " + out.string() + ": " + ec.message();
+            return {};
+        }
         cout << "Building the .deb with dpkg-deb ...\n";
         if (runInherited({"dpkg-deb", "--build", "--root-owner-group", root.string(), out.string()}) != 0 ||
             !fs::is_regular_file(out, ec)) {
@@ -520,6 +627,10 @@ struct DistOperation {
             return {};
         }
         fs::remove_all(work, ec);
+        if (ec) {
+            error = "cannot remove " + work.string() + ": " + ec.message();
+            return {};
+        }
         return out;
     }
 #endif
