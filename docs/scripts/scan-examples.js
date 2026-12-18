@@ -104,7 +104,7 @@ function buildReverseIndex({ funcs, types, excluded = new Set(), threshold = 0.2
         .sort((a, b) => b.df - a.df);
     const suppressed = new Set(dfList.filter(d => d.pct > threshold).map(d => d.sym));
 
-    const index = {};
+    const index = Object.create(null);
     for (const [sym, mp] of raw) {
         if (suppressed.has(sym)) continue;
         const ranked = [...mp.entries()].map(([name, count]) => {
