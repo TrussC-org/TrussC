@@ -52881,27 +52881,47 @@ related = ["binToFrequency", "fft"]
 
 ["getAbsolutePath"]
 category = "file"
-keywords = ["full path", "resolve", "canonical"]
+keywords = ["full path", "resolve", "data folder"]
 of = ["ofFilePath::getAbsolutePath"]
-description.en = "Returns an absolute path."
-description.ja = "絶対パスを返す。"
-description.ko = "절대 경로를 반환한다."
+description.en = "Returns an absolute path in the data folder."
+description.ja = "データフォルダ内の絶対パスを返す。"
+description.ko = "데이터 폴더 안의 절대 경로를 반환한다."
 details.en = '''
-- Resolves a relative `path` against the process's current working directory, rather than the data directory. Use `getDataPath()` to resolve a data-file path.
-- Uses filesystem absolute-path conversion without canonicalizing symbolic links or checking that the target exists. Conversion errors can throw exceptions.
-- For the shared path-helper argument and string-encoding rules, see `getFileName`.
+- Resolves a relative `path` through `getDataPath()` and returns an absolute path as a UTF-8 string. Absolute paths pass through unchanged. It does not check whether the file exists or resolve symbolic links.
+- Earlier versions used the current working directory. To keep that behavior, use `joinPath(getWorkingDir(), p)`:
+```cpp
+void tcApp::setup() {
+    auto path = joinPath(getWorkingDir(), "a.png");
+}
+```
+- See `getFileName` for the shared path-helper argument and string-encoding rules.
 '''
 details.ja = '''
-- 相対的な `path` は、データディレクトリではなくプロセスの現在の作業ディレクトリを基準に解決します。データファイルのパスを解決する場合は `getDataPath()` を使ってください。
-- ファイルシステムの絶対パス変換を使い、シンボリックリンクの解決や対象の存在確認は行いません。変換エラーでは例外が発生する場合があります。
+- 相対パスの `path` は `getDataPath()` を通して解決し、絶対パスを UTF-8 文字列で返します。絶対パスはそのまま返します。ファイルの存在確認やシンボリックリンクの解決は行いません。
+- 以前のバージョンは現在の作業ディレクトリを基準にしていました。同じ動作が必要な場合は `joinPath(getWorkingDir(), p)` を使います。
+```cpp
+void tcApp::setup() {
+    auto path = joinPath(getWorkingDir(), "a.png");
+}
+```
 - パス補助関数に共通する引数と文字列のエンコーディングの規則は `getFileName` を参照してください。
 '''
 details.ko = '''
-- 상대 `path`는 데이터 디렉터리가 아닌 프로세스의 현재 작업 디렉터리를 기준으로 해석합니다. 데이터 파일 경로를 해석하려면 `getDataPath()`를 사용하세요.
-- 파일 시스템의 절대 경로 변환을 사용하며 심볼릭 링크를 해석하거나 대상의 존재 여부를 확인하지 않습니다. 변환 오류는 예외를 발생시킬 수 있습니다.
+- 상대 `path`를 `getDataPath()`로 해석하고 절대 경로를 UTF-8 문자열로 반환합니다. 절대 경로는 그대로 반환합니다. 파일 존재 여부를 확인하거나 심볼릭 링크를 해석하지 않습니다.
+- 이전 버전은 현재 작업 디렉터리를 기준으로 했습니다. 같은 동작이 필요하면 `joinPath(getWorkingDir(), p)`를 사용하세요.
+```cpp
+void tcApp::setup() {
+    auto path = joinPath(getWorkingDir(), "a.png");
+}
+```
 - 경로 보조 함수의 공통 인수 및 문자열 인코딩 규칙은 `getFileName`을 참조하세요.
 '''
-related = ["getDataPath", "getExecutablePath", "getFileName"]
+related = ["getDataPath", "getWorkingDir", "getExecutablePath", "getFileName"]
+snippet = '''
+void tcApp::setup() {
+    auto path = getAbsolutePath("a.png");
+}
+'''
 
 ["getAccelerometer"]
 category = "platform"
@@ -53507,9 +53527,9 @@ related = ["setCurveTolerance"]
 category = "file"
 keywords = ["resource", "asset", "resolve"]
 of = ["ofToDataPath"]
-description.en = "Resolves a path relative to the application data directory."
-description.ja = "アプリのデータディレクトリを基準にパスを解決する。"
-description.ko = "앱의 데이터 디렉터리를 기준으로 경로를 해석한다."
+description.en = "Returns an absolute path inside the data folder."
+description.ja = "データフォルダ内の絶対パスを返す。"
+description.ko = "데이터 폴더 안의 절대 경로를 반환한다."
 details.en = '''
 - Returns an `fs::path`; an absolute `filename` is returned unchanged, while a relative filename is appended to the data root. A relative data root is resolved against the executable directory.
 - This directory holds bundled input assets: typically `bin/data` during development, `Contents/Resources/data` in a packaged macOS app, or `data` beside the executable in a flat iOS bundle. Use `getUserDataPath()` for files the app writes and retains.
@@ -53952,6 +53972,64 @@ details.ko = '''
 '''
 related = ["Environment", "setEnvironment"]
 
+["getWorkingDir"]
+category = "file"
+keywords = ["cwd", "current directory", "working directory"]
+description.en = "Returns the current working directory."
+description.ja = "現在の作業ディレクトリを返す。"
+description.ko = "현재 작업 디렉터리를 반환한다."
+details.en = '''
+- Returns the process's current working directory as an `fs::path` using `std::filesystem::current_path`. On failure, returns an empty path and logs a warning.
+```cpp
+void tcApp::setup() {
+    auto dir = getWorkingDir();
+    if (dir.empty()) return;
+}
+```
+- The directory depends on how the app was started and may change during execution. For data files, use `getDataPath()`:
+```cpp
+void tcApp::setup() {
+    auto path = getDataPath("a.png");
+}
+```
+'''
+details.ja = '''
+- `std::filesystem::current_path` を使い、プロセスの現在の作業ディレクトリを `fs::path` で返します。取得に失敗した場合は空のパスを返し、警告を記録します。
+```cpp
+void tcApp::setup() {
+    auto dir = getWorkingDir();
+    if (dir.empty()) return;
+}
+```
+- ディレクトリはアプリの起動方法によって異なり、実行中に変わる場合があります。データファイルには `getDataPath()` を使います。
+```cpp
+void tcApp::setup() {
+    auto path = getDataPath("a.png");
+}
+```
+'''
+details.ko = '''
+- `std::filesystem::current_path`를 사용하여 프로세스의 현재 작업 디렉터리를 `fs::path`로 반환합니다. 실패하면 빈 경로를 반환하고 경고를 기록합니다.
+```cpp
+void tcApp::setup() {
+    auto dir = getWorkingDir();
+    if (dir.empty()) return;
+}
+```
+- 디렉터리는 앱 실행 방법에 따라 다르며 실행 중에 바뀔 수 있습니다. 데이터 파일에는 `getDataPath()`를 사용하세요.
+```cpp
+void tcApp::setup() {
+    auto path = getDataPath("a.png");
+}
+```
+'''
+related = ["getExecutableDir", "getDataPath", "getAbsolutePath", "joinPath"]
+snippet = '''
+void tcApp::setup() {
+    auto path = getWorkingDir();
+}
+'''
+
 ["getExecutableDir"]
 category = "file"
 keywords = ["exe", "binary", "app folder", "directory"]
@@ -54119,17 +54197,17 @@ description.ja = "パスの最後のファイル名部分を返す。"
 description.ko = "경로의 마지막 파일명 부분을 반환한다."
 details.en = '''
 - Returns the final path component including its extension: `getFileName("dir/test.txt")` returns `"test.txt"`. A path ending with a directory separator returns an empty string.
-- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, and `getAbsolutePath` accept `fs::path` and return strings through `pathToUtf8()`. They use the platform's path syntax and do not resolve paths through `getDataPath()`.
+- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, and `getAbsolutePath` accept `fs::path` and return strings through `pathToUtf8()`. They use the platform's path syntax; `getAbsolutePath` resolves relative paths through `getDataPath()`.
 - See `pathToUtf8` for output encoding and conversion failures. To use a returned UTF-8 string as a path again on Windows, pass it through `utf8ToPath()`.
 '''
 details.ja = '''
 - 拡張子を含むパスの最後の要素を返します。`getFileName("dir/test.txt")` は `"test.txt"` を返します。ディレクトリ区切り文字で終わるパスでは空文字列を返します。
-- `getFileName`、`getBaseName`、`getFileExtension`、`getParentDirectory`、`joinPath`、`getAbsolutePath` は `fs::path` を受け取り、`pathToUtf8()` を通して文字列を返します。プラットフォームのパス構文を使い、`getDataPath()` による解決は行いません。
+- `getFileName`、`getBaseName`、`getFileExtension`、`getParentDirectory`、`joinPath`、`getAbsolutePath` は `fs::path` を受け取り、`pathToUtf8()` を通して文字列を返します。プラットフォームのパス構文を使い、`getAbsolutePath` は相対パスを `getDataPath()` で解決します。
 - 出力のエンコーディングと変換の失敗は `pathToUtf8` を参照してください。返された UTF-8 文字列を Windows で再びパスとして使う場合は、`utf8ToPath()` を通してください。
 '''
 details.ko = '''
 - 확장자를 포함한 경로의 마지막 요소를 반환합니다. `getFileName("dir/test.txt")`는 `"test.txt"`를 반환합니다. 디렉터리 구분자로 끝나는 경로는 빈 문자열을 반환합니다.
-- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, `getAbsolutePath`는 `fs::path`를 받고 `pathToUtf8()`를 통해 문자열을 반환합니다. 플랫폼의 경로 문법을 사용하며 `getDataPath()`로 경로를 해석하지 않습니다.
+- `getFileName`, `getBaseName`, `getFileExtension`, `getParentDirectory`, `joinPath`, `getAbsolutePath`는 `fs::path`를 받고 `pathToUtf8()`를 통해 문자열을 반환합니다. 플랫폼의 경로 문법을 사용하며 `getAbsolutePath`는 상대 경로를 `getDataPath()`로 해석합니다.
 - 출력 인코딩과 변환 실패는 `pathToUtf8`을 참조하세요. 반환된 UTF-8 문자열을 Windows에서 다시 경로로 사용하려면 `utf8ToPath()`를 거칩니다.
 '''
 related = ["getBaseName", "getFileExtension", "getParentDirectory", "pathToUtf8", "utf8ToPath"]
