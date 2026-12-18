@@ -31,7 +31,7 @@ struct Scene { const char* name; int tolerance; };
 // Baseline comparison tolerances (maximum difference in any RGBA8 channel).
 // Only rasterized 3D/MSAA scenes have a nonzero allowance; never auto-adjust.
 constexpr Scene scenes[] = {
-    {"cameraNodeCurrent", 0}, {"cameraNodeSingle", 0}, {"cameraNodeSplit", 0}, {"cameraNodeParent", 0},
+    {"cameraNodeProjection", 0}, {"cameraNodeCurrent", 0}, {"cameraNodeSingle", 0}, {"cameraNodeSplit", 0}, {"cameraNodeParent", 0},
     {"cameraNodeExpired", 0}, {"cameraNodeDirect", 0}, {"cameraNodeDepth", 0}, {"cameraNodeTiles", 0},
     {"strokeRoundStartSquareEnd", 0}, {"strokeAlternatingMiterRoundBevel", 0},
     {"strokeClosedMixedJoins", 0}, {"strokeMidCapChangeEndOnly", 0},

@@ -50,7 +50,22 @@
             translate(0, 0, z);
             drawRect(-8, -8, 16, 16);
         };
-        if (is("cameraNodeTiles")) {
+        if (is("cameraNodeProjection")) {
+            for (int stage = 0; stage < 4; ++stage) {
+                camera.setViewportNormalized(Rect(float(stage) / 4, 0, 0.25f, 1));
+                camera.setPos(stage == 1 ? 5 : 0, 0, 10);
+                camera.setProjection(Mat4::frustum(-1, 3, -4, 4, 1, 100));
+                if (stage == 2) camera.setPerspective(TAU / 4, 1, 100);
+                if (stage == 3) {
+                    camera.setMatrices(Mat4::lookAt(Vec3(0, 0, 10), Vec3(0, 0, 0), Vec3(0, 1, 0)),
+                        Mat4::perspective(TAU / 4, 0.5f, 1, 100));
+                    camera.setPos(999, 999, 999);
+                }
+                auto pass = camera.scopedView();
+                check(name()+" stage active", pass.active());
+                if (pass.active()) { setColor(1, 0, 0); drawRect(-1, -1, 2, 2); }
+            }
+        } else if (is("cameraNodeTiles")) {
             for (int y = 0; y < 2; ++y) for (int x = 0; x < 3; ++x) {
                 camera.setViewportNormalized(Rect(float(x) / 3, float(y) / 2, 1.0f / 3, 0.5f));
                 camera.setClearColor(Color(float(x == 0), float(x == 1), float(y)));
@@ -139,7 +154,14 @@
     }
     bool assertCameraNodeScene(const Pixels& pixels, bool offscreen, const std::string& label, float s) {
         if (name().rfind("cameraNode", 0) != 0) return false;
-        if (is("cameraNodeCurrent")) {
+        if (is("cameraNodeProjection")) {
+            expect(pixels, offscreen, label+" lens shift", 8, 32, {255,0,0,255}, s, 0);
+            expect(pixels, offscreen, label+" node moves shifted view", 36, 32, {255,0,0,255}, s, 0);
+            expect(pixels, offscreen, label+" perspective restored", 80, 32, {255,0,0,255}, s, 0);
+            expect(pixels, offscreen, label+" direct ignores pose", 112, 32, {255,0,0,255}, s, 0);
+            for (int x : {16, 40, 72, 104})
+                expect(pixels, offscreen, label+" exterior "+std::to_string(x), x, 32, {0,0,0,255}, s, 0);
+        } else if (is("cameraNodeCurrent")) {
             expect(pixels, offscreen, label+" current destination geometry", pixels.getWidth() / s / 2, pixels.getHeight() / s / 2, {255,0,0,255}, s, 0);
             expect(pixels, offscreen, label+" parent viewport drawing restored", 12, 12, {0,255,0,255}, s, 0);
         } else if (is("cameraNodeTiles")) {
