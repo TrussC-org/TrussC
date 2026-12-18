@@ -172,13 +172,27 @@ public:
         pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
         pd.label = "tc_mesh_pbr_pipeline";
 
-        pbrRecipes_[0].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
-        pd.primitive_type = SG_PRIMITIVETYPE_LINES;
-        pbrRecipes_[1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+        // Blend state is immutable: retain the opaque recipe and create one
+        // recipe per alpha mode and primitive kind.
+        for (int mode = 0; mode < 3; ++mode) {
+            const bool blending = mode == static_cast<int>(AlphaMode::Blend);
+            pd.depth.write_enabled = !blending;
+            pd.colors[0].blend.enabled = blending;
+            if (blending) {
+                pd.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
+                pd.colors[0].blend.dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+                pd.colors[0].blend.src_factor_alpha = SG_BLENDFACTOR_ONE;
+                pd.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            }
+            pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+            pbrRecipes_[mode][0].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            pd.primitive_type = SG_PRIMITIVETYPE_LINES;
+            pbrRecipes_[mode][1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+        }
     }
 
-    PipelineSelection getPipeline(bool lines = false) {
-        return pbrRecipes_[lines ? 1 : 0].select(currentTarget());
+    PipelineSelection getPipeline(bool lines = false, AlphaMode mode = AlphaMode::Opaque) {
+        return pbrRecipes_[static_cast<int>(mode)][lines ? 1 : 0].select(currentTarget());
     }
 
     // Draw a single Mesh with the current PBR state.
@@ -193,7 +207,7 @@ public:
         auto& sh = wctx.shadow;
         const auto shadowGeneration = sh.storage;
 
-        const auto selection = getPipeline(isLineMesh(mesh.getMode()));
+        const auto selection = getPipeline(isLineMesh(mesh.getMode()), wctx.currentMaterial->getAlphaMode());
         sg_pipeline pip = selection.raw;
         if (!pip.id) return;
 
@@ -328,6 +342,8 @@ public:
         // --- fs_params ------------------------------------------------------
         tc_pbr_fs_params_t fsp = {};
         const Color& bc = pbrMat.getBaseColor();
+        fsp.alphaParams[0] = pbrMat.getAlphaMode() == AlphaMode::Cutout ? 1.0f : 0.0f;
+        fsp.alphaParams[1] = pbrMat.getAlphaCutoff();
         fsp.baseColor[0] = bc.r;
         fsp.baseColor[1] = bc.g;
         fsp.baseColor[2] = bc.b;
@@ -797,7 +813,33 @@ public:
         if (mesh.getGpuIndexCount() > 0) {
             bind.index_buffer = mesh.getGpuIndexBuffer();
         }
+        // Fixed targets can supply a depth-only shader. Bind alpha resources
+        // and uniforms only when the active shader declares that interface.
+        const auto shaderDesc = sg_query_shader_desc(sh.target.fixedPipeline.desc.shader);
+        const bool hasAlphaParams = shaderDesc.uniform_blocks[UB_tc_shadow_shadow_fs_params].stage
+            == SG_SHADERSTAGE_FRAGMENT;
+        tc_shadow_shadow_fs_params_t sfp = {};
+        if (hasAlphaParams) {
+            // shadowDraw(mesh) reads the current Material. Blend deliberately
+            // casts an opaque shadow; only Cutout consumes alpha here.
+            ensureFallbacks();
+            const Material* material = internal::currentWindowContext().currentMaterial;
+            const bool cutout = material && material->getAlphaMode() == AlphaMode::Cutout;
+            const Texture* texture = cutout ? material->getBaseColorTexture() : nullptr;
+            if (texture && (!texture->isAllocated() ||
+                sg_query_view_state(texture->getView()) != SG_RESOURCESTATE_VALID ||
+                sg_query_sampler_state(texture->getSampler()) != SG_RESOURCESTATE_VALID)) texture = nullptr;
+            bind.views[VIEW_tc_shadow_shadowBaseColorTex] = texture ? texture->getView() : fallbackWhiteView_;
+            bind.samplers[SMP_tc_shadow_shadowBaseColorSmp] = texture ? texture->getSampler() : fallbackSampler_;
+            sfp.alphaParams[0] = cutout ? 1.0f : 0.0f;
+            sfp.alphaParams[1] = cutout ? material->getAlphaCutoff() : 0.5f;
+            sfp.alphaParams[2] = cutout ? material->getBaseColor().a : 1.0f;
+        }
         sg_apply_bindings(&bind);
+        if (hasAlphaParams) {
+            sg_range fr = { &sfp, sizeof(sfp) };
+            sg_apply_uniforms(UB_tc_shadow_shadow_fs_params, &fr);
+        }
 
         // Shadow VS uniforms: model + lightViewProj + depth-storage params.
         tc_shadow_shadow_vs_params_t svp = {};
@@ -855,8 +897,12 @@ private:
         sg_pipeline_desc pd = {};
         pd.shader = shadowShader_;
 
-        // Match PBR vertex layout stride (64 bytes) — shadow VS only reads position
+        // Match the PBR vertex layout (64 bytes), including UV and vertex alpha.
         pd.layout.attrs[ATTR_tc_shadow_shadow_depth_position].format = SG_VERTEXFORMAT_FLOAT3;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_texcoord0].offset = 24;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_color0].format = SG_VERTEXFORMAT_FLOAT4;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_color0].offset = 48;
         pd.layout.buffers[0].stride = 64;
 
         pd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
@@ -881,7 +927,7 @@ private:
 
     // --- PBR pipeline state ---
     sg_shader shader_{};
-    PipelineRecipe pbrRecipes_[2];
+    PipelineRecipe pbrRecipes_[3][2];
     bool shaderReady_{false};
     bool initialized_{false};
 
