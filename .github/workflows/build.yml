@@ -401,6 +401,7 @@ jobs:
           python3 core/tests/sessionEndBusy/native-test.py
           python3 core/tests/androidStencil/native-test.py
           python3 core/tests/androidBackground/native-test.py
+          python3 core/tests/vulkanSingleWindow/optional-features-test.py
           python3 core/tests/windowState/pre-window-native.py
           sh core/tests/nativeWindow/backend-default-test
 

@@ -1740,3 +1740,18 @@ and teardown still cancel. Inline also clears ISC_SHOWUICOMPOSITIONWINDOW.
 Context associations
 are borrowed and restored with ImmAssociateContextEx; input mode is never changed.
 Core links imm32. Other native backends and upstream sokol_app.h remain unchanged.
+
+## App optional Vulkan feature and Android density (#sokol-app-small)
+
+[TrussC] Selectively follow upstream sokol_app from the locally supplied
+55481695 snapshot: `tc_app_vulkan.h` requests `drawIndirectFirstInstance` only
+when advertised by the physical device. `tc_app.h` excludes Android density
+DEFAULT, ANY and NONE from physical-DPI conversion (upstream #1666), using
+scale 1 for those values and configuration allocation failure. Ordinary density
+continues to use density / MEDIUM; the no-activity framebuffer/window fallback
+and TrussC's existing buffer geometry policy remain unchanged.
+
+Regression coverage: `core/tests/vulkanSingleWindow/optional-features-test.py`
+compiles the production selection statements with feature-present/absent and
+Android configuration stubs. The window layer remains a permanent fork;
+`sokol_gfx.h` is unchanged.

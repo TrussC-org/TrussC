@@ -14783,14 +14783,19 @@ _SOKOL_PRIVATE void _sapp_tc_android_update_dimensions(ANativeWindow* window, bo
        Android baseline is 160dpi (mdpi), so dpi_scale = density / 160.
        This makes sapp_dpi_scale() behave consistently with macOS/Windows. */
     if (_sapp_tc.android.activity) {
+        // [TrussC] Follow upstream #1666: density sentinels are not physical DPI.
+        _sapp_tc.dpi_scale = 1.0f;
         AConfiguration* config = AConfiguration_new();
-        AConfiguration_fromAssetManager(config, _sapp_tc.android.activity->assetManager);
-        int32_t density = AConfiguration_getDensity(config);
-        AConfiguration_delete(config);
-        if (density > 0) {
-            _sapp_tc.dpi_scale = (float)density / 160.0f;
-        } else {
-            _sapp_tc.dpi_scale = (float)fb_w / (float)win_w;
+        if (config) {
+            AConfiguration_fromAssetManager(config, _sapp_tc.android.activity->assetManager);
+            const int32_t density = AConfiguration_getDensity(config);
+            AConfiguration_delete(config);
+            if ((density != ACONFIGURATION_DENSITY_DEFAULT) &&
+                (density != ACONFIGURATION_DENSITY_ANY) &&
+                (density != ACONFIGURATION_DENSITY_NONE))
+            {
+                _sapp_tc.dpi_scale = (float)density / (float)ACONFIGURATION_DENSITY_MEDIUM;
+            }
         }
     } else {
         _sapp_tc.dpi_scale = (float)fb_w / (float)win_w;
