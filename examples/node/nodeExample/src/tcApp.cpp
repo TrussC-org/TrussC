@@ -41,7 +41,7 @@ void tcApp::draw() {
     setColor(0.9f);
     drawBitmapString("Node: children turn and scale with their parent", 60, 60);
     setColor(0.55f);
-    drawBitmapString("mouse in the window: " + toString(getMouseX(), 0) + ", " + toString(getMouseY(), 0), 60, 80);
+    drawBitmapString("mouse in the window: " + toString(getMousePos(), 0), 60, 80);
 
     // The same mouse position, seen from each frame
     drawBitmapString("mouse in this frame: " + toString(left->getMouseX(), 0) + ", " + toString(left->getMouseY(), 0), 150, 520);
