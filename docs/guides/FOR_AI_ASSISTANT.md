@@ -5195,7 +5195,7 @@ ShaderScope Shader::scoped()  // Calls `Shader::begin()` now and `Shader::end()`
 void Shader::setBlendDesc(const BlendDesc & desc)  // Sets and activates this shader’s own blend equations.
 void Shader::setBlendMode(BlendMode mode)  // Sets a fixed blend mode for this shader.
 bool Shader::setStorageBuffer(int slot, const StorageBuffer & buffer)  // Binds read-only storage for deferred graphics drawing (C++ only).
-void Shader::setTexture(int slot, sg_image image, sg_sampler sampler) [+1]  // Stores a texture binding for a shader slot.
+void Shader::setTexture(int slot, sg_image image, sg_sampler sampler) [+2]  // Stores a texture binding for a shader slot.
 void Shader::setUniform(int slot, float value) [+9]  // Stores uniform-block data for a shader slot.
 void Shader::setupBindings(sg_bindings & bind)  // Customizes GPU resource bindings for a draw.
 void Shader::storeUniform(int slot, const void * data, size_t size)  // Copies raw uniform bytes into a stored block.

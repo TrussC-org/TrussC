@@ -1956,6 +1956,7 @@ struct Cover_FullscreenShader : af::Scope<FullscreenShader> {
         (void)af::val<FullscreenShader>().setBlendMode(af::val<BlendMode>());
         (void)af::val<FullscreenShader>().setStorageBuffer(af::val<int>(), af::val<const StorageBuffer>());
         (void)af::val<FullscreenShader>().setTexture(af::val<int>(), af::val<sg_image>(), af::val<sg_sampler>());
+        (void)af::val<FullscreenShader>().setTexture(af::val<int>(), af::val<const Texture>());
         (void)af::val<FullscreenShader>().setTexture(af::val<int>(), af::val<sg_view>(), af::val<sg_sampler>());
         (void)af::val<FullscreenShader>().setUniform(af::val<int>(), af::val<float>());
         (void)af::val<FullscreenShader>().setUniform(af::val<int>(), af::val<const Vec2>());
@@ -4290,6 +4291,7 @@ struct Cover_Shader : af::Scope<Shader> {
         (void)af::val<Shader>().setBlendMode(af::val<BlendMode>());
         (void)af::val<Shader>().setStorageBuffer(af::val<int>(), af::val<const StorageBuffer>());
         (void)af::val<Shader>().setTexture(af::val<int>(), af::val<sg_image>(), af::val<sg_sampler>());
+        (void)af::val<Shader>().setTexture(af::val<int>(), af::val<const Texture>());
         (void)af::val<Shader>().setTexture(af::val<int>(), af::val<sg_view>(), af::val<sg_sampler>());
         (void)af::val<Shader>().setUniform(af::val<int>(), af::val<float>());
         (void)af::val<Shader>().setUniform(af::val<int>(), af::val<const Vec2>());
