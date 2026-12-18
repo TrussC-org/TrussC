@@ -1127,9 +1127,9 @@ private:
 
     // Walk the same camera inheritance as picking. Once a composed canvas is
     // entered, descendant stamps belong to intermediate render passes.
-    std::pair<const CameraContext*, bool> mouseCameraContext() const {
+    virtual std::pair<const CameraContext*, bool> mouseCameraContext(float screenX, float screenY) const {
         auto parent = parent_.lock();
-        auto state = parent ? parent->mouseCameraContext()
+        auto state = parent ? parent->mouseCameraContext(screenX, screenY)
                             : std::pair<const CameraContext*, bool>{nullptr, false};
         if (!state.second && cameraContext_) state.first = cameraContext_.get();
         state.second = state.second || resetsChildModelMatrix();
@@ -1137,7 +1137,7 @@ private:
     }
 
     Vec3 mousePointFromScreen(float screenX, float screenY) const {
-        const auto* ctx = mouseCameraContext().first;
+        const auto* ctx = mouseCameraContext(screenX, screenY).first;
         const Ray ray = ctx ? ctx->screenPointToRay(screenX, screenY)
                             : Ray::fromScreenPoint2D(screenX, screenY);
         Mat4 inverse;
@@ -1433,6 +1433,7 @@ private:
 
     friend class RectNode;
     friend class ViewportNode;
+    friend class Scene3D;
 
     // Coordinate frame inherited by children after a render subtree boundary.
     virtual Mat4 getChildGlobalMatrix() const { return getGlobalMatrix(); }
@@ -1462,7 +1463,7 @@ protected:
     std::pair<const CameraContext*, Ray> resolvePickRay(
             internal::PickRaySource& pick, const CameraContext* inheritedCtx,
             const Ray& globalRay) const {
-        const CameraContext* ctx = !pick.compositedSubtree && cameraContext_ ? cameraContext_.get() : inheritedCtx;
+        const CameraContext* ctx = !pick.compositedSubtree && !pick.sceneView && cameraContext_ ? cameraContext_.get() : inheritedCtx;
         if (ctx == inheritedCtx) return {ctx, globalRay};
         return {ctx, pick.rayFor(ctx)};
     }

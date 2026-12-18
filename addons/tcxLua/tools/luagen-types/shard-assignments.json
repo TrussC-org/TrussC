@@ -135,6 +135,7 @@
   "RuntimeSettings": 3,
   "SaveError": 13,
   "SaveResult": 14,
+  "Scene3D": 3,
   "ScreenRecorder": 9,
   "ScreenshotSaveEventArgs": 1,
   "ScrollBar": 8,
