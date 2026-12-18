@@ -2640,7 +2640,7 @@ class HubApp : public App {
         if (openCopy) ImGui::OpenPopup("##console-copy");
         ImGui::SetNextWindowPos(copyAnchor, ImGuiCond_Appearing, ImVec2(1, 0));
         if (beginCompactContextMenu("##console-copy", false)) {
-            ImGui::TextColored(theme().palette.textDim, "%s", text(consoleSelection.exists() ? "monitor.copy" : "monitor.copy_last"));
+            ImGui::TextColored(theme().palette.textDim, "%s", text("monitor.copy"));
             if (consoleSelection.exists()) {
                 char label[128];
                 std::snprintf(label, sizeof(label), text("monitor.copy_selection"), consoleSelection.lineCount());

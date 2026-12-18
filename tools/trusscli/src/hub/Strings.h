@@ -232,9 +232,8 @@ inline const char* text(const std::string& id) {
         {"monitor.memory_rss", "RSS"},
         {"monitor.copy", "Copy"},
         {"monitor.copy_selection", "Selection (%zu lines)"}, // ja: 選択範囲（%zu行）
-        {"monitor.copy_last", "Copy the last"},
-        {"monitor.copy_10", "10 lines"},
-        {"monitor.copy_100", "100 lines"},
+        {"monitor.copy_10", "Last 10 lines"},
+        {"monitor.copy_100", "Last 100 lines"},
         {"monitor.copy_all", "All"},
         {"monitor.fps", "FPS (measured)"},
         {"monitor.average_fps", "fps avg"},
