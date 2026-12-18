@@ -164,8 +164,8 @@ void check(bool ok, const char* description) {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", description);
     if (!ok) ++failures;
 }
-#if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
-// ASan's use-after-return instrumentation moves local ProfileScope objects to
+#if TC_TEST_LINUX_PROFILER
+// Linux ASan's use-after-return instrumentation moves local ProfileScope objects to
 // a fake stack (confirmed with GCC in the Weekly configuration). Native capture
 // deliberately accepts only the target's OS stack or the static ambient scope:
 // relaxing that validation, or calling ASan runtime helpers from a signal handler
@@ -1860,6 +1860,9 @@ void aggregation() {
 
 #if TC_TEST_LINUX_PROFILER || TC_TEST_MACH_PROFILER || TC_TEST_WIN_PROFILER
 void eventBusy() {
+    // Mach/Windows thread-capture checks also use this helper as a timed workload.
+    // Preserve their 100 ms spin per call; sample polling is a Linux fixture fix.
+#if TC_TEST_LINUX_PROFILER
     const auto* scope = currentProfileScope().load();
     const auto id = scope ? scope->instanceId : 0;
     const auto phase = scope ? scope->phase : ProfilePhase::Count;
@@ -1872,6 +1875,10 @@ void eventBusy() {
     const auto before = count(getProfile());
     check(waitForProfile([&](const Profile& profile) { return count(profile) > before; }),
           "event fixture observes a fresh sample before leaving callback");
+#else
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+    while (std::chrono::steady_clock::now() < until) std::atomic_signal_fence(std::memory_order_seq_cst);
+#endif
 }
 struct HoverMod : Mod {
     int entered = 0, left = 0;
@@ -1961,11 +1968,18 @@ void eventCapture() {
                 if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
             return uint64_t{0};
         };
+#if TC_TEST_LINUX_PROFILER
         check(app->child->pressed && app->resized && app->dropped, "injected events reach child and App");
         checkSampledScope(count(app->child->getInstanceId(), ProfilePhase::Event) > 0,
               "busy onMousePress samples belong to the innermost child as Event");
         checkSampledScope(count(app->getInstanceId(), ProfilePhase::Event) > 0,
               "busy injected resize/drop samples belong to the App as Event");
+#else
+        check(app->child->pressed && count(app->child->getInstanceId(), ProfilePhase::Event) > 0,
+              "busy onMousePress samples belong to the innermost child as Event");
+        check(app->resized && app->dropped && count(app->getInstanceId(), ProfilePhase::Event) > 0,
+              "busy injected resize/drop samples belong to the App as Event");
+#endif
         // Production host-turn boundary, then a real OS wait, with no display.
         app->heavy = false;
         startProfiling(1000, 10);
@@ -1975,12 +1989,18 @@ void eventCapture() {
             HostTurnScope host;
             enterWindowTick(*window, {313}, std::chrono::steady_clock::now(), 0.016, nullptr);
         }
+#if TC_TEST_LINUX_PROFILER
         check(waitForProfile([&](const Profile& profile) {
             for (const auto& node : profile.nodes)
                 if (node.id == app->getInstanceId() &&
                     node.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0) return true;
             return false;
         }), "Idle fixture observes an App sample before stop");
+#else
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+        while (std::chrono::steady_clock::now() < until)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+#endif
         stopProfiling();
         const auto idle = getProfile();
         bool hasIdle = false;
@@ -2046,11 +2066,19 @@ void swapchainBeginCapture() {
                 if (node.id == id) return node.byPhase[static_cast<size_t>(phase)];
             return uint64_t{0};
         };
+#if TC_TEST_LINUX_PROFILER
         checkSampledScope(count(app->getInstanceId(), ProfilePhase::Present) > 0 &&
               count(app->child->getInstanceId(), ProfilePhase::Present) == 0,
               "blocked swapchain begin under Node Draw samples the App as Present");
         checkSampledScope(count(app->child->getInstanceId(), ProfilePhase::Draw) > 0,
               "offscreen pass begin retains Node Draw samples");
+#else
+        check(count(app->getInstanceId(), ProfilePhase::Present) > 0 &&
+              count(app->child->getInstanceId(), ProfilePhase::Present) == 0,
+              "blocked swapchain begin under Node Draw samples the App as Present");
+        check(count(app->child->getInstanceId(), ProfilePhase::Draw) > 0,
+              "offscreen pass begin retains Node Draw samples");
+#endif
     }
     context.acquireSwapchain = nullptr;
     context.acquireSwapchainUser = nullptr;
@@ -2259,12 +2287,18 @@ void headlessIdleCapture() {
         check(idle && idle->instanceId == appNode.getInstanceId() && idle->type == &typeid(appNode) &&
               idle->phase == ProfilePhase::Idle,
               "completed host turn publishes the headless App ID/type as Idle");
+#if TC_TEST_LINUX_PROFILER
         check(waitForProfile([&](const Profile& profile) {
             for (const auto& node : profile.nodes)
                 if (node.id == app->getInstanceId() &&
                     node.byPhase[static_cast<size_t>(ProfilePhase::Idle)] > 0) return true;
             return false;
         }), "Idle fixture observes an App sample before stop");
+#else
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+        while (std::chrono::steady_clock::now() < until)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+#endif
         stopProfiling();
         const auto profile = getProfile();
         bool hasNode = false, hasClass = false;
@@ -2310,7 +2344,11 @@ void reloadWaitCapture() {
     fs::create_directories(directory);
     const auto command = directory / "mock-cmake";
     // A failed build retains the App and avoids needing a graphics backend.
+#if TC_TEST_LINUX_PROFILER
     std::ofstream(command) << "#!/bin/sh\nwhile [ ! -f \"$0.ready\" ]; do sleep 0.01; done\nexit 1\n";
+#else
+    std::ofstream(command) << "#!/bin/sh\nsleep 0.15\nexit 1\n";
+#endif
     fs::permissions(command, fs::perms::owner_all);
     std::ofstream(directory / "CMakeCache.txt") << "CMAKE_COMMAND:INTERNAL=" << command.string() << '\n';
     host.buildDir = directory.string();
@@ -2327,6 +2365,7 @@ void reloadWaitCapture() {
     polling = &host;
     const bool started = startProfiling(1000, 10);
     check(started, "hot-reload wait capture starts");
+#if TC_TEST_LINUX_PROFILER
     // Release the fake compiler only after the sampler has observed the host
     // wait; the deadline reports failure and still releases the child process.
     bool observedBuildWait = false;
@@ -2340,21 +2379,29 @@ void reloadWaitCapture() {
         });
         std::ofstream(command.string() + ".ready") << "ready\n";
     });
+#endif
     host.reload();
     setHostReloadPoll(+[] { polling->poll(); });
     beforeHostTurn();
     check(published && profileScopeSlot.load() == nullptr,
           "reload entry publishes outgoing App/Event and restores the caller scope");
     afterHostTurn();
+#if TC_TEST_LINUX_PROFILER
     releaseBuild.join();
     check(observedBuildWait, "fake compiler waits for observed sampler activity");
+#endif
     setHostReloadPoll(nullptr); polling = nullptr;
     stopProfiling();
     bool sampled = false;
     for (const auto& node : getProfile().nodes)
         sampled |= node.id == app->getInstanceId() && node.byPhase[static_cast<size_t>(ProfilePhase::Event)] > 0;
+#if TC_TEST_LINUX_PROFILER
     check(host.getApp() == app.get() && host.reloadCount == 0, "failed build retains App");
     checkSampledScope(sampled, "real host build wait samples carry App/Event");
+#else
+    check(sampled && host.getApp() == app.get() && host.reloadCount == 0,
+          "real host build wait samples carry App/Event and failed build retains App");
+#endif
     clearProfileIdle();
     fs::remove_all(directory);
     shutdownRuntime(); endFrameworkLifetime();
