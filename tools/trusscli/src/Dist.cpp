@@ -1375,7 +1375,7 @@ std::string nsisScript(const NsisInput& in) {
     s += "  IfErrors previousUninstallFailed\n";
     s += "  IntCmp $1 0 previousUninstalled\n";
     s += "  previousUninstallFailed:\n";
-    s += "  MessageBox MB_OK|MB_ICONSTOP \"The previous version could not be uninstalled. Uninstall it manually, then run this installer again.\"\n";
+    s += "  MessageBox MB_OK|MB_ICONSTOP \"The previous version could not be uninstalled. Uninstall it manually, then run this installer again.\" /SD IDOK\n";
     s += "  SetErrorLevel 1\n";
     s += "  Abort\n";
     s += "  previousUninstalled:\n";

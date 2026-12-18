@@ -865,7 +865,7 @@ while True:
                  "  IntCmp $1 0 previousUninstalled\n"
                  "  previousUninstallFailed:\n"
                  '  MessageBox MB_OK|MB_ICONSTOP "The previous version could not be uninstalled. '
-                 'Uninstall it manually, then run this installer again."\n'
+                 'Uninstall it manually, then run this installer again." /SD IDOK\n'
                  "  SetErrorLevel 1\n"
                  "  Abort\n"
                  "  previousUninstalled:\n")
