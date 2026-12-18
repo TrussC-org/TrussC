@@ -54,13 +54,16 @@ class WindowsLogTest(unittest.TestCase):
             "vulkanSingleWindow: 24 resizes completed; ready for close\n" +
             "".join(f"vulkanSingleWindow: live {name} before=2 after=2\n"
                     for name in ("buffers", "images", "views", "samplers", "shaders", "pipelines")) +
-            "".join(f"vulkanSingleWindow: stencil draw ref={ref}\n" for ref in (1, 73, 255)))
+            "".join(f"vulkanSingleWindow: stencil pixels ref={ref}\n" for ref in (1, 73, 255)))
 
     def verdict(self, log, code=0):
         return log_verdict(log, ["--resize", "--stencil"], code, windows=True, wm_close=True)[0]
 
     def test_complete_app_evidence(self):
         self.assertEqual(self.verdict(self.log), [])
+
+    def test_retired_fixture_resources_may_decrease(self):
+        self.assertEqual(self.verdict(self.log.replace("buffers before=2 after=2", "buffers before=2 after=1")), [])
 
     def test_disabled_layer_log(self):
         # Review reproduction: both insertion messages remain even with all checks disabled.
@@ -77,7 +80,7 @@ class WindowsLogTest(unittest.TestCase):
         for marker in (INSTANCE, DEVICE, "Vulkan host: device=Fixture GPU\n",
                        "Vulkan host: teardown complete\n", "vulkanSingleWindow: app checks complete\n",
                        "vulkanSingleWindow: WM_CLOSE posted: PASS\n",
-                       "vulkanSingleWindow: stencil draw ref=73\n",
+                       "vulkanSingleWindow: stencil pixels ref=73\n",
                        "vulkanSingleWindow: live views before=2 after=2\n"):
             with self.subTest(marker=marker):
                 self.assertTrue(self.verdict(self.log.replace(marker, "")))

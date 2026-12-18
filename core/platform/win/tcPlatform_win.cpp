@@ -28,6 +28,10 @@
 
 #pragma comment(lib, "shcore.lib")
 
+#if defined(SOKOL_VULKAN)
+#include "../vulkan/tcReadback.h"
+#endif
+
 namespace trussc {
 
 std::vector<std::string> getCommandLineArgs() {
@@ -419,15 +423,12 @@ public:
 std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend() { return std::make_shared<D3DWindowCapture>(); }
 }
 #else
-std::shared_ptr<internal::WindowCaptureBackend> internal::makeWindowCaptureBackend() { return {}; }
+std::shared_ptr<internal::WindowCaptureBackend> internal::makeWindowCaptureBackend() { return std::make_shared<internal::VulkanWindowCapture>(); }
 #endif
 
 bool captureWindow(Pixels& outPixels) {
 #if defined(SOKOL_VULKAN)
-    (void)outPixels;
-    if (internal::currentWindowContext().captureWarning.isFirstTime())
-        logWarning() << "[Screenshot] Vulkan window readback is not supported yet";
-    return false;
+    return internal::vulkanCaptureWindow(outPixels);
 #else
     if (!sg_isvalid()) return false;
     if (internal::hasPublicFboActivation()) return false;

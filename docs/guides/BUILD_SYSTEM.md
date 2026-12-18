@@ -763,33 +763,18 @@ binary without checking its backend. To rebuild before packaging:
 trusscli pack
 ```
 
-Vulkan ships as beta in v0.9 and does not support GPU-to-CPU readback in this
-version. The following paths intentionally fail with a warning:
+Vulkan supports Fbo color readback (`readPixels`, `readPixelsFloat`, and
+`copyTo`), synchronous/asynchronous `StorageBuffer` reads, and window capture.
+MCP screenshot/image analysis and window/Fbo recording use these same paths.
+Synchronous reads wait for GPU completion. Window capture requires surface
+transfer-source support; Fbo capture is the alternative on other surfaces:
 
-- Window capture: `grabScreen`, `saveScreenshot`, and `saveScreenshotAsync`.
-- Fbo readback: `Fbo::readPixels`, `readPixelsFloat`, `copyTo` (Image output),
-  and `readStencil`. There is no `Fbo::toImage` API; use `copyTo` on a supported backend.
-- `StorageBuffer::read` with a nonzero byte count and `readAsync` on allocated
-  storage. Synchronous reads return `false`; asynchronous reads deliver deferred failure.
-- MCP screenshot tools and `tc_analyze_image` with window or Fbo sources.
-  Analysis of CPU-resident Images or files does not require GPU readback.
-- `ScreenRecorder` and `VideoWriter` fed from a window or an Fbo. CPU-supplied
-  `Pixels` do not require GPU readback. `ScreenRecorder` stops at the first
-  readback failure; `VideoWriter` retains the Fbo readback failure.
-
-For capture work, rebuild with the platform's default backend (GL on Linux,
-D3D11 on Windows). There is no runtime backend switch; restore the default
-graphics backend in the existing project:
-
-```bash
-trusscli update --graphics default
-trusscli build
+```cpp
+void tcApp::draw() { fbo.readPixels(pixels); }
 ```
 
-```powershell
-trusscli update --graphics default
-trusscli build --debug
-```
+`Fbo::readStencil` reconstructs single-sample Fbo stencil values through an R8
+color target, then reads those values back.
 
 Windows Vulkan always uses the client size in pixels. `highDpi(false)` behaves
 as `highDpi(true)` and logs one Warning at window creation; request high DPI
@@ -837,9 +822,8 @@ python core/tests/vulkanSingleWindow/validate.py --binary core/tests/vulkanSingl
 
 `core/tests/vulkanSingleWindow/validate.py` checks Linux live runs with its
 LD_PRELOAD probe, or Windows app/host logs with `--windows --check-log
---exit-code N`. Windows checks recreation logs and validation-clean stencil
-draws; native object counts, injected WSI results and native stencil-reference
-observation are Linux-only. There is no Vulkan pixel readback API yet.
+--exit-code N`. Windows checks recreation logs and stencil inside/outside pixels; native object counts, injected WSI results and native stencil-reference
+observation are Linux-only.
 Real GPUs and display sessions still need verification; multiple Vulkan
 windows have no supported API yet.
 
