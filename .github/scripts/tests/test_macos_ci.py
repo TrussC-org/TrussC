@@ -322,7 +322,7 @@ class AirToolchainTests(unittest.TestCase):
 
             workspace_shdc = root / 'core/tools/sokol-shdc'
             workspace_shdc.mkdir(parents=True)
-            (workspace_shdc / 'checkout-leftover').write_text('stale')
+            (workspace_shdc / 'checkout-leftover').write_text('stale', encoding='utf-8')
             success = run()
             self.assertEqual(success.returncode, 0, success.stdout + success.stderr)
             values = dict(line.split('=', 1) for line in (root / 'env').read_text(encoding='utf-8').splitlines())
@@ -339,18 +339,18 @@ class AirToolchainTests(unittest.TestCase):
             self.assertEqual(workspace_shdc.resolve(), shdc_cache)
             self.assertFalse((workspace_shdc / 'checkout-leftover').exists())
             marker = shdc_cache / 'cached-compiler'
-            marker.write_text('persistent')
+            marker.write_text('persistent', encoding='utf-8')
             # Repeated preflights replace links, files, and dangling links too.
             for leftover in ('link', 'file', 'dangling'):
                 if leftover != 'link':
                     workspace_shdc.unlink()
                     if leftover == 'file':
-                        workspace_shdc.write_text('stale')
+                        workspace_shdc.write_text('stale', encoding='utf-8')
                     else:
                         workspace_shdc.symlink_to(root / 'missing')
                 self.assertEqual(run().returncode, 0)
                 self.assertEqual(workspace_shdc.resolve(), shdc_cache)
-                self.assertEqual(marker.read_text(), 'persistent')
+                self.assertEqual(marker.read_text(encoding='utf-8'), 'persistent')
             cache = Path(values['TRUSSC_FETCHCONTENT_DIR'])
             self.assertTrue(cache.is_relative_to(root / 'home/Library/Caches/TrussC/fetchcontent'))
             self.assertTrue(cache.is_dir())
@@ -362,7 +362,7 @@ class AirToolchainTests(unittest.TestCase):
             recipe.write_text('changed dependency pin', encoding='utf-8')
             (root / 'env').write_text('', encoding='utf-8')
             self.assertEqual(run().returncode, 0)
-            changed = dict(line.split('=', 1) for line in (root / 'env').read_text().splitlines())
+            changed = dict(line.split('=', 1) for line in (root / 'env').read_text(encoding='utf-8').splitlines())
             self.assertNotEqual(changed['TRUSSC_FETCHCONTENT_DIR'], str(cache))
             self.assertEqual(changed['TRUSSC_FETCHCONTENT_UPDATES_DISCONNECTED'], 'OFF')
             for version in ('3.9.0', '3.10.0', '4.0.0'):
@@ -418,7 +418,7 @@ class AirToolchainTests(unittest.TestCase):
             link = workspace / 'core/tools/sokol-shdc'
             link.parent.mkdir()
             link.symlink_to(cache, target_is_directory=True)
-            (workspace / '.gitignore').write_text('core/tools/\nfirst/\nsecond/\nthird/\n')
+            (workspace / '.gitignore').write_text('core/tools/\nfirst/\nsecond/\nthird/\n', encoding='utf-8')
             # A real checkout cleanup must remove only the link and build tree.
             for args in (('init',), ('add', '.')):
                 subprocess.run(['git', '-C', str(workspace), *args], check=True,
@@ -428,7 +428,7 @@ class AirToolchainTests(unittest.TestCase):
 
             def configure(name):
                 result = subprocess.run(['cmake', '-S', str(workspace), '-B', str(workspace / name)],
-                                        env=env, capture_output=True, text=True)
+                                        env=env, capture_output=True, text=True, encoding='utf-8')
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 return result.stdout
 
@@ -449,7 +449,7 @@ class AirToolchainTests(unittest.TestCase):
             self.assertNotIn('Downloading', configure('second'))
             compiler.write_bytes(b'corrupt cache')
             result = subprocess.run(['cmake', '-S', str(workspace), '-B', str(workspace / 'third')],
-                                    env=env, capture_output=True, text=True)
+                                    env=env, capture_output=True, text=True, encoding='utf-8')
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Failed to download sokol-shdc', result.stdout + result.stderr)
 
