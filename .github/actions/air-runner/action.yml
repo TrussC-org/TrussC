@@ -1,0 +1,7 @@
+name: Prepare Air runner
+description: Check the preinstalled macOS toolchain and enable persistent local compiler and dependency caches
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../scripts/setup_air_runner.sh"

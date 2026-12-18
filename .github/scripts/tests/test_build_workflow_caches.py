@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 CONTEXT_TERM = re.compile(
-    r"(?:matrix\.\w+|steps\.[\w-]+\.outcome)\s*(?:==|!=)\s*(?:\d+|'[^']*')")
+    r"(?:matrix\.\w+|steps\.[\w-]+\.outcome|runner\.environment)\s*(?:==|!=)\s*(?:\d+|'[^']*')")
 
 
 def on_merge_group(expression):
@@ -154,6 +154,7 @@ class BuildWorkflowCacheTests(unittest.TestCase):
                         for step in [launcher] + dependent:
                             condition = step.get('if', 'true').replace('runner.os', "'Windows'")
                             condition = condition.replace('github.event_name', repr(event))
+                            condition = condition.replace('runner.environment', repr('github-hosted'))
                             # continue-on-error makes the setup conclusion successful,
                             # while its raw outcome remains failure for the guards.
                             condition = condition.replace('steps.compiler_cache.outcome', repr(outcome))
@@ -195,9 +196,11 @@ class BuildWorkflowCacheTests(unittest.TestCase):
                 save, restore = saves[0], restores[0]
                 self.assertEqual(steps.index(restore), steps.index(save) + 1)
                 self.assertEqual(save['uses'], 'actions/cache@v5')
-                self.assertEqual(save['if'], "github.event_name != 'merge_group'")
+                self.assertEqual(save['if'], "github.event_name != 'merge_group'" +
+                                 (" && runner.environment != 'self-hosted'" if job_name in ('build', 'build-ios', 'sweep') else ''))
                 self.assertEqual(restore['uses'], 'actions/cache/restore@v5')
-                self.assertEqual(restore['if'], "github.event_name == 'merge_group'")
+                self.assertEqual(restore['if'], "github.event_name == 'merge_group'" +
+                                 (" && runner.environment != 'self-hosted'" if job_name in ('build', 'build-ios', 'sweep') else ''))
                 expected = {'path': 'core/tools/sokol-shdc',
                             'key': 'sokol-shdc-v1-${{ runner.os }}'}
                 self.assertEqual(save['with'], expected)
@@ -242,9 +245,11 @@ class BuildWorkflowCacheTests(unittest.TestCase):
                     restore = next(s for s in steps if s.get('id') == 'fetchcontent-restore')
                     setup = next(s for s in steps if s.get('name') == 'Configure shared FetchContent')
                     self.assertEqual(save['uses'], 'actions/cache@v5')
-                    self.assertEqual(save['if'], "github.event_name != 'merge_group'")
+                    self.assertEqual(save['if'], "github.event_name != 'merge_group'" +
+                                 (" && runner.environment != 'self-hosted'" if job_name in ('build', 'build-ios', 'sweep') else ''))
                     self.assertEqual(restore['uses'], 'actions/cache/restore@v5')
-                    self.assertEqual(restore['if'], "github.event_name == 'merge_group'")
+                    self.assertEqual(restore['if'], "github.event_name == 'merge_group'" +
+                                 (" && runner.environment != 'self-hosted'" if job_name in ('build', 'build-ios', 'sweep') else ''))
                     self.assertFalse(can_save_on_merge_group(save))
                     expected = {'path': '${{ github.workspace }}/.fetchcontent/*-src\n'
                                         '${{ github.workspace }}/.fetchcontent/*-subbuild\n',
