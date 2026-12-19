@@ -202,13 +202,28 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 namespace internal {
 namespace {
 class GLWindowCapture final : public WindowCaptureBackend {
+    struct CropTarget {
+        GLuint fbo = 0, color = 0, pbo = 0;
+        int width = 0, height = 0;
+        std::shared_ptr<WindowCaptureBuffer> image;
+    };
+    std::vector<CropTarget> crops_;
     GLuint target_ = 0, color_ = 0, pbo_ = 0;
     GLuint resolve_ = 0, resolveColor_ = 0;
     GLsync fence_ = nullptr;
     int width_ = 0, height_ = 0, sourceWidth_ = 0, sourceHeight_ = 0;
     std::shared_ptr<WindowCaptureBuffer> image_;
     std::shared_ptr<void> lease_;
+    void releaseCrops() {
+        for (auto& crop : crops_) {
+            glDeleteBuffers(1, &crop.pbo);
+            glDeleteFramebuffers(1, &crop.fbo);
+            glDeleteRenderbuffers(1, &crop.color);
+        }
+        crops_.clear();
+    }
     void release() {
+        releaseCrops();
         if (fence_) glDeleteSync(fence_);
         fence_ = nullptr;
         glDeleteBuffers(1, &pbo_);
@@ -230,11 +245,18 @@ class GLWindowCapture final : public WindowCaptureBackend {
 public:
     ~GLWindowCapture() override { release(); }
     bool start(int requested, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::vector<WindowCaptureCrop>& crops,
                const std::shared_ptr<void>& lease) override {
         if (!sg_isvalid() || hasPublicFboActivation()) return false;
         CapturePrefixScope phase;
         const auto source = windowCaptureSource();
         if (source.width <= 0 || source.height <= 0) return false;
+        for (const auto& crop : crops) {
+            const auto& r = crop.region;
+            if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 ||
+                r.x > source.width || r.width > source.width-r.x ||
+                r.y > source.height || r.height > source.height-r.y) return false;
+        }
         const int width = requested > 0 ? (std::min)(requested, source.width) : source.width;
         const int height = (std::max)(1, int(std::lround(double(source.height)*width/source.width)));
         mcp::internal::reconcileWindowCapture(size_t(source.width), size_t(source.height));
@@ -260,7 +282,7 @@ public:
         state.bindSource(source.swapchain.gl.framebuffer);
         // MSAA blits cannot scale: resolve first, then shrink. Both targets
         // persist until the window or requested size changes.
-        if (source.swapchain.sample_count > 1 && width != source.width) {
+        if (source.swapchain.sample_count > 1 && (width != source.width || !crops.empty())) {
             if (!resolve_ && !target(resolve_, resolveColor_, source.width, source.height)) return false;
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolve_);
             glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, source.width, source.height,
@@ -275,6 +297,36 @@ public:
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
         glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        bool reuseCrops = crops_.size() == crops.size();
+        for (size_t i = 0; reuseCrops && i < crops.size(); ++i)
+            reuseCrops = crops_[i].width == crops[i].region.width && crops_[i].height == crops[i].region.height;
+        if (!reuseCrops) {
+            releaseCrops();
+            crops_.resize(crops.size());
+            for (size_t i = 0; i < crops.size(); ++i) {
+                auto& output = crops_[i];
+                output.width = crops[i].region.width; output.height = crops[i].region.height;
+                if (!target(output.fbo, output.color, output.width, output.height)) return false;
+                glGenBuffers(1, &output.pbo);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, output.pbo);
+                glBufferData(GL_PIXEL_PACK_BUFFER, size_t(output.width)*output.height*4, nullptr, GL_STREAM_READ);
+            }
+        }
+        for (size_t i = 0; i < crops.size(); ++i) {
+            auto& output = crops_[i];
+            const auto& crop = crops[i];
+            const auto& r = crop.region;
+            allocateWindowCapture(*crop.image, r.width, r.height);
+            output.image = crop.image;
+            crop.image->bottomUp = true;
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, source.swapchain.sample_count > 1 ? resolve_ : source.swapchain.gl.framebuffer);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, output.fbo);
+            glBlitFramebuffer(r.x, source.height-r.y-r.height, r.x+r.width, source.height-r.y,
+                              0, 0, r.width, r.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, output.fbo);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, output.pbo);
+            glReadPixels(0, 0, r.width, r.height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        }
         if (glGetError() != GL_NO_ERROR) return false;
         fence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (!fence_) return false;
@@ -290,12 +342,19 @@ public:
         glDeleteSync(fence_); fence_ = nullptr;
         if (status == GL_WAIT_FAILED) { image_.reset(); lease_.reset(); return PollState::Failed; }
         GLReadbackState state;
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_);
-        const size_t bytes = image_->pixels->getTotalBytes();
-        const void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT);
-        if (!mapped) { image_.reset(); lease_.reset(); return PollState::Failed; }
-        std::memcpy(image_->pixels->getData(), mapped, bytes);
-        const bool ok = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+        auto read = [](GLuint pbo, WindowCaptureBuffer& image) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo);
+            const size_t bytes = image.pixels->getTotalBytes();
+            const void* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT);
+            if (!mapped) return false;
+            std::memcpy(image.pixels->getData(), mapped, bytes);
+            return glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+        };
+        bool ok = read(pbo_, *image_);
+        for (auto& crop : crops_) {
+            if (!read(crop.pbo, *crop.image)) ok = false;
+            crop.image.reset();
+        }
         image_.reset(); lease_.reset();
         return ok ? PollState::Complete : PollState::Failed;
     }
