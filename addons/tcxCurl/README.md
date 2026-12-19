@@ -8,6 +8,20 @@ void tcApp::setup() { tcx::curl::HttpClient client; }
 
 HTTPS client addon for TrussC, powered by [libcurl](https://curl.se/libcurl/).
 
+## Connection reuse
+
+On desktop, requests made through the same `HttpClient` reuse idle connections,
+so polling the same server over HTTPS skips the TCP and TLS handshake after the
+first request. Keep one client for repeated requests instead of creating one per
+request. This works from several threads at once. Each internal handle keeps at
+most five idle connections, reused for up to 118 seconds; destroying the client
+closes them.
+
+```cpp
+// tcApp.h
+tcx::curl::HttpClient client;   // a member, not a local: its connections are reused
+```
+
 ## When to use tcxCurl
 
 TrussC includes [cpp-httplib](https://github.com/yhirose/cpp-httplib) for HTTP communication (used internally by the MCP server). However, **cpp-httplib only supports HTTPS via OpenSSL**, which is not bundled with TrussC.
