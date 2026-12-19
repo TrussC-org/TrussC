@@ -652,11 +652,11 @@ int environmentCase(const string& mode) {
     const bool closed = mode == "closed" || mode == "closed-grant" || mode == "closed-explicit";
     const bool downgrade = mode.rfind("downgrade-", 0) == 0;
     const bool grant = downgrade || mode == "grant" || mode == "grant-port" || mode == "exit-cleanup" || mode == "closed-grant";
-    const bool explicitStart = mode == "explicit" || mode == "closed-explicit" || mode == "downgrade-explicit";
-    const bool envAsk = mode == "env" || mode == "port" || mode == "upgrade" || mode == "upgrade-grant" || closed;
+    const bool explicitStart = mode == "explicit" || mode == "closed-explicit" || mode == "downgrade-explicit" || mode == "explicit-token";
+    const bool envAsk = mode == "env" || mode == "port" || mode == "upgrade" || mode == "upgrade-grant" || mode == "port-no-token" || mode == "port-empty-token" || closed;
     if (closed) setEnv("TRUSSC_MCP", "0");
     else if (mode == "env" || mode == "upgrade" || mode == "upgrade-grant" || mode == "downgrade-env") setEnv("TRUSSC_MCP", "1");
-    if (mode == "port" || mode == "downgrade-port" || closed) setEnv("TRUSSC_MCP_PORT", "0");
+    if (mode == "port" || mode == "downgrade-port" || mode == "port-no-token" || mode == "port-empty-token" || closed) setEnv("TRUSSC_MCP_PORT", "0");
     int configuredPort = 0;
     if (mode == "port" || mode == "grant-port") {
         httplib::Server probe;
@@ -668,10 +668,11 @@ int environmentCase(const string& mode) {
         probeThread.join();
         setEnv("TRUSSC_MCP_PORT", to_string(configuredPort).c_str());
     }
-    // A remote bind/token must be ignored by every default-build env path.
+    // HOST stays dev-only; TOKEN configures every native build.
     if (mode != "none") {
-        setEnv("TRUSSC_MCP_HOST", "0.0.0.0");
-        setEnv("TRUSSC_MCP_TOKEN", "environment-token");
+        setEnv("TRUSSC_MCP_HOST", mode == "port-no-token" || mode == "port-empty-token" ? "127.0.0.1" : "0.0.0.0");
+        setEnv("TRUSSC_MCP_TOKEN", mode == "port-no-token" ? nullptr :
+               mode == "port-empty-token" ? "" : "environment-token");
     }
 
     int healthNotices = 0, devWarnings = 0;
@@ -692,7 +693,7 @@ int environmentCase(const string& mode) {
     mcp::tool("public_probe", "").bind([]() -> json { return "public"; });
     mcp::tool("control_probe", "").level(mcp::ToolLevel::Control).bind([]() -> json { return "control"; });
     check("registration alone never starts HTTP", !mcp::internal::getHttpServer());
-    if (explicitStart) mcp::startHttpServer();
+    if (explicitStart) mcp::startHttpServer(0, "127.0.0.1", mode == "explicit-token" ? "code-token" : "");
     if (grant) mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
     check("code opt-in opens immediately unless disabled",
           bool(mcp::internal::getHttpServer()) == ((grant || explicitStart) && !closed));
@@ -709,16 +710,41 @@ int environmentCase(const string& mode) {
     check("main title does not duplicate marker", mcp::internal::markedWindowTitle("Test [MCP]") == "Test [MCP]");
     if (!listening) return g_fail ? 1 : 0;
     check("PORT selects the requested listener", !configuredPort || mcp::getHttpPort() == configuredPort);
-    const bool devEnvironment = dev && !explicitStart && mode != "none";
-    check("HOST/TOKEN honored only for dev auto-start", mcp::internal::mcpLoopbackOnly() == !devEnvironment &&
-          mcp::internal::mcpAuthToken() == (devEnvironment ? "environment-token" : ""));
+    const bool devEnvironment = dev && !explicitStart && mode != "none" &&
+        mode != "port-no-token" && mode != "port-empty-token";
+    const string expectedToken = mode == "explicit-token" ? "code-token" :
+        mode == "none" || mode == "port-no-token" || mode == "port-empty-token" ? "" : "environment-token";
+    check("HOST honored only for dev auto-start", mcp::internal::mcpLoopbackOnly() == !devEnvironment);
+    check("code token wins, else environment token applies", mcp::internal::mcpAuthToken() == expectedToken);
+    if (explicitStart) {
+        int errors = 0;
+        auto errorListener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Error) ++errors;
+        });
+        mcp::startHttpServer(0, "127.0.0.1", mode == "explicit-token" ? "code-token" : "");
+        check("matching effective token reuses explicit listener", errors == 0);
+    }
+
+    // Refusals happen before queueing, so these need no main-thread pump.
+    httplib::Client unauthenticated("127.0.0.1", mcp::getHttpPort());
+    unauthenticated.set_connection_timeout(5);
+    unauthenticated.set_read_timeout(5);
+    const string request = R"({"jsonrpc":"2.0","id":1,"method":"initialize"})";
+    if (!expectedToken.empty()) {
+        const auto missing = unauthenticated.Post("/mcp", request, "application/json");
+        check("environment/code token requires Authorization", missing && missing->status == 401);
+        unauthenticated.set_bearer_token_auth(mode == "explicit-token" ? "environment-token" : "wrong-token");
+        const auto wrong = unauthenticated.Post("/mcp", request, "application/json");
+        check("incorrect token is refused", wrong && wrong->status == 401);
+    }
 
     auto exchange = [](const string& method, const json& params = json::object()) {
         auto result = async(launch::async, [=] {
             httplib::Client client("127.0.0.1", mcp::getHttpPort());
             client.set_connection_timeout(5);
             client.set_read_timeout(5);
-            client.set_bearer_token_auth(mcp::internal::mcpAuthToken());
+            if (!mcp::internal::mcpAuthToken().empty())
+                client.set_bearer_token_auth(mcp::internal::mcpAuthToken());
             return client.Post("/mcp", json{{"jsonrpc", "2.0"}, {"id", 1},
                 {"method", method}, {"params", params}}.dump(), "application/json");
         });
@@ -864,7 +890,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
 #ifdef TC_CORE_TEST_NAME
     command += " " TC_CORE_TEST_NAME;
 #endif
-    for (const char* mode : {"first-grant", "first-explicit", "first-environment", "headless", "headless-port", "headless-grant", "headless-closed", "none", "host-only", "env", "port", "grant", "grant-port", "exit-cleanup", "explicit", "upgrade", "upgrade-grant", "downgrade-explicit", "downgrade-env", "downgrade-port", "downgrade-none", "closed", "closed-grant", "closed-explicit", "alias-none", "alias-inspection", "alias-debugger", "alias-env", "alias-explicit", "alias-health"})
+    for (const char* mode : {"first-grant", "first-explicit", "first-environment", "headless", "headless-port", "headless-grant", "headless-closed", "none", "host-only", "env", "port", "port-no-token", "port-empty-token", "explicit-token", "grant", "grant-port", "exit-cleanup", "explicit", "upgrade", "upgrade-grant", "downgrade-explicit", "downgrade-env", "downgrade-port", "downgrade-none", "closed", "closed-grant", "closed-explicit", "alias-none", "alias-inspection", "alias-debugger", "alias-env", "alias-explicit", "alias-health"})
         check(string("environment case: ") + mode,
               std::system((command + " --environment " + mode).c_str()) == 0);
 
