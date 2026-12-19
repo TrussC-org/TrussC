@@ -70640,7 +70640,7 @@ description.ko = "호스트의 MCP 도구 접근 수준을 설정한다."
 details.en = '''
 - Pass a `mcp::ToolLevel`. ReadOnly or Control opens an HTTP listener on loopback if no listener is running; `TRUSSC_MCP_PORT` selects the port when set.
 - Tool registration may occur before or after this call. The grant belongs to the host and survives hot reload.
-- Native development builds retain Control regardless of the requested level; their automatic listener configuration also accepts `TRUSSC_MCP_HOST` and `TRUSSC_MCP_TOKEN`.
+- Native development builds retain Control regardless of the requested level; their automatic listener configuration also accepts `TRUSSC_MCP_HOST`. All native builds use `TRUSSC_MCP_TOKEN` unless code supplies a nonempty token.
 - `TRUSSC_MCP=0` prevents HTTP startup and closes an existing listener without changing the stored grant.
 - Downgrading to Public preserves an explicitly opened listener. Otherwise, an environment request keeps the listener in health-only mode; without that request, the listener stops.
 - Call `mcp::startHttpServer` first when choosing the listener address or token explicitly.
@@ -70648,7 +70648,7 @@ details.en = '''
 details.ja = '''
 - `mcp::ToolLevel` を渡します。ReadOnly または Control を指定すると、リスナーが起動していない場合にループバックで HTTP リスナーを開きます。`TRUSSC_MCP_PORT` が設定されていれば、そのポートを使用します。
 - ツールは、この呼び出しの前後どちらでも登録できます。許可レベルはホストが保持し、ホットリロード後も維持されます。
-- ネイティブの開発ビルドでは、指定したレベルにかかわらず Control を維持します。自動起動するリスナーの設定には `TRUSSC_MCP_HOST` と `TRUSSC_MCP_TOKEN` も使用できます。
+- ネイティブの開発ビルドでは、指定したレベルにかかわらず Control を維持します。自動起動するリスナーの設定には `TRUSSC_MCP_HOST` も使用できます。すべてのネイティブビルドで、コードが空でないトークンを指定しない限り `TRUSSC_MCP_TOKEN` を使用します。
 - `TRUSSC_MCP=0` は HTTP の起動を防ぎ、起動済みのリスナーを閉じますが、保存された許可レベルは変更しません。
 - Public に下げても、明示的に開いたリスナーは維持します。それ以外では、環境変数による起動要求があればヘルス確認専用にし、なければリスナーを停止します。
 - リスナーのアドレスやトークンを明示的に指定する場合は、先に `mcp::startHttpServer` を呼んでください。
@@ -70656,7 +70656,7 @@ details.ja = '''
 details.ko = '''
 - `mcp::ToolLevel`을 전달합니다. ReadOnly 또는 Control을 지정하면 실행 중인 리스너가 없을 때 루프백 HTTP 리스너를 엽니다. `TRUSSC_MCP_PORT`가 설정되어 있으면 해당 포트를 사용합니다.
 - 도구는 이 호출 전후 어느 시점에나 등록할 수 있습니다. 허용 수준은 호스트가 보관하며 핫 리로드 후에도 유지됩니다.
-- 네이티브 개발 빌드는 요청한 수준과 관계없이 Control을 유지합니다. 자동으로 시작하는 리스너의 설정에는 `TRUSSC_MCP_HOST`와 `TRUSSC_MCP_TOKEN`도 사용할 수 있습니다.
+- 네이티브 개발 빌드는 요청한 수준과 관계없이 Control을 유지합니다. 자동으로 시작하는 리스너의 설정에는 `TRUSSC_MCP_HOST`도 사용할 수 있습니다. 모든 네이티브 빌드에서 코드가 비어 있지 않은 토큰을 지정하지 않으면 `TRUSSC_MCP_TOKEN`을 사용합니다.
 - `TRUSSC_MCP=0`은 HTTP 시작을 막고 실행 중인 리스너를 닫지만 저장된 허용 수준은 변경하지 않습니다.
 - Public으로 낮춰도 명시적으로 연 리스너는 유지합니다. 그 외에는 환경 변수의 시작 요청이 있으면 상태 확인 전용으로 유지하고, 없으면 리스너를 중지합니다.
 - 리스너 주소나 토큰을 명시적으로 지정하려면 먼저 `mcp::startHttpServer`를 호출하세요.
@@ -71149,6 +71149,7 @@ description.ko = "MCP HTTP 리스너를 명시적으로 시작한다."
 details.en = '''
 - MCP listens on loopback only by default; put a reverse proxy in front if you expose it on a network.
 - Call `startHttpServer(port, host, token)`; defaults are 0, `"127.0.0.1"`, and `""`. A nonpositive port lets the OS choose; retrieve the bound port with `mcp::getHttpPort`.
+- A nonempty code token takes precedence over `TRUSSC_MCP_TOKEN`; an empty code token uses that environment variable in every native build. An unset or empty environment token leaves access unchanged. The token alone does not start a listener.
 - JSON-RPC requests use `POST /mcp`. A configured token requires `Authorization: Bearer <token>`; hosts other than `localhost`, `127.0.0.1`, and `::1` require a nonempty token.
 - Returns void; refusal or bind failure logs an Error. `TRUSSC_MCP=0` prevents startup and closes an existing listener.
 - The first successful opener chooses the address and token. Call this before `mcp::setToolLevel` to choose them explicitly; later mismatched parameters log an Error and change nothing.
@@ -71161,6 +71162,7 @@ details.en = '''
 details.ja = '''
 - MCP は既定でループバックのみを待ち受けます。ネットワークに公開する場合は、前段にリバースプロキシを置いてください。
 - `startHttpServer(port, host, token)` と呼びます。既定値は 0、`"127.0.0.1"`、`""` です。ポートが 0 以下なら OS が選択し、実際のポートは `mcp::getHttpPort` で取得できます。
+- コードで指定した空でないトークンは `TRUSSC_MCP_TOKEN` より優先します。空のトークンを渡すと、すべてのネイティブビルドでこの環境変数を使用します。環境変数が未設定または空なら、アクセスは変わりません。トークンだけではリスナーは起動しません。
 - JSON-RPC 要求には `POST /mcp` を使用します。トークンを設定した場合は `Authorization: Bearer <token>` が必要です。ホストが `localhost`、`127.0.0.1`、`::1` 以外なら、空でないトークンが必要です。
 - 戻り値は void です。起動の拒否やバインドの失敗は Error に記録します。`TRUSSC_MCP=0` は起動を防ぎ、起動済みのリスナーを閉じます。
 - 最初に起動に成功した呼び出しが、アドレスとトークンを決めます。明示的に選ぶ場合は `mcp::setToolLevel` より先に呼んでください。後から異なる値を指定すると、Error を記録して何も変更しません。
@@ -71173,6 +71175,7 @@ details.ja = '''
 details.ko = '''
 - MCP는 기본적으로 루프백에서만 수신합니다. 네트워크에 공개하는 경우 앞에 리버스 프록시를 배치해야 합니다.
 - `startHttpServer(port, host, token)`으로 호출합니다. 기본값은 0, `"127.0.0.1"`, `""`입니다. 포트가 0 이하이면 OS가 선택하며 실제 포트는 `mcp::getHttpPort`로 조회합니다.
+- 코드에서 지정한 비어 있지 않은 토큰은 `TRUSSC_MCP_TOKEN`보다 우선합니다. 빈 토큰을 전달하면 모든 네이티브 빌드에서 이 환경 변수를 사용합니다. 환경 변수가 없거나 비어 있으면 접근은 바뀌지 않습니다. 토큰만으로 리스너를 시작하지 않습니다.
 - JSON-RPC 요청에는 `POST /mcp`를 사용합니다. 토큰을 설정하면 `Authorization: Bearer <token>`이 필요합니다. 호스트가 `localhost`, `127.0.0.1`, `::1` 이외이면 비어 있지 않은 토큰이 필요합니다.
 - 반환형은 void입니다. 시작 거부나 바인딩 실패는 Error로 기록합니다. `TRUSSC_MCP=0`은 시작을 막고 실행 중인 리스너를 닫습니다.
 - 처음 시작에 성공한 호출이 주소와 토큰을 결정합니다. 명시적으로 선택하려면 `mcp::setToolLevel`보다 먼저 호출하세요. 이후 다른 값을 지정하면 Error를 기록하고 아무것도 변경하지 않습니다.

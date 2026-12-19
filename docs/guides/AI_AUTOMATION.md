@@ -113,23 +113,36 @@ spec requires):
 | An `Origin` header, if present, must be the server's own (`http://localhost:PORT`, `http://127.0.0.1:PORT`, `http://[::1]:PORT`) — a browser page on any other origin, including another localhost port, is refused. Native MCP clients send none | 403 |
 | `POST /mcp` must be `Content-Type: application/json` (parameters such as `; charset=utf-8` are fine) | 415 |
 
-In a dev build, direct exposure can be configured with both:
+Native builds accept the token setting; the host setting is dev-only:
 
 | Variable | Effect |
 |----------|--------|
-| `TRUSSC_MCP_HOST` | Bind address — e.g. `0.0.0.0` for all interfaces (default `127.0.0.1`) |
-| `TRUSSC_MCP_TOKEN` | Bearer token required on every `/mcp` request (`Authorization: Bearer <token>`) |
+| `TRUSSC_MCP_HOST` | Dev builds only: bind address — e.g. `0.0.0.0` for all interfaces (default `127.0.0.1`) |
+| `TRUSSC_MCP_TOKEN` | All native builds: bearer token required on every `/mcp` request (`Authorization: Bearer <token>`) |
 
 Binding a non-loopback host **without** a token is refused
 (fail-closed) — the MCP surface can inject input and mutate the scene, so it is
 never silently exposed to the network.
 
-In ordinary builds HOST/TOKEN environment variables are ignored. Choose an
+Ordinary builds ignore `TRUSSC_MCP_HOST`. Choose an
 address in code with `mcp::startHttpServer(port, host, token)` **before**
 `setToolLevel()`. The first server start decides the address: a later call with
 different host, port or token logs an Error and changes nothing; matching
 parameters are a no-op. Selecting a permission level opens loopback automatically, so granting
 first cannot be followed by silently changing the address.
+
+A supervisor that launches the app can require a token without changing the
+app's code:
+
+```bash
+TRUSSC_MCP_PORT=8080 TRUSSC_MCP_TOKEN=change-me ./myApp
+# Clients then send: Authorization: Bearer change-me
+```
+
+A nonempty token passed to `mcp::startHttpServer(port, host, token)` takes
+precedence over `TRUSSC_MCP_TOKEN`. An empty code token uses the environment
+token in every native build. With an unset or empty environment token, access
+stays unchanged. Setting a token alone does not start the listener.
 
 ## Give AI agents instructions for your app
 
@@ -163,7 +176,8 @@ all other access needs code or a dev build.
 | `TRUSSC_MCP=1` | No longer opens inspection/control tools. In a default Public app, opens loopback health only |
 | `TRUSSC_MCP_PORT` | Chooses the port (0 = OS-assigned); at Public also requests loopback health only |
 | `TRUSSC_MCP=0` | Prevents the listener from starting, including in dev builds |
-| `TRUSSC_MCP_HOST`, `TRUSSC_MCP_TOKEN` | Honored only by dev builds; ordinary apps choose these in code |
+| `TRUSSC_MCP_HOST` | Honored only by dev builds; ordinary apps choose the address in code as shown above |
+| `TRUSSC_MCP_TOKEN` | Honored by all native builds; a nonempty code token takes precedence |
 
 With neither `TRUSSC_MCP=1` nor `TRUSSC_MCP_PORT`, an ordinary Public app
 listens on nothing. The environment-opened health endpoint exposes only

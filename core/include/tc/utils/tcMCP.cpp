@@ -346,9 +346,8 @@ void startConfiguredServer(const char* opener) {
     if (!isDevBuild() && healthEndpoint && !environmentRequestsMcp()) return;
     if (getHttpServer()) return;
     const char* host = isDevBuild() ? std::getenv("TRUSSC_MCP_HOST") : nullptr;
-    const char* token = isDevBuild() ? std::getenv("TRUSSC_MCP_TOKEN") : nullptr;
     startHttpServerImpl(envPort ? std::atoi(envPort) : 0,
-                        host ? host : "127.0.0.1", token ? token : "", healthEndpoint, opener);
+                        host ? host : "127.0.0.1", "", healthEndpoint, opener);
     if (!getHttpServer()) return;
     if (healthEndpoint) {
         logNotice("MCP") << "MCP: health only (ToolLevel Public). The supervisor gets logs, restart and hang detection; for screenshots and status add mcp::setToolLevel(mcp::ToolLevel::ReadOnly) in setup().";
@@ -905,6 +904,13 @@ bool checkRequest(const httplib::Request& req, httplib::Response& res, bool requ
 }
 
 
+// Code chooses a token explicitly; otherwise every native build uses the environment.
+static std::string effectiveAuthToken(const std::string& token) {
+    if (!token.empty()) return token;
+    const char* environmentToken = std::getenv("TRUSSC_MCP_TOKEN");
+    return environmentToken ? environmentToken : "";
+}
+
 void startHttpServerImpl(int port, const std::string& host,
                          const std::string& token, bool healthEndpoint,
                          const char* opener) {
@@ -917,15 +923,16 @@ void startHttpServerImpl(int port, const std::string& host,
     auto& svr = internal::getHttpServer();
     if (svr) return; // Already running
 
+    const std::string effectiveToken = effectiveAuthToken(token);
     const bool isLoopback = (host == "localhost" || host == "127.0.0.1" || host == "::1");
-    if (!isLoopback && token.empty()) {
+    if (!isLoopback && effectiveToken.empty()) {
         trussc::logError("MCP")
             << "Refusing to bind MCP server to non-local host '" << host
             << "' without a token. Pass a token to startHttpServer to expose it (the MCP "
                "surface can inject input and mutate the scene).";
         return;
     }
-    internal::mcpAuthToken() = token;
+    internal::mcpAuthToken() = effectiveToken;
     internal::mcpLoopbackOnly().store(isLoopback);
 
     const auto limits = getAdmissionLimits();
@@ -1123,7 +1130,7 @@ void startHttpServer(int port, const std::string& host, const std::string& token
     if (internal::getHttpServer() && !internal::environmentClosesMcp()) {
         const auto& config = internal::httpListenerConfig();
         if ((port != config.requestedPort && port != getHttpPort()) ||
-            host != config.host || token != internal::mcpAuthToken()) {
+            host != config.host || internal::effectiveAuthToken(token) != internal::mcpAuthToken()) {
             logError("MCP") << "already listening on " << config.host << ":" << getHttpPort()
                 << ", opened by " << config.opener
                 << "; call startHttpServer(port, host, token) before setToolLevel() to choose the address";

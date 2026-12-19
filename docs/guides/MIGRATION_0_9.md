@@ -1279,7 +1279,7 @@ Socket headers still come in through TrussC's network headers. The common standa
 
 #### MCP tools need a dev build or a grant
 
-In v0.7.7, `TRUSSC_MCP=1` started the full set of inspection tools. In an ordinary build it now starts only a health check (`ToolLevel::Public`), until your app grants a tool level in `setup()`. `TRUSSC_MCP_HOST` and `TRUSSC_MCP_TOKEN` are ignored outside dev builds, and `TRUSSC_MCP=0` turns the server off. Details are in [AI_AUTOMATION.md](AI_AUTOMATION.md).
+In v0.7.7, `TRUSSC_MCP=1` started the full set of inspection tools. In an ordinary build it now starts only a health check (`ToolLevel::Public`), until your app grants a tool level in `setup()`. `TRUSSC_MCP_TOKEN` applies in every native build unless code supplies a nonempty token. Only dev builds honor `TRUSSC_MCP_HOST`; ordinary builds can choose an address in code, with `mcp::startHttpServer` before granting a tool level. `TRUSSC_MCP=0` turns the server off. Details are in [AI_AUTOMATION.md](AI_AUTOMATION.md).
 
 ```cpp
 // Before
