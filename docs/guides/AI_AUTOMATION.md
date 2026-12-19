@@ -267,7 +267,9 @@ The Public health exception supports supervisors; see [Environment and superviso
 
 | Tool | Arguments | Description |
 | --- | --- | --- |
-| `tc_get_health` | `window` (optional), `threads` (optional) | Positive Window IDs apply here too; omission requires a sole open Window. Health reads counters even while that Window is hidden. A headless App may omit the target for virtual counters; an explicit ID is rejected because it has no Window. Lightweight liveness snapshot: `{buildKind, toolLevel, fps, frameCount, uptimeSec, width, height, version, pid, rssBytes, privateBytes?, mainQueuePending, memoryBytes, cpuSeconds?}`. Reads counters only (no GPU state), so it is cheap enough for a supervisor to poll. See [Health counter interpretation](#health-counter-interpretation) for memory and CPU fields. |
+| `tc_get_health` | `window` (optional), `threads` (optional) | Positive Window IDs apply here too; omission requires a sole open Window. Health reads counters even while that Window is hidden. A headless App may omit the target for virtual counters; an explicit ID is rejected because it has no Window. Lightweight liveness snapshot: `{buildKind, toolLevel, fps, frameCount, uptimeSec, width, height, version, pid, rssBytes, privateBytes?, mainQueuePending, memoryBytes, cpuSeconds?, diskFreeBytes?, diskTotalBytes?}`. Reads counters and one filesystem space summary (no GPU state or directory walk). See [Health counter interpretation](#health-counter-interpretation) for memory and CPU fields. |
+
+`tc_get_health` reports `diskFreeBytes` (bytes available to this process) and `diskTotalBytes` (capacity) for the volume that holds the data folder. They describe the whole volume, so other programs change them too. A steady fall in `diskFreeBytes` over hours warns that the disk will fill. Both fields are omitted on Web or when the query fails; skip those samples.
 
 ### Health counter interpretation
 

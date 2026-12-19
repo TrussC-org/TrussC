@@ -1748,6 +1748,8 @@ void tcApp::update() {
 }
 ```
 
+`tc_get_health` reports `diskFreeBytes` (bytes available to this process) and `diskTotalBytes` (capacity) for the volume that holds the data folder. They describe the whole volume, so other programs change them too. A steady fall in `diskFreeBytes` over hours warns that the disk will fill. Both fields are omitted on Web or when the query fails; skip those samples.
+
 ### Video plays slowly? Formats that play fast on each OS (hardware decoding, HAP)
 
 When a video plays slowly or stutters, check the codec first. `VideoPlayer` uses each OS's own video system, so decoding speed depends on the OS and the codec more than on TrussC.

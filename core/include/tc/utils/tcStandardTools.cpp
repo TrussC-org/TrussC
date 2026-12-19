@@ -27,6 +27,7 @@
 #include <cmath>
 #include <charconv>
 #include <cstdlib>
+#include <filesystem>
 #include <limits>
 #include <optional>
 #include <sstream>
@@ -774,6 +775,24 @@ namespace trussc {
 namespace mcp {
 
 namespace internal {
+
+namespace {
+void addHealthDiskSpace(json& health) {
+#ifndef __EMSCRIPTEN__
+    // The data folder may not exist yet; use its nearest existing parent's volume.
+    std::error_code ec;
+    std::filesystem::path path = trussc::getDataPath("");
+    while (path.has_relative_path() && !std::filesystem::exists(path, ec)) path = path.parent_path();
+    const auto space = std::filesystem::space(path, ec);
+    if (!ec) {
+        health["diskFreeBytes"] = space.available;
+        health["diskTotalBytes"] = space.capacity;
+    }
+#else
+    (void)health;
+#endif
+}
+} // namespace
 
 void registerStandardTools(Server& server) {
     // Use the public registration path; select the matching guidance at initialize.
@@ -1741,7 +1760,7 @@ void registerStandardTools(Server& server) {
             return json(nullptr);  // ignored — deferred result is sent instead
         });
 
-    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), mainQueuePending, memoryBytes (sokol-tracked allocation bytes), cpuSeconds (process user + system CPU time so far; the change between two polls over the time between them is the CPU share, 1.0 per busy core; omitted on Web or read failure). With threads=true also threadCpuSeconds: [{id, cpuSeconds}] for each live thread (OS thread ids; omitted on Web).")
+    coreTool(server, "tc_get_health", "Liveness snapshot: fps, frame count, uptime seconds, window size, TrussC version, pid, rssBytes (process resident bytes), privateBytes (private memory: Windows Private Bytes, Linux/Android RssAnon, macOS/iOS footprint incl. GPU memory the app owns; omitted on Web or read failure; the value to graph for leaks), diskFreeBytes (space available to this process), diskTotalBytes (capacity of the volume holding the data folder; both disk fields cover the whole volume, omitted on Web or read failure), mainQueuePending, memoryBytes (sokol-tracked allocation bytes), cpuSeconds (process user + system CPU time so far; the change between two polls over the time between them is the CPU share, 1.0 per busy core; omitted on Web or read failure). With threads=true also threadCpuSeconds: [{id, cpuSeconds}] for each live thread (OS thread ids; omitted on Web).")
         .level(ToolLevel::Public)
         .arg<int>("window", "Positive Window ID; omit only with exactly one open window", false)
         .arg<bool>("threads", "Also list each thread's CPU time as threadCpuSeconds (default false)", false)
@@ -1776,6 +1795,7 @@ void registerStandardTools(Server& server) {
                         {"mainQueuePending", trussc::internal::getMainThreadQueuePending()},
                         {"memoryBytes", trussc::getSokolMemoryBytes()}};
             if (const auto bytes = trussc::getMemoryUsage()) health["privateBytes"] = bytes;
+            addHealthDiskSpace(health);
             // Threads first, then the process total, so the total read afterwards already
             // covers the CPU time the threads used while they were being listed.
             if (args.is_object() && args.contains("threads") && args.at("threads").is_boolean() && args.at("threads").get<bool>()) {
