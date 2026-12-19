@@ -78,13 +78,13 @@ def main():
         return shader_compiled
 
     try:
-        # A content edit is needed for Ninja's intentional copy_if_different:
-        # touching unchanged GLSL regenerates but correctly avoids relinking.
+        # Content fingerprints skip unchanged GLSL; a content edit must
+        # regenerate the header and relink the guest in this same build.
         changed = original.replace(b'vec4(0.25,', b'vec4(0.75,')
         assert changed != original
         shader.write_bytes(changed)
         bump(shader)
-        build_guest()
+        assert build_guest(), 'shader content edit did not run shader compiler'
         # One build must do both: on Windows Ninja an edited header used to be
         # picked up by the guest's objects only on the next build.
         assert header.read_bytes() != before_header, 'guest did not regenerate app shader'
@@ -95,9 +95,15 @@ def main():
         # The first shader build can leave a stale Host object: the next
         # reload used to relink the Host on Windows (#827).
         build_guest()
+        unchanged_header = header.read_bytes()
+        unchanged_header_mtime = header.stat().st_mtime_ns
+        unchanged_guest_mtime = guest.stat().st_mtime_ns
         bump(shader)
-        assert build_guest(), 'mtime bump did not run shader compiler'
-        print('Shader mtime bump: generator completed', flush=True)
+        assert not build_guest(), 'unchanged shader ran shader compiler'
+        assert header.read_bytes() == unchanged_header, 'mtime bump changed shader header content'
+        assert header.stat().st_mtime_ns == unchanged_header_mtime, 'mtime bump rewrote shader header'
+        assert guest.stat().st_mtime_ns == unchanged_guest_mtime, 'mtime bump relinked guest'
+        print('Shader mtime bump: compiler skipped; header and guest unchanged', flush=True)
         for generation in (1, 2):
             before_guest = guest.stat().st_mtime_ns
             app_header.write_bytes(original_app_header +

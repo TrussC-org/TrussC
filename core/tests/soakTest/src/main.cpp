@@ -283,6 +283,18 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     internal::appRunToken() = make_shared<atomic<bool>>(true);
     // Initialize the process-lifetime reaper before any case's warm-up.
     settleLoads();
+#if defined(__APPLE__)
+    // task_threads counts OS workers too. The loader's Foundation autorelease
+    // pool can start lazy runtime workers after the first two loads (even PNG
+    // uses this pool). Rehearse the image case once before either measured run.
+    // TrussC workers are joined by settleLoads; keep zero allowances below so
+    // continued growth still fails. Use operations, never a timed delay.
+    for (int i = 0; i < rounds; ++i) {
+        if (!asyncImageLoad()) {
+            fprintf(stderr, "Soak image warm-up failed\n"); return 1;
+        }
+    }
+#endif
     printf("soak counters: round2/roundN/delta; positive deltas fail; two runs; heap outside Sokol is not tracked\n");
     if (displayMode) {
         WindowSettings settings;
