@@ -55,6 +55,40 @@ void prepareWindowCapture(WindowCaptureBuffer& image) {
         normalizeWindowCaptureAlpha(data, count, image.premultiplied);
     });
 }
+WindowCaptureRegion clipWindowCaptureCrop(const std::array<double, 4>& crop, int width, int height, double dpiScale) {
+    if (width <= 0 || height <= 0 || !std::isfinite(dpiScale) || dpiScale <= 0) return {};
+    for (double value : crop) if (!std::isfinite(value)) return {};
+    if (crop[2] <= 0 || crop[3] <= 0) return {};
+    // Clamp in points first: even finite coordinates can overflow on addition
+    // or multiplication. Infinities at an edge saturate before any int cast.
+    const double x0 = std::clamp(crop[0], 0.0, width / dpiScale) * dpiScale;
+    const double y0 = std::clamp(crop[1], 0.0, height / dpiScale) * dpiScale;
+    const double x1 = std::clamp(crop[0] + crop[2], 0.0, width / dpiScale) * dpiScale;
+    const double y1 = std::clamp(crop[1] + crop[3], 0.0, height / dpiScale) * dpiScale;
+    if (x1 <= x0 || y1 <= y0) return {};
+    const int x = int(std::clamp(std::floor(x0), 0.0, double(width)));
+    const int y = int(std::clamp(std::floor(y0), 0.0, double(height)));
+    return {x, y, int(std::clamp(std::ceil(x1), 0.0, double(width))) - x,
+                  int(std::clamp(std::ceil(y1), 0.0, double(height))) - y};
+}
+void cropWindowCapture(WindowCaptureBuffer& source, const std::vector<WindowCaptureCrop>& crops) {
+    if (crops.empty()) return;
+    prepareWindowCapture(source);
+    for (const auto& crop : crops) {
+        const auto& r = crop.region;
+        // A drawable can change size between published window metadata and
+        // native readback (for example during a mobile rotation).
+        if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 ||
+            r.x > source.pixels->getWidth() || r.width > source.pixels->getWidth()-r.x ||
+            r.y > source.pixels->getHeight() || r.height > source.pixels->getHeight()-r.y)
+            throw std::runtime_error("screenshot crop no longer fits the framebuffer");
+        allocateWindowCapture(*crop.image, r.width, r.height);
+        for (int y = 0; y < r.height; ++y)
+            std::memcpy(crop.image->pixels->getData() + size_t(y)*r.width*4,
+                source.pixels->getData() + (size_t(r.y+y)*source.pixels->getWidth()+r.x)*4, size_t(r.width)*4);
+        std::call_once(crop.image->prepared, [] {});
+    }
+}
 void finishWindowCapture(WindowCaptureRequest& request, std::shared_ptr<WindowCaptureBuffer> image) {
     if (request.done) return;
     request.image = std::move(image);
@@ -80,7 +114,9 @@ void cancelWindowCaptures(WindowContext& ctx) noexcept {
     queue.backend.reset();
     queue.active.clear();
     queue.image.reset();
+    queue.crops.clear();
     queue.buffers.clear();
+    queue.cropBuffers.clear();
 }
 void advanceWindowCaptures(const void* target) {
     const auto* windows = captureWindows();
@@ -107,11 +143,39 @@ void advanceWindowCaptures(const void* target) {
             }
             queue.active.clear();
             queue.image.reset();
+            queue.crops.clear();
         }
         int width = 0;
         bool fullSize = false;
+        const auto dimensions = captureWindowSize(ctx);
+        auto makeImage = [](std::vector<std::shared_ptr<Pixels>>& buffers) {
+            auto image = std::make_shared<WindowCaptureBuffer>();
+            for (auto& buffer : buffers) if (buffer.use_count() == 1) { image->pixels = buffer; break; }
+            if (!image->pixels) {
+                image->pixels = std::make_shared<Pixels>();
+                buffers.push_back(image->pixels);
+            }
+            return image;
+        };
         for (auto& weak : queue.pending) if (auto request = weak.lock()) {
             if (request->done) continue;
+            if (request->crop) {
+                request->sourceWidth = int(dimensions.first);
+                request->sourceHeight = int(dimensions.second);
+                request->dpiScale = ctx.dpiScale;
+                const auto region = clipWindowCaptureCrop(*request->crop, request->sourceWidth, request->sourceHeight, ctx.dpiScale);
+                if (!region.width || !region.height) {
+                    request->cropEmpty = true;
+                    finishWindowCapture(*request);
+                    continue;
+                }
+                auto foundCrop = std::find_if(queue.crops.begin(), queue.crops.end(), [&](const auto& crop) { return crop.region == region; });
+                if (foundCrop == queue.crops.end()) {
+                    queue.crops.push_back({region, makeImage(queue.cropBuffers)});
+                    foundCrop = std::prev(queue.crops.end());
+                }
+                request->cropped = *foundCrop;
+            }
             fullSize |= request->width == 0;
             width = (std::max)(width, request->width);
             queue.active.push_back(std::move(request));
@@ -120,19 +184,14 @@ void advanceWindowCaptures(const void* target) {
         if (queue.active.empty()) return;
         if (!queue.backend) queue.backend = makeWindowCaptureBackend();
         if (!queue.backend) { cancelWindowCaptures(ctx); return; }
-        auto image = std::make_shared<WindowCaptureBuffer>();
+        auto image = makeImage(queue.buffers);
         // Workers own their buffer until encoding finishes. Reuse only a free
         // buffer; concurrent HTTP encodes must never observe a later capture.
-        for (auto& buffer : queue.buffers) if (buffer.use_count() == 1) { image->pixels = buffer; break; }
-        if (!image->pixels) {
-            image->pixels = std::make_shared<Pixels>();
-            queue.buffers.push_back(image->pixels);
-        }
         queue.image = image;
         // Native completion keeps admission even if the deferral times out.
         auto leases = std::make_shared<std::vector<std::shared_ptr<void>>>();
         for (auto& request : queue.active) leases->push_back(request->admission);
-        if (!queue.backend->start(fullSize ? 0 : width, image, leases)) cancelWindowCaptures(ctx);
+        if (!queue.backend->start(fullSize ? 0 : width, image, queue.crops, leases)) cancelWindowCaptures(ctx);
     } catch (...) {
         cancelWindowCaptures(ctx);
     }
@@ -142,9 +201,11 @@ namespace {
 // Keep the synchronous mobile fallback; native encoding still uses the Writer.
 class SynchronousWindowCapture final : public WindowCaptureBackend {
 public:
-    bool start(int, const std::shared_ptr<WindowCaptureBuffer>& image, const std::shared_ptr<void>&) override {
+    bool start(int, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::vector<WindowCaptureCrop>& crops, const std::shared_ptr<void>&) override {
         const bool ok = captureWindow(*image->pixels);
         if (ok) std::call_once(image->prepared, [] {}); // already normalized by the native synchronous path
+        if (ok) cropWindowCapture(*image, crops);
         return ok;
     }
     PollState poll() override { return PollState::Complete; }

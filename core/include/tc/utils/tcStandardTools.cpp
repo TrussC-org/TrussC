@@ -493,7 +493,7 @@ json pixelsToImageJson(const trussc::Pixels& px, const std::string& format,
 json imageContentResult(json img) {
     if (!img.contains("data")) return img;  // error object
     json meta = json::object();
-    for (auto& key : {"width", "height", "sourceWidth", "sourceHeight", "format",
+    for (auto& key : {"x", "y", "width", "height", "sourceWidth", "sourceHeight", "format",
                       "encoding", "origin", "interpretation", "frame", "target", "dpiScale"}) {
         if (img.contains(key)) meta[key] = img[key];
     }
@@ -845,13 +845,19 @@ void registerStandardTools(Server& server) {
     };
 
 
-    coreTool(server, "tc_get_screenshot", "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. GPU downscale and asynchronous readback share one capture per window/frame; replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then.")
-        .level(ToolLevel::ReadOnly)
-        .arg<std::string>("format", "'png' (default, lossless) or 'jpg'", false)
-        .arg<int>("width", "Target width in pixels, aspect preserved (clamped 16-4096; never upscales; omit = full resolution)", false)
-        .arg<int>("quality", "JPEG quality 1-100 (default 75; ignored for png)", false)
-        .arg<int>("window", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false)
-        .bind([resolveWindowCtx](const json& args) -> json {
+    Tool screenshot;
+    screenshot.name = "tc_get_screenshot";
+    screenshot.description = "Returns the image to you as PNG/JPEG. Defaults to full-resolution PNG; pass width for a downscaled monitoring thumbnail (aspect preserved, never upscales) and format 'jpg' for small payloads. GPU downscale and asynchronous readback share one capture per window/frame; replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines. A Window is captured only while visible: one tc_list_windows reports occluded fails at once, and one that renders no frame within 5 s fails then. Optional crop appends an unscaled region and its pixel metadata from the same rendered frame; cropQuality overrides JPEG quality for that region only.";
+    screenshot.level = ToolLevel::ReadOnly;
+    screenshot.args = {
+        {"format", "string", "'png' (default, lossless) or 'jpg'", false},
+        {"width", "integer", "Target width in pixels, aspect preserved (clamped 16-4096; never upscales; omit = full resolution)", false},
+        {"quality", "integer", "JPEG quality 1-100 (default 75; ignored for png)", false},
+        {"cropQuality", "integer", "Crop JPEG quality 1-100 (clamped; defaults to quality; ignored for png)", false},
+        {"window", "integer", "Positive window ID from tc_list_windows; omit only with exactly one open window; target must be visible", false},
+        {"crop", "array", "Optional [x,y,w,h] in window points, top-left origin. Four finite numbers; w,h > 0. Clipped to the window (empty is an error). Appends a full-resolution crop image and pixel metadata from the same frame; width scales only the whole image, format applies to both; cropQuality overrides quality for the crop only.", false, {{"type", "number"}}}
+    };
+    screenshot.handler = [resolveWindowCtx](const json& args) -> json {
             std::string format = "png";
             if (args.contains("format") && args.at("format").is_string()) {
                 format = args.at("format").get<std::string>();
@@ -867,7 +873,24 @@ void registerStandardTools(Server& server) {
                 reqWidth = std::clamp(args.at("width").get<int>(), 16, 4096);
             if (args.contains("quality") && args.at("quality").is_number())
                 quality = std::clamp(args.at("quality").get<int>(), 1, 100);
+            int cropQuality = quality;
+            if (args.contains("cropQuality") && args.at("cropQuality").is_number())
+                cropQuality = std::clamp(args.at("cropQuality").get<int>(), 1, 100);
             const int64_t windowIdx = args.value("window", int64_t(0));
+
+            std::optional<std::array<double, 4>> crop;
+            if (args.contains("crop")) {
+                const auto& value = args.at("crop");
+                if (!value.is_array() || value.size() != 4)
+                    return json{{"status", "error"}, {"message", "crop must be [x,y,w,h]: four finite numbers with w,h > 0"}};
+                crop.emplace();
+                for (size_t i = 0; i < 4; ++i) {
+                    if (!value[i].is_number() || !std::isfinite((*crop)[i] = value[i].get<double>()))
+                        return json{{"status", "error"}, {"message", "crop must contain four finite numbers"}};
+                }
+                if ((*crop)[2] <= 0 || (*crop)[3] <= 0)
+                    return json{{"status", "error"}, {"message", "crop width and height must be greater than zero"}};
+            }
 
             json err;
             auto* ctx = resolveWindowCtx(windowIdx, err, !args.contains("window"));
@@ -875,21 +898,38 @@ void registerStandardTools(Server& server) {
 
             const float dpiScale = ctx->dpiScale;
             auto request = trussc::internal::queueWindowCapture(*ctx, reqWidth, acquireScreenshotCredit());
-            mcp::deferToolResultTwoStage([request, format, reqWidth, quality, dpiScale]() -> std::function<json()> {
-                return [request, format, reqWidth, quality, dpiScale]() -> json {
+            request->crop = crop;
+            mcp::deferToolResultTwoStage([request, format, reqWidth, quality, cropQuality, dpiScale]() -> std::function<json()> {
+                return [request, format, reqWidth, quality, cropQuality, dpiScale]() -> json {
+                    if (request->cropEmpty)
+                        return json{{"status", "error"}, {"message", "crop does not intersect the window"}};
                     if (!request->image) {
                         return json{{"status", "error"}, {"message", "Failed to grab screen (window hidden, closed, reloaded or device unavailable)"}};
                     }
                     auto& image = *request->image;
                     trussc::internal::prepareWindowCapture(image);
                     auto result = internal::pixelsToImageJson(*image.pixels, format, reqWidth, quality);
-                    result["dpiScale"] = dpiScale;
-                    return internal::imageContentResult(std::move(result));
+                    result["dpiScale"] = request->crop ? request->dpiScale : dpiScale;
+                    auto content = internal::imageContentResult(std::move(result));
+                    if (!request->crop || !content.is_array()) return content;
+                    auto& cropped = *request->cropped.image;
+                    trussc::internal::prepareWindowCapture(cropped);
+                    auto cropResult = internal::pixelsToImageJson(*cropped.pixels, format, 0, cropQuality);
+                    cropResult["x"] = request->cropped.region.x;
+                    cropResult["y"] = request->cropped.region.y;
+                    cropResult["sourceWidth"] = request->sourceWidth;
+                    cropResult["sourceHeight"] = request->sourceHeight;
+                    cropResult["dpiScale"] = request->dpiScale;
+                    auto cropContent = internal::imageContentResult(std::move(cropResult));
+                    if (!cropContent.is_array()) return cropContent;
+                    for (auto& block : cropContent) content.push_back(std::move(block));
+                    return content;
                 };
             }, ctx);
             mcp::internal::deferralState().ready = [request] { return request->done; };
             return json(nullptr);  // ignored — deferred result is sent instead
-        });
+    };
+    server.registerTool(screenshot);
 
     coreTool(server, "tc_get_node_tree", "Live node tree: per node {type, name, id, members, derived, mods, children}. depth limits child levels (0 = node only, omitted = 2, -1 = unlimited); childCount counts omitted children. Drill in with a node id. includeClasses adds exact live dynamic-type counts and recursive direct bases for the entire selected subtree, independent of depth; inheritanceAvailable=false means unavailable.")
         .level(ToolLevel::ReadOnly)

@@ -279,6 +279,8 @@ struct NativeCaptureJob {
     std::shared_ptr<internal::CaptureStagingPool> pool;
     std::function<void(const internal::CaptureReadback&)> completion;
     std::function<void()> finished;
+    std::vector<internal::WindowCaptureCrop> crops;
+    std::vector<id<MTLTexture>> cropStaging;
 };
 } // namespace
 
@@ -294,7 +296,8 @@ std::pair<size_t, size_t> internal::captureWindowSize(const internal::WindowCont
 bool internal::captureWindowAsync(
     const std::function<void(const internal::CaptureReadback&)>& completion,
     const std::shared_ptr<internal::CaptureStagingPool>& pool,
-    const std::function<void()>& finished, int requestedWidth) {
+    const std::function<void()>& finished, int requestedWidth,
+    const std::vector<internal::WindowCaptureCrop>& crops) {
     // Select only this native tick's rendered drawable. The host clears the
     // borrowed pointer at frame end; this job owns its texture until cleanup.
     if (!sg_isvalid() || internal::hasPublicFboActivation()) return false;
@@ -375,6 +378,19 @@ bool internal::captureWindowAsync(
         job->admission = std::move(admission);
         job->source = srcTexture; job->staging = staging; job->mips = mips; job->pool = pool;
         job->completion = completion; job->finished = finished;
+        job->crops = crops;
+        for (const auto& crop : crops) {
+            const auto& r = crop.region;
+            if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 ||
+                size_t(r.x)+r.width > sourceWidth || size_t(r.y)+r.height > sourceHeight) return false;
+            auto* desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:pixelFormat
+                width:r.width height:r.height mipmapped:NO];
+            desc.usage = MTLTextureUsageShaderRead;
+            desc.storageMode = MTLStorageModeShared;
+            id<MTLTexture> texture = [device newTextureWithDescriptor:desc];
+            if (!texture) return false;
+            job->cropStaging.push_back(texture);
+        }
     } catch (const std::bad_alloc&) { return false; }
 
     // Stage in the renderer's prefix before any later source write. This also
@@ -397,6 +413,12 @@ bool internal::captureWindowAsync(
                    toTexture:staging
             destinationSlice:0 destinationLevel:0
            destinationOrigin:MTLOriginMake(0, 0, 0)];
+    for (size_t i = 0; i < job->crops.size(); ++i) {
+        const auto& r = job->crops[i].region;
+        [blitEnc copyFromTexture:srcTexture sourceSlice:0 sourceLevel:0
+            sourceOrigin:MTLOriginMake(r.x, r.y, 0) sourceSize:MTLSizeMake(r.width, r.height, 1)
+            toTexture:job->cropStaging[i] destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0, 0, 0)];
+    }
     [blitEnc endEncoding];
 
     // Staging and source ownership survive unretained-reference command
@@ -408,6 +430,17 @@ bool internal::captureWindowAsync(
         rb.staging = cb.status == MTLCommandBufferStatusCompleted
             ? (__bridge void*)job->staging : nullptr;
         rb.width = (int)width; rb.height = (int)height; rb.isRGB10A2 = isRGB10A2;
+        try {
+            for (size_t i = 0; rb.staging && i < job->crops.size(); ++i) {
+                const auto& crop = job->crops[i];
+                internal::CaptureReadback cropped;
+                cropped.staging = (__bridge void*)job->cropStaging[i];
+                cropped.width = crop.region.width; cropped.height = crop.region.height; cropped.isRGB10A2 = isRGB10A2;
+                internal::allocateWindowCapture(*crop.image, cropped.width, cropped.height);
+                auto& pixels = *crop.image->pixels;
+                if (!cropped.readInto(pixels.getData(), size_t(cropped.width)*4, pixels.getTotalBytes(), true)) rb.staging = nullptr;
+            }
+        } catch (...) { rb.staging = nullptr; }
         mcp::internal::finishCaptureJob(*job, rb, [&] {
             if (job->pool) {
                 std::lock_guard<std::mutex> lock(job->pool->mutex);
@@ -415,6 +448,7 @@ bool internal::captureWindowAsync(
                 catch (...) { /* reuse is optional */ }
             }
             job->staging = nil; job->source = nil; job->mips = nil; job->pool.reset();
+            job->cropStaging.clear(); job->crops.clear();
         });
     }];
     sg_tc_submit_prefix();
@@ -434,11 +468,13 @@ class MetalWindowCapture final : public WindowCaptureBackend {
     std::shared_ptr<Result> result_;
 public:
     bool start(int width, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::vector<WindowCaptureCrop>& crops,
                const std::shared_ptr<void>& lease) override {
         CapturePrefixScope phase;
         id<CAMetalDrawable> drawable = (__bridge id<CAMetalDrawable>)windowCaptureSource().drawable;
         if (!drawable) return false;
         image->premultiplied = !drawable.layer.opaque;
+        for (const auto& crop : crops) crop.image->premultiplied = image->premultiplied;
         auto result = std::make_shared<Result>();
         result->image = image; result->lease = lease;
         result_ = result;
@@ -453,7 +489,7 @@ public:
         }, pool_, [result] {
             result->lease.reset();
             result->status.store(result->ok ? PollState::Complete : PollState::Failed, std::memory_order_release);
-        }, width);
+        }, width, crops);
     }
     PollState poll() override {
         const auto status = result_->status.load(std::memory_order_acquire);

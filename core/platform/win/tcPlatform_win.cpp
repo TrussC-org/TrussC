@@ -337,6 +337,13 @@ namespace internal {
 namespace {
 using Microsoft::WRL::ComPtr;
 class D3DWindowCapture final : public WindowCaptureBackend {
+    struct CropTarget {
+        ComPtr<ID3D11Texture2D> staging;
+        std::shared_ptr<WindowCaptureBuffer> image;
+        int width = 0, height = 0;
+    };
+    std::vector<CropTarget> crops_;
+    ComPtr<ID3D11Query> fence_;
     ComPtr<ID3D11Texture2D> mips_, staging_;
     ComPtr<ID3D11ShaderResourceView> view_;
     ID3D11Device* device_ = nullptr; // textures retain the device
@@ -346,6 +353,7 @@ class D3DWindowCapture final : public WindowCaptureBackend {
     std::shared_ptr<void> lease_;
 public:
     bool start(int requested, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::vector<WindowCaptureCrop>& crops,
                const std::shared_ptr<void>& lease) override {
         if (!sg_isvalid() || hasPublicFboActivation()) return false;
         CapturePrefixScope phase;
@@ -363,9 +371,16 @@ public:
             (desc.Format != DXGI_FORMAT_R10G10B10A2_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM &&
              desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB)) return false;
         mcp::internal::reconcileWindowCapture(desc.Width, desc.Height);
+        for (const auto& crop : crops) {
+            const auto& r = crop.region;
+            if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 ||
+                size_t(r.x)+r.width > desc.Width || size_t(r.y)+r.height > desc.Height) return false;
+        }
         const unsigned mip = windowCaptureMip(int(desc.Width), requested);
-        if (device_ != device || source_.Width != desc.Width || source_.Height != desc.Height || source_.Format != desc.Format) {
+        if (device_ != device || source_.Width != desc.Width || source_.Height != desc.Height || source_.Format != desc.Format ||
+            source_.SampleDesc.Count != desc.SampleDesc.Count) {
             mips_.Reset(); staging_.Reset(); view_.Reset(); mip_ = ~0u;
+            crops_.clear(); fence_.Reset();
             source_ = desc; device_ = device;
         }
         if ((mip || desc.SampleDesc.Count > 1) && !mips_) {
@@ -399,22 +414,56 @@ public:
         }
         image->layout = desc.Format == DXGI_FORMAT_R10G10B10A2_UNORM
             ? WindowCaptureBuffer::Layout::RGB10A2 : WindowCaptureBuffer::Layout::BGRA8;
+        crops_.resize(crops.size());
+        for (size_t i = 0; i < crops.size(); ++i) {
+            auto& output = crops_[i];
+            const auto& crop = crops[i];
+            const auto& r = crop.region;
+            if (!output.staging || output.width != r.width || output.height != r.height) {
+                output.staging.Reset();
+                auto texture = desc;
+                texture.Width = r.width; texture.Height = r.height; texture.MipLevels = 1; texture.ArraySize = 1;
+                texture.SampleDesc = {1, 0}; texture.Usage = D3D11_USAGE_STAGING;
+                texture.BindFlags = 0; texture.CPUAccessFlags = D3D11_CPU_ACCESS_READ; texture.MiscFlags = 0;
+                if (FAILED(device->CreateTexture2D(&texture, nullptr, output.staging.GetAddressOf()))) return false;
+                output.width = r.width; output.height = r.height;
+            }
+            allocateWindowCapture(*crop.image, r.width, r.height);
+            crop.image->layout = image->layout;
+            output.image = crop.image;
+            const D3D11_BOX box{UINT(r.x), UINT(r.y), 0, UINT(r.x+r.width), UINT(r.y+r.height), 1};
+            context->CopySubresourceRegion(output.staging.Get(), 0, 0, 0, 0,
+                desc.SampleDesc.Count > 1 ? mips_.Get() : back.Get(), 0, &box);
+        }
+        if (!fence_) {
+            const D3D11_QUERY_DESC query{D3D11_QUERY_EVENT, 0};
+            if (FAILED(device->CreateQuery(&query, fence_.GetAddressOf()))) return false;
+        }
+        context->End(fence_.Get());
         image_ = image; lease_ = lease;
         return true;
     }
     PollState poll() override {
         auto* context = (ID3D11DeviceContext*)sg_d3d11_device_context();
         if (!context || !image_) return PollState::Failed;
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        const HRESULT result = context->Map(staging_.Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
-        if (result == DXGI_ERROR_WAS_STILL_DRAWING) return PollState::Pending;
-        if (FAILED(result)) { image_.reset(); lease_.reset(); return PollState::Failed; }
-        auto& pixels = *image_->pixels;
-        const size_t stride = size_t(pixels.getWidth())*4;
-        const bool ok = mapped.pData && mapped.RowPitch >= stride;
-        if (ok) for (int y = 0; y < pixels.getHeight(); ++y)
-            std::memcpy(pixels.getData() + size_t(y)*stride, (const char*)mapped.pData + size_t(y)*mapped.RowPitch, stride);
-        context->Unmap(staging_.Get(), 0);
+        const HRESULT status = context->GetData(fence_.Get(), nullptr, 0, 0);
+        if (status == S_FALSE) return PollState::Pending;
+        auto read = [context](ID3D11Texture2D* texture, WindowCaptureBuffer& image) {
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (FAILED(context->Map(texture, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) return false;
+            auto& pixels = *image.pixels;
+            const size_t stride = size_t(pixels.getWidth())*4;
+            const bool ok = mapped.pData && mapped.RowPitch >= stride;
+            if (ok) for (int y = 0; y < pixels.getHeight(); ++y)
+                std::memcpy(pixels.getData() + size_t(y)*stride, (const char*)mapped.pData + size_t(y)*mapped.RowPitch, stride);
+            context->Unmap(texture, 0);
+            return ok;
+        };
+        bool ok = SUCCEEDED(status) && read(staging_.Get(), *image_);
+        for (auto& crop : crops_) {
+            if (ok && !read(crop.staging.Get(), *crop.image)) ok = false;
+            crop.image.reset();
+        }
         image_.reset(); lease_.reset();
         return ok ? PollState::Complete : PollState::Failed;
     }

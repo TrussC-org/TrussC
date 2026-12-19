@@ -156,9 +156,11 @@ inline bool vulkanCaptureWindow(Pixels& output) {
 class VulkanWindowCapture final : public WindowCaptureBackend {
 public:
     bool start(int, const std::shared_ptr<WindowCaptureBuffer>& image,
+               const std::vector<WindowCaptureCrop>& crops,
                const std::shared_ptr<void>&) override {
         if (!vulkanCaptureWindow(*image->pixels)) return false;
         std::call_once(image->prepared, [] {}); // bytes are already normalized
+        cropWindowCapture(*image, crops);
         return true;
     }
     PollState poll() override { return PollState::Complete; }
