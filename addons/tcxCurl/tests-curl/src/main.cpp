@@ -43,11 +43,30 @@ struct TlsOptionsTrace {
     std::vector<CURLoption> options;
     std::string pem;
     long sslOptions = 0;
+    long maxConnections = 0, maxAge = 0, forbidReuse = 0;
     bool caFileCleared = false, caPathCleared = false, verificationDisabled = false;
     bool performed = false;
     CURLcode transferResult = CURLE_ABORTED_BY_CALLBACK;
 };
 static TlsOptionsTrace g_tlsTrace;
+
+static struct {
+    bool enabled = false;
+    int created = 0, cleaned = 0, resets = 0;
+    std::vector<CURL*> performed;
+} g_poolTrace;
+static CURL* testCurlInit() {
+    if (g_poolTrace.enabled) ++g_poolTrace.created;
+    return curl_easy_init();
+}
+static void testCurlReset(CURL* handle) {
+    if (g_poolTrace.enabled) ++g_poolTrace.resets;
+    curl_easy_reset(handle);
+}
+static void testCurlCleanup(CURL* handle) {
+    if (g_poolTrace.enabled) ++g_poolTrace.cleaned;
+    curl_easy_cleanup(handle);
+}
 
 // Exercise the production hop loop and real curl URL parser without contacting
 // link-local interfaces. Only transport results/getinfo are supplied by this trace.
@@ -98,6 +117,11 @@ static CURLcode testCurlSetopt(CURL* handle, CURLoption option, T value) {
     }
     if constexpr (std::is_same_v<T, long>) {
         if (option == CURLOPT_SSL_OPTIONS) g_tlsTrace.sslOptions = value;
+        if (option == CURLOPT_MAXCONNECTS) g_tlsTrace.maxConnections = value;
+#if LIBCURL_VERSION_NUM >= 0x074100
+        if (option == CURLOPT_MAXAGE_CONN) g_tlsTrace.maxAge = value;
+#endif
+        if (option == CURLOPT_FORBID_REUSE) g_tlsTrace.forbidReuse = value;
         if ((option == CURLOPT_SSL_VERIFYPEER || option == CURLOPT_SSL_VERIFYHOST) && value == 0) {
             g_tlsTrace.verificationDisabled = true;
         }
@@ -106,6 +130,7 @@ static CURLcode testCurlSetopt(CURL* handle, CURLoption option, T value) {
 }
 
 static CURLcode testCurlPerform(CURL* handle) {
+    if (g_poolTrace.enabled) g_poolTrace.performed.push_back(handle);
     if (g_zoneTrace.enabled) {
         ++g_zoneTrace.hop;
         if (g_zoneTrace.hop == 1 && !g_zoneTrace.omitLocation) {
@@ -165,18 +190,25 @@ static CURLUcode testCurlUrlGet(CURLU* url, CURLUPart part, char** output, unsig
 }
 
 #undef curl_easy_setopt
+#define curl_easy_init testCurlInit
+#define curl_easy_reset testCurlReset
+#define curl_easy_cleanup testCurlCleanup
 #define curl_easy_setopt testCurlSetopt
 #define curl_easy_perform testCurlPerform
 #undef curl_easy_getinfo
 #define curl_easy_getinfo testCurlGetinfo
 #define curl_url_get testCurlUrlGet
 #include <tcxCurl.h>
+#undef curl_easy_init
+#undef curl_easy_reset
+#undef curl_easy_cleanup
 #undef curl_easy_setopt
 #undef curl_easy_perform
 #undef curl_easy_getinfo
 #undef curl_url_get
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -255,6 +287,72 @@ static void testInitialFileUrls(const fs::path& dir) {
     }
 }
 
+static void testHandlePool() {
+    g_poolTrace = {};
+    g_poolTrace.enabled = true;
+    g_tlsTrace = {};
+    g_tlsTrace.enabled = true;
+    {
+        tcx::curl::HttpClient client;
+        client.setBaseUrl("https://127.0.0.1:1");
+        client.get("/");
+        client.uploadFile("/", "unused.txt");
+        check("request and upload return even failed handles to the pool",
+              g_poolTrace.created == 1 && g_poolTrace.cleaned == 0 &&
+              g_poolTrace.performed.size() == 2 &&
+              g_poolTrace.performed[0] == g_poolTrace.performed[1]);
+        check("handle options reset on checkout and return", g_poolTrace.resets == 4);
+        g_tlsTrace.reject = CURLOPT_WRITEFUNCTION;
+        client.get("/");
+        g_tlsTrace.reject = CURLOPT_LASTENTRY;
+        client.get("/");
+        check("early configuration failure returns the handle", g_poolTrace.created == 1 &&
+              g_poolTrace.resets == 8 && g_poolTrace.performed.size() == 3);
+        {
+            auto copy = client;
+            copy.get("/");
+            check("copied clients have independent connection pools", g_poolTrace.created == 2 &&
+                  g_poolTrace.performed.back() != g_poolTrace.performed.front());
+            copy = client;
+            check("assigning client settings releases old idle handles", g_poolTrace.cleaned == 1);
+        }
+    }
+    check("client destruction releases its idle handles", g_poolTrace.cleaned == g_poolTrace.created);
+    g_tlsTrace.enabled = false;
+    g_poolTrace.enabled = false;
+}
+
+static void testConcurrentHandlePool() {
+    tcx::curl::detail::CurlHandlePool pool;
+    std::mutex mutex;
+    std::condition_variable ready;
+    size_t acquired = 0;
+    std::vector<CURL*> handles(4);
+    std::vector<int> completed(4);
+    std::vector<std::thread> workers;
+    for (size_t i = 0; i < handles.size(); ++i) {
+        workers.emplace_back([&, i] {
+            tcx::curl::detail::CurlHandlePool::Lease lease(pool);
+            handles[i] = lease.handle;
+            std::unique_lock<std::mutex> lock(mutex);
+            ++acquired;
+            ready.notify_all();
+            completed[i] = ready.wait_for(lock, std::chrono::seconds(10), [&] { return acquired == handles.size(); });
+        });
+    }
+    for (auto& worker : workers) worker.join();
+    bool distinct = std::all_of(completed.begin(), completed.end(), [](int value) { return value != 0; });
+    for (size_t i = 0; i < handles.size(); ++i)
+        distinct = distinct && handles[i] && std::find(handles.begin(), handles.begin() + i, handles[i]) == handles.begin() + i;
+    check("socket-free concurrent leases own distinct handles", distinct);
+    using Lease = tcx::curl::detail::CurlHandlePool::Lease;
+    Lease a(pool), b(pool), c(pool), d(pool);
+    bool reused = true;
+    for (auto* handle : {a.handle, b.handle, c.handle, d.handle})
+        reused = reused && std::find(handles.begin(), handles.end(), handle) != handles.end();
+    check("socket-free concurrent handles return to the idle pool", distinct && reused);
+}
+
 static void testTlsOptions() {
     const string pem = "test PEM bytes";
     tcx::curl::HttpClient http;
@@ -282,7 +380,13 @@ static void testTlsOptions() {
         http.setTlsCACertificate("");
         for (auto option : {CURLOPT_WRITEFUNCTION, CURLOPT_WRITEDATA, CURLOPT_HEADERFUNCTION,
                             CURLOPT_HEADERDATA, CURLOPT_XFERINFOFUNCTION, CURLOPT_XFERINFODATA,
-                            CURLOPT_NOPROGRESS, CURLOPT_ACCEPT_ENCODING, CURLOPT_DNS_CACHE_TIMEOUT}) {
+                            CURLOPT_NOPROGRESS, CURLOPT_ACCEPT_ENCODING, CURLOPT_MAXCONNECTS,
+#if LIBCURL_VERSION_NUM >= 0x074100
+                            CURLOPT_MAXAGE_CONN
+#else
+                            CURLOPT_FORBID_REUSE
+#endif
+                           }) {
             reset();
             g_tlsTrace.reject = option;
             const auto bounded = request();
@@ -302,6 +406,15 @@ static void testTlsOptions() {
         http.setTlsCACertificate("");
         request();
         const auto defaults = g_tlsTrace.options;
+#if LIBCURL_VERSION_NUM >= 0x074100
+        check(name + "connection cache has count and idle-age bounds",
+              g_tlsTrace.maxConnections == 5 && g_tlsTrace.maxAge == 118);
+#else
+        check(name + "old curl closes connections without idle-age support",
+              g_tlsTrace.maxConnections == 5 && g_tlsTrace.forbidReuse == 1);
+#endif
+        check(name + "DNS cache uses curl's default lifetime",
+              std::find(defaults.begin(), defaults.end(), CURLOPT_DNS_CACHE_TIMEOUT) == defaults.end());
         check(name + "default CA keeps existing TLS options",
               g_tlsTrace.pem.empty() && !g_tlsTrace.caFileCleared && !g_tlsTrace.caPathCleared &&
               g_tlsTrace.sslOptions == defaultOptions() && g_tlsTrace.performed);
@@ -546,11 +659,32 @@ static const char* kServerScript = R"PY(import os, sys
 
 # Keep startup errors on every platform, including errors importing ssl.
 sys.stderr = open(sys.argv[4], "w", buffering=1)
-import http.server, socketserver, ssl, gzip, threading, json, urllib.parse
+import http.server, socketserver, socket, ssl, gzip, threading, json, urllib.parse
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection_id = self.server.connection_ids[self.connection.fileno()]
     def answer(self):
         self.connection.settimeout(15) # bounded fixture failure instead of a hung upload
+        if self.path.startswith("/reuse/"):
+            self.protocol_version = "HTTP/1.1"
+            self.close_connection = False
+            n = int(self.headers.get("Content-Length") or 0)
+            payload = self.rfile.read(n) if n else b""
+            if self.path == "/reuse/concurrent": self.server.reuse_barrier.wait()
+            data = json.dumps({"connection": self.connection_id, "method": self.command,
+                "body": payload.decode(), "headers": {k.lower(): v for k, v in self.headers.items()}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            if self.command != "HEAD": self.wfile.write(data)
+            self.wfile.flush()
+            if self.path == "/reuse/close":
+                # Close after a complete keep-alive response, without a close header.
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+            return
         if self.path == "/request-count":
             data = str(self.server.accepted).encode()
             self.send_response(200)
@@ -685,11 +819,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-class LoopbackServer(http.server.HTTPServer):
-    accepted = 0
+class LoopbackServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    def __init__(self, *args):
+        self.accepted = 0
+        self.connection_ids = {}
+        self.reuse_barrier = threading.Barrier(4, timeout=10)
+        super().__init__(*args)
     def get_request(self):
         connection = super().get_request()
         self.accepted += 1 # count even malformed requests before header parsing
+        self.connection_ids[connection[0].fileno()] = self.accepted
         return connection
     def server_bind(self):
         # HTTPServer normally calls getfqdn(), which can wait on external DNS.
@@ -819,6 +959,91 @@ static bool makeSelfSigned(const fs::path& dir, const string& name, const fs::pa
     return run(cmd) == 0 && fs::exists(dir / (name + ".pem"));
 }
 
+static void testConnectionReuse(const string& base, const fs::path& uploadPath,
+                                const string& serverPem, const string& otherPem) {
+    tcx::curl::HttpClient client;
+    client.setBaseUrl(base);
+    client.setTimeout(10);
+    client.setTlsCACertificate(serverPem);
+    auto first = client.get("/reuse/echo");
+    auto second = client.get("/reuse/echo");
+    auto connection = [](const tcx::curl::HttpResponse& response) {
+        return response.json().value("connection", -1);
+    };
+#if LIBCURL_VERSION_NUM >= 0x074100
+    check("sequential requests reuse one connection", first.ok() && second.ok() &&
+          connection(first) == connection(second));
+#else
+    check("old curl closes connections without an idle-age option", first.ok() && second.ok() &&
+          connection(first) != connection(second));
+#endif
+    client.addHeader("X-Previous", "first request");
+    first = client.put("/reuse/echo", "previous body", "text/plain");
+    client.clearHeaders();
+    second = client.get("/reuse/echo");
+    const auto echoed = second.json();
+    check("reset clears previous headers, body and method", first.ok() && second.ok() &&
+          echoed.value("method", "") == "GET" && echoed.value("body", "") == "" &&
+          !echoed["headers"].contains("x-previous") && !echoed["headers"].contains("content-type") &&
+          !echoed["headers"].contains("content-length"));
+    first = client.uploadFile("/reuse/echo", uploadPath.string());
+    second = client.get("/reuse/echo");
+    check("reset clears multipart callbacks and method", first.ok() && second.ok() &&
+          first.json().value("method", "") == "POST" &&
+          first.json().value("body", "").find("hello") != string::npos &&
+          second.json().value("method", "") == "GET" &&
+          second.json().value("body", "") == "" && !second.json()["headers"].contains("content-type"));
+    first = client.request("HEAD", "/reuse/echo");
+    second = client.get("/reuse/echo");
+    check("reset clears HEAD body suppression", first.ok() && first.body.empty() &&
+          second.ok() && !second.body.empty());
+    first = client.get("/reuse/close");
+    second = client.get("/reuse/echo");
+    check("server-closed keep-alive recovers on a fresh connection", first.ok() && second.ok() &&
+          connection(first) != connection(second));
+
+    // A different, still valid CA blob must require a fresh TLS connection.
+    first = second;
+    client.setTlsCACertificate(serverPem + "\n");
+    second = client.get("/reuse/echo");
+    check("different valid CA settings do not share a TLS connection", first.ok() && second.ok() &&
+          connection(first) != connection(second));
+    client.setTlsCACertificate(otherPem);
+    const auto untrusted = client.get("/reuse/echo");
+    check("changed CA verifies again instead of reusing trusted connection",
+          untrusted.statusCode == 0 && !untrusted.error.empty());
+    client.setTlsCACertificate(serverPem);
+
+    std::vector<tcx::curl::HttpResponse> replies(4);
+    std::vector<std::thread> workers;
+    for (size_t i = 0; i < replies.size(); ++i)
+        workers.emplace_back([&, i] { replies[i] = client.get("/reuse/concurrent"); });
+    for (auto& worker : workers) worker.join();
+    std::vector<int> ids;
+    bool allOk = true;
+    for (const auto& reply : replies) {
+        allOk = allOk && reply.ok();
+        ids.push_back(connection(reply));
+    }
+    std::sort(ids.begin(), ids.end());
+    check("concurrent requests on one client have independent handles", allOk &&
+          std::adjacent_find(ids.begin(), ids.end()) == ids.end());
+#if LIBCURL_VERSION_NUM >= 0x074100
+    workers.clear();
+    for (size_t i = 0; i < replies.size(); ++i)
+        workers.emplace_back([&, i] { replies[i] = client.get("/reuse/concurrent"); });
+    for (auto& worker : workers) worker.join();
+    allOk = true;
+    std::vector<int> reusedIds;
+    for (const auto& reply : replies) {
+        allOk = allOk && reply.ok();
+        reusedIds.push_back(connection(reply));
+    }
+    std::sort(reusedIds.begin(), reusedIds.end());
+    check("concurrent requests reuse their idle connections", allOk && reusedIds == ids);
+#endif
+}
+
 static void testCaCertificate(const fs::path& dir, const string& python) {
     fs::path cfg = dir / "openssl.cnf";
     {
@@ -901,6 +1126,7 @@ static void testCaCertificate(const fs::path& dir, const string& python) {
         const string tlsUrl = "https://127.0.0.1:" + to_string(port);
         const string plainUrl = "http://127.0.0.1:" + readFile(portFile.string() + ".http");
         const string otherUrl = "http://127.0.0.1:" + readFile(portFile.string() + ".other");
+        testConnectionReuse(tlsUrl, uploadPath, serverPem, otherPem);
         testInvalidHeadersAtPeer(plainUrl, uploadPath);
         auto wholeFailure = [](const tcx::curl::HttpResponse& value) {
             return value.statusCode == 0 && value.body.empty() && !value.error.empty();
@@ -1207,9 +1433,11 @@ static void testCaCertificate(const fs::path& dir, const string& python) {
           !up.error.empty() && up.statusCode == 0, up.error);
 }
 
-int main() {
+int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     printf("tcxCurl tests (%s)\n", curl_version());
+    testHandlePool();
+    testConcurrentHandlePool();
     testTlsOptions();
     testHeaderNamesAndZones();
 
@@ -1217,6 +1445,11 @@ int main() {
                    ("tcxcurl-tests-" + to_string(chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(dir);
     testInitialFileUrls(dir);
+    if (argc == 2 && string(argv[1]) == "--offline") {
+        fs::remove_all(dir);
+        printf("%s (%d failures; loopback checks not requested)\n", g_failures ? "FAIL" : "PASS", g_failures);
+        return g_failures ? 1 : 0;
+    }
 
     if (run(string("openssl version > ") + kNull + " 2>&1") != 0) {
         printf("  [SKIP] no openssl command on PATH: HTTPS handshake checks skipped\n");

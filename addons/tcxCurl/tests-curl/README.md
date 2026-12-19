@@ -90,3 +90,16 @@ Names and values share one Warning per client
 across retries, clearing headers and a successful request; fresh clients warn
 independently. Warning text contains no app values. Android validation ordering
 is covered by source review and test_redirect_policy.py, without runtime claims.
+
+## Connection reuse (#1990)
+
+The fixture has HTTP/1.1 keep-alive routes and counts accepted connections.
+Checks cover sequential reuse, PUT/header/body reset, multipart-to-GET and
+HEAD-to-GET reset, a server-closed connection, four simultaneous requests and
+reuse of their connections, and changed valid/untrusted CA settings. A server
+barrier ensures the concurrency cases overlap without elapsed-time assertions.
+
+Socket-free traces check reset on checkout/return, early failure, pool isolation
+on client copy, cleanup on assignment/destruction, the five-connection bound and
+118-second idle age. Curl headers older than 7.65.0 exercise the close-after-use
+fallback. `tests-curl --offline` runs the traces and initial-file checks only.
