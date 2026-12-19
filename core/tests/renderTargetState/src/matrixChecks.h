@@ -91,6 +91,8 @@ void runSyntheticDrawChecks() {
 #endif
     for (int path = 0; path < 3; ++path) {
         fbo.begin(0, 0, 0); setupScreenOrtho(); disableDepthTest();
+        // NV12 honors draw color; the preceding path leaves a green marker.
+        setColor(1, 1, 1);
         setBlendMode(BlendMode::Alpha); translate(20, 10);
         auto& target = internal::currentTarget();
         pushScissor(0, 0, 145, 90); target.viewport = {4, 6, 120, 72, true};
