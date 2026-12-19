@@ -5,11 +5,21 @@ controlled native adapter. It checks coalescing, requested dimensions, full-size
 requests, buffer reuse and ownership, timeout admission, hidden/closed windows,
 and App unload. No elapsed-time assertion or display is needed.
 
+Crop checks cover the optional numeric-array schema at ReadOnly, point-to-pixel
+conversion, outward rounding, clipping and empty intersections, invalid/huge
+inputs, distinct and identical regions in one transfer, CPU fallback pixels,
+PNG/JPEG output, crop-only JPEG quality overrides and clamping (ignored for PNG),
+separate whole/crop buffer pool reuse and cleanup, and switching back to the unchanged two-block plain reply.
+
 Run `allCoreTests mcpScreenshot --screen` with a display for real GPU scaling,
 PNG replies, shared capture buffers, oversized width clamping, and window-close
 cancellation. The close case submits the real readback but holds delivery in a
 test adapter, so it does not depend on GPU completion speed. Add `--msaa4` for
 a multisampled source.
+
+The screen test changes the background color every frame. Crops must exactly
+match the same region of the full-resolution reference, including a distinct
+region clipped on two edges, and agree with the whole thumbnail's frame color.
 
 `--benchmark-sync` and `--benchmark-async` print 100 samples for a 1920x1080
 window. The synchronous baseline calls the unchanged captureWindow path used

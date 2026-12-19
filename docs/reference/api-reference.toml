@@ -50106,6 +50106,12 @@ details.en = '''
 Window capture, including MCP `tc_get_screenshot` and `tc_save_screenshot`, has the alpha precision described in `grabScreen`; use an Fbo for exact alpha.
 
 MCP `tc_get_screenshot` uses GPU downscale and asynchronous readback on Linux GL/GLES, Windows D3D11 and macOS Metal. Requests pending for one window in one frame share the largest requested width, or full size if any omits `width`. Replies may arrive one or more frames later. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. `captureWindow`, `grabScreen` and `tc_save_screenshot` remain synchronous and full-resolution.
+
+MCP `tc_get_screenshot` optionally accepts `crop: [x,y,w,h]` in top-left window points, converted with `dpiScale`; fractional edges round outward to cover the selected pixels. The reply has four blocks in order: whole image, whole metadata, full-resolution crop image, crop metadata (`x`, `y`, `width`, `height`, `sourceWidth`, `sourceHeight`, `dpiScale`). Both images come from the same rendered frame. `width` scales only the whole image; `format` applies to both. Optional integer `cropQuality` sets only the crop JPEG quality (clamped to 1–100, ignored for PNG); when omitted, the crop uses `quality`. Four finite numbers and positive sizes are required; the region is clipped to the window and an empty intersection returns an error. Move an outside region inside before retrying. Omitting `crop` keeps the existing two-block reply, including when alternating plain and cropped calls.
+
+```json
+{"width": 960, "format": "jpg", "quality": 45, "crop": [400, 300, 128, 128], "cropQuality": 80}
+```
 '''
 details.ja = '''
 - `captureWindow(outPixels)` は、取得元フレームバッファの実ピクセル寸法で、上の行から並ぶ RGBA8 データを `Pixels` に格納します。成功時は `true`、失敗時は `false` を返します。
@@ -50116,6 +50122,12 @@ details.ja = '''
 MCP の `tc_get_screenshot`・`tc_save_screenshot` を含むウィンドウの取得には、`grabScreen` に記載したアルファ精度の制約があります。正確なアルファ値には Fbo を使います。
 
 MCP の `tc_get_screenshot` は Linux GL/GLES、Windows D3D11、macOS Metal で GPU 縮小と非同期読み戻しを使います。同じフレーム・ウィンドウの要求は最大の要求幅を共有し、`width` の省略があればフル解像度で取得します。応答は1フレーム以上後になる場合があります。遅いマシンでは取得直後のフレームが遅れることがあり、停止しないポーリングを保証する API はありません。`captureWindow`、`grabScreen`、`tc_save_screenshot` は同期・フル解像度のままです。
+
+MCP の `tc_get_screenshot` は、左上原点のウィンドウ座標で `crop: [x,y,w,h]` を任意指定でき、`dpiScale` で実ピクセルに変換します。小数の境界は選択ピクセルを覆うよう外側に丸めます。応答は全体画像、全体メタデータ、フル解像度クロップ画像、クロップメタデータ（`x`, `y`, `width`, `height`, `sourceWidth`, `sourceHeight`, `dpiScale`）の4ブロックで、この順に返します。両画像は同じ描画フレームから取得します。`width` は全体画像だけに、`format` は両方に適用します。任意の整数 `cropQuality` はクロップだけの JPEG 品質を指定します（1–100 に制限、PNG では無視）。省略時は `quality` を使います。4つの有限数と正のサイズが必要です。領域はウィンドウ内に切り詰め、交差が空ならエラーになります。範囲外の領域は内側に移して再試行してください。`crop` を省略すると、クロップ有無の呼び出しを交互に行っても従来の2ブロック応答を維持します。
+
+```json
+{"width": 960, "format": "jpg", "quality": 45, "crop": [400, 300, 128, 128], "cropQuality": 80}
+```
 '''
 details.ko = '''
 - `captureWindow(outPixels)`는 원본 프레임버퍼의 실제 픽셀 크기로 위쪽 행부터 나열된 RGBA8 데이터를 `Pixels`에 저장합니다. 성공하면 `true`, 실패하면 `false`를 반환합니다.
@@ -50126,6 +50138,12 @@ details.ko = '''
 MCP의 `tc_get_screenshot`과 `tc_save_screenshot`을 포함한 윈도우 캡처에는 `grabScreen`에 설명된 알파 정밀도 제한이 적용되며, 정확한 알파 값에는 Fbo를 사용합니다.
 
 MCP `tc_get_screenshot`은 Linux GL/GLES, Windows D3D11, macOS Metal에서 GPU 축소와 비동기 읽어오기를 사용합니다. 같은 프레임과 창의 요청은 가장 큰 요청 너비를 공유하며, 하나라도 `width`를 생략하면 전체 해상도로 캡처합니다. 응답은 한 프레임 이상 뒤에 도착할 수 있습니다. 느린 기기에서는 캡처 직후 프레임이 지연될 수 있으며, 지연 없는 폴링을 보장하는 API는 없습니다. `captureWindow`, `grabScreen`, `tc_save_screenshot`은 동기식 전체 해상도를 유지합니다.
+
+MCP `tc_get_screenshot`은 왼쪽 위 원점의 윈도우 좌표로 `crop: [x,y,w,h]`를 선택적으로 받으며 `dpiScale`로 실제 픽셀로 변환합니다. 소수 경계는 선택한 픽셀을 덮도록 바깥쪽으로 반올림합니다. 응답은 전체 이미지, 전체 메타데이터, 전체 해상도 크롭 이미지, 크롭 메타데이터(`x`, `y`, `width`, `height`, `sourceWidth`, `sourceHeight`, `dpiScale`)의 네 블록을 이 순서로 반환합니다. 두 이미지는 같은 렌더링 프레임에서 가져옵니다. `width`는 전체 이미지에만, `format`은 두 이미지에 적용됩니다. 선택적 정수 `cropQuality`는 크롭의 JPEG 품질만 지정합니다(1–100으로 제한, PNG에서는 무시). 생략하면 `quality`를 사용합니다. 유한한 숫자 4개와 양의 크기가 필요합니다. 영역은 윈도우 안으로 잘리며 교차 영역이 비면 오류를 반환합니다. 영역을 안쪽으로 옮긴 후 다시 요청하세요. `crop`을 생략하면 일반 호출과 크롭 호출을 번갈아 사용해도 기존 두 블록 응답을 유지합니다.
+
+```json
+{"width": 960, "format": "jpg", "quality": 45, "crop": [400, 300, 128, 128], "cropQuality": 80}
+```
 '''
 related = ["Pixels", "grabScreen", "saveScreenshot", "Fbo::readPixels"]
 platform_note.en = '''

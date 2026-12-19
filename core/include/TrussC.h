@@ -2342,7 +2342,8 @@ namespace internal {
         const std::function<void(const CaptureReadback&)>& completion,
         const std::shared_ptr<CaptureStagingPool>& pool = nullptr,
         const std::function<void()>& finished = {},
-        int requestedWidth = 0);
+        int requestedWidth = 0,
+        const std::vector<WindowCaptureCrop>& crops = {});
 #endif
 }
 

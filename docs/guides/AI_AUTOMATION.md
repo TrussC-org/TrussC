@@ -234,7 +234,7 @@ ReadOnly screenshot requests need a visible Window. Use positive IDs from `tc_li
 
 | Tool | Arguments | Description |
 | --- | --- | --- |
-| `tc_get_screenshot` | `format`, `width`, `quality`, `window` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. On Linux GL/GLES, Windows D3D11 and macOS Metal, GPU downscale precedes asynchronous readback; requests for one window in one frame share a capture at the largest requested width (full size if any omits `width`). Replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. Metadata includes `dpiScale`. Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
+| `tc_get_screenshot` | `format`, `width`, `quality`, `window`, `crop`, `cropQuality` (all optional) | Screenshot as an MCP image content block (rendered inline by MCP clients) plus a text metadata block. Defaults to full-resolution lossless PNG; pass `width` for a downscaled monitoring thumbnail (aspect preserved, never upscales, clamped 16-4096) and `format: "jpg"` (+ `quality`, default 75) for small payloads. `window` is a positive ID from `tc_list_windows`; omit it only when exactly one Window is open. Zero is invalid. On Linux GL/GLES, Windows D3D11 and macOS Metal, GPU downscale precedes asynchronous readback; requests for one window in one frame share a capture at the largest requested width (full size if any omits `width`). Replies can arrive one or more frames later. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. Metadata includes `dpiScale`. Optional `crop: [x,y,w,h]` adds an unscaled region from the same frame after the whole image and its metadata; see [Screenshot crop](#screenshot-crop). Each Window is captured inside its own frame, so it must be visible: see [Hidden windows](#hidden-windows) |
 | `tc_save_screenshot` | `path`, `window`? | Writes a full-resolution image through asynchronous desktop readback and the shared file Writer (format follows the filename). It returns the path and status after the write finishes, without image content; a write failure returns the error. File saves and image replies share the window capture queue. Optional positive `window` ID from `tc_list_windows`; omission requires exactly one open Window. The target Window must be visible, as for `tc_get_screenshot` |
 | `tc_list_windows` | (none) | List open windows: `{windows: [{id, title, x, y, width, height, fullscreen, dpiScale, occluded}]}`. Width/height are logical window units (points) in all modes, including pixel-perfect mode. Position `x`/`y` are `null` when unavailable (Web, iOS, Android, headless, or a binding without a position query). Every `id` is a positive native Window ID; there is no default Window or zero alias. `occluded` is `true` while the OS reports that window hidden (`Window::isOccluded()`). Use the id as the `window` arg above |
 
@@ -781,6 +781,30 @@ the metadata:
   }
 }
 ```
+
+### Screenshot crop
+
+```json
+{"width": 960, "format": "jpg", "quality": 45, "crop": [400, 300, 128, 128], "cropQuality": 80}
+```
+
+`tc_get_screenshot` accepts `crop: [x,y,w,h]` in window points with a top-left
+origin, matching `tc_mouse_*` and the dimensions from `tc_list_windows`.
+`dpiScale` converts points to framebuffer pixels. Fractional edges round outward
+to cover the selected pixels. The region is clipped to the window; an empty
+intersection returns an error, so move the region inside before retrying.
+All four values must be finite numbers, and `w` and `h` must be positive.
+
+The whole image still uses `width`. The crop always retains full framebuffer
+resolution. `format` applies to both images. Optional integer `cropQuality` sets
+only the crop JPEG quality (clamped to 1–100, ignored for PNG); when omitted,
+the crop uses `quality`. The reply contains
+four blocks in order: whole image, whole metadata, crop image, crop metadata.
+Crop metadata contains the clipped pixel `x`, `y`, `width`, `height`, plus
+`sourceWidth`, `sourceHeight` (the full framebuffer) and `dpiScale`.
+Both images come from one rendered frame.
+Omitting `crop` keeps the existing two-block reply, including when alternating
+between plain and cropped calls. The tool remains ReadOnly.
 
 ## Testing with curl
 

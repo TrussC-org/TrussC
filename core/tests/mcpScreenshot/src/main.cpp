@@ -29,9 +29,9 @@ Json reply(Future& future) {
     if (!ready(future)) return Json::object();
     return Json::parse(std::async(std::launch::async, future.get()).get());
 }
-Pixels decode(const Json& result) {
+Pixels decode(const Json& result, size_t index = 0) {
     Pixels pixels;
-    const auto& content = result.at("result").at("content").at(0);
+    const auto& content = result.at("result").at("content").at(index);
     if (!content.contains("data")) {
         std::printf("unexpected image reply: %s\n", result.dump().c_str());
         check("reply contains image data", false);
@@ -50,17 +50,30 @@ void configureMcp() {
 }
 struct MockCapture : internal::WindowCaptureBackend {
     int starts = 0, width = 0;
+    size_t cropCount = 0;
     bool completed = false;
     const void* buffer = nullptr;
     std::weak_ptr<void> lease;
     std::shared_ptr<void> nativeLease;
     bool start(int requested, const std::shared_ptr<internal::WindowCaptureBuffer>& image,
+               const std::vector<internal::WindowCaptureCrop>& crops,
                const std::shared_ptr<void>& credit) override {
         ++starts;
         width = requested > 0 ? (std::min)(320, requested) : 320;
         internal::allocateWindowCapture(*image, width, width*3/4);
         buffer = image->pixels->getData(); lease = credit; nativeLease = credit;
-        std::memset(image->pixels->getData(), 127, image->pixels->getTotalBytes());
+        cropCount = crops.size();
+        internal::WindowCaptureBuffer source;
+        source.pixels = std::make_shared<Pixels>();
+        internal::allocateWindowCapture(source, 320, 240);
+        for (int y = 0; y < 240; ++y) for (int x = 0; x < 320; ++x) {
+            auto* pixel = source.pixels->getData() + (size_t(y)*320+x)*4;
+            pixel[0] = x % 256; pixel[1] = y; pixel[2] = (starts*47) % 256; pixel[3] = 255;
+        }
+        std::vector<unsigned char> scaled;
+        mcp::internal::downscaleImage(source.pixels->getData(), 320, 240, 4, scaled, width, width*3/4);
+        std::memcpy(image->pixels->getData(), scaled.data(), scaled.size());
+        internal::cropWindowCapture(source, crops);
         return true;
     }
     PollState poll() override {
@@ -162,7 +175,148 @@ void saveChecks() {
 void unitChecks() {
     getMainThreadId();
     configureMcp();
+    const auto listed = Json::parse(mcp::internal::Server::instance().processMessage(
+        Json{{"jsonrpc", "2.0"}, {"id", 100}, {"method", "tools/list"}}.dump()));
+    bool cropSchema = false, cropQualitySchema = false;
+    for (const auto& tool : listed["result"]["tools"]) if (tool["name"] == "tc_get_screenshot") {
+        const auto& schema = tool["inputSchema"];
+        cropQualitySchema = schema["properties"]["cropQuality"]["type"] == "integer" &&
+            std::find(schema["required"].begin(), schema["required"].end(), "cropQuality") == schema["required"].end();
+        cropSchema = schema["properties"]["crop"]["type"] == "array" &&
+            schema["properties"]["crop"]["items"]["type"] == "number" &&
+            std::find(schema["required"].begin(), schema["required"].end(), "crop") == schema["required"].end();
+    }
+    check("ReadOnly screenshot schema advertises optional numeric crop array", cropSchema);
+    check("ReadOnly screenshot schema advertises optional integer cropQuality", cropQualitySchema);
     saveChecks();
+    {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        ctx.fbWidth = 320; ctx.fbHeight = 240; ctx.dpiScale = 1;
+        auto mock = std::make_shared<MockCapture>();
+        mock->completed = true;
+        ctx.windowCaptures.backend = mock;
+        Pixels* whole = nullptr;
+        Pixels* cropped = nullptr;
+        for (int i = 0; i < 4; ++i) {
+            auto request = internal::queueWindowCapture(ctx, 0);
+            if (i % 2) request->crop = std::array<double, 4>{2, 3, 24, 16};
+            internal::advanceWindowCaptures(&ctx);
+            internal::advanceWindowCaptures(&ctx);
+            if (!whole) whole = request->image->pixels.get();
+            check("alternating plain/crop calls preserve whole buffer and dimensions",
+                request->image->pixels.get() == whole && whole->getWidth() == 320 && whole->getHeight() == 240);
+            if (i % 2) {
+                if (!cropped) cropped = request->cropped.image->pixels.get();
+                check("crop pool reuses crop storage independently",
+                    request->cropped.image->pixels.get() == cropped && cropped != whole);
+            }
+            check("whole and crop buffers stay in separate pools",
+                ctx.windowCaptures.buffers.size() == 1 && ctx.windowCaptures.cropBuffers.size() == size_t(i > 0));
+        }
+        internal::cancelWindowCaptures(ctx);
+        check("cancellation clears both buffer pools", ctx.windowCaptures.buffers.empty() && ctx.windowCaptures.cropBuffers.empty());
+    }
+    {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        ctx.fbWidth = 320; ctx.fbHeight = 240; ctx.dpiScale = 2;
+        auto mock = std::make_shared<MockCapture>();
+        mock->completed = true;
+        ctx.windowCaptures.backend = mock;
+        auto clipped = enqueue(40, {{"width", 80}, {"crop", {-10, 20, 50, 40}}});
+        auto identical = enqueue(41, {{"width", 160}, {"crop", {0, 20, 40, 40}}});
+        auto different = enqueue(42, {{"width", 80}, {"crop", {100, 90, 20, 20}}});
+        auto plain = enqueue(43, {{"width", 80}});
+        mcp::internal::drainDeferredResponses(&ctx);
+        check("cropped calls preserve largest whole-image width and deduplicate clipped pixel regions",
+            mock->starts == 1 && mock->width == 160 && mock->cropCount == 2);
+        check("crop and whole wait for native completion", !ready(clipped));
+        mcp::internal::drainDeferredResponses(&ctx);
+        auto result = reply(clipped);
+        auto whole = decode(result), crop = decode(result, 2);
+        const auto meta = Json::parse(result["result"]["content"][3]["text"].get<std::string>());
+        check("crop metadata describes clipped pixels and full source",
+            meta == Json{{"x", 0}, {"y", 40}, {"width", 80}, {"height", 80},
+                {"sourceWidth", 320}, {"sourceHeight", 240}, {"dpiScale", 2}});
+        check("width affects only whole image", whole.getWidth() == 80 && crop.getWidth() == 80 && crop.getHeight() == 80);
+        bool pixelsMatch = crop.isAllocated();
+        for (int y = 0; pixelsMatch && y < crop.getHeight(); ++y) for (int x = 0; x < crop.getWidth(); ++x) {
+            const auto* pixel = crop.getData() + (size_t(y)*crop.getWidth()+x)*4;
+            if (pixel[0] != x || pixel[1] != y+40 || pixel[2] != 47 || pixel[3] != 255) pixelsMatch = false;
+        }
+        check("CPU fallback crop matches source pixels exactly", pixelsMatch);
+        auto same = reply(identical);
+        check("identical crops share encoded pixels", same["result"]["content"][2]["data"] == result["result"]["content"][2]["data"]);
+        auto other = decode(reply(different), 2);
+        check("distinct crop remains full resolution", other.getWidth() == 40 && other.getHeight() == 40);
+        auto uncut = reply(plain);
+        check("without crop content and metadata retain the original shape",
+            uncut["result"]["content"].size() == 2 && Json::parse(uncut["result"]["content"][1]["text"].get<std::string>()) ==
+                Json{{"width", 80}, {"height", 60}, {"dpiScale", 2}});
+
+        for (const auto& invalid : std::vector<Json>{nullptr, "bad", Json::object(), Json::array(),
+                 {0, 0, 1}, {0, 0, 1, 1, 1}, {0, 0, "1", 1}, {false, 0, 1, 1},
+                 {0, 0, 0, 1}, {0, 0, 1, 0}, {0, 0, -1, 1}, {0, 0, 1, -1}, {nullptr, 0, 1, 1}}) {
+            auto bad = enqueue(44, {{"crop", invalid}});
+            check("invalid crop returns error before capture", reply(bad)["result"].value("isError", false));
+        }
+        for (const auto& outside : std::vector<Json>{{160, 0, 1, 1}, {-20, 0, 1, 1}, {0, 120, 1, 1},
+                 {1e308, 1e308, 1e308, 1e308}, {-1e308, -1e308, 1, 1}}) {
+            auto bad = enqueue(45, {{"crop", outside}});
+            mcp::internal::drainDeferredResponses(&ctx);
+            check("fully outside and huge outside regions return error", reply(bad)["result"].value("isError", false));
+        }
+        const int before = mock->starts;
+        auto huge = enqueue(46, {{"width", 80}, {"crop", {0, 0, 1e308, 1e308}}});
+        mcp::internal::drainDeferredResponses(&ctx);
+        mcp::internal::drainDeferredResponses(&ctx);
+        check("huge intersecting size saturates safely to the window", decode(reply(huge), 2).getWidth() == 320 && mock->starts == before+1);
+        auto jpegArgs = Json{{"width", 80}, {"format", "jpg"}, {"quality", 45}, {"crop", {2, 3, 24, 16}}};
+        auto jpeg = enqueue(47, jpegArgs);
+        jpegArgs["cropQuality"] = 80;
+        auto sharpJpeg = enqueue(50, jpegArgs);
+        jpegArgs["cropQuality"] = 100;
+        auto maxJpeg = enqueue(51, jpegArgs);
+        jpegArgs["cropQuality"] = 150;
+        auto clampedMaxJpeg = enqueue(52, jpegArgs);
+        jpegArgs["cropQuality"] = 1;
+        auto minJpeg = enqueue(53, jpegArgs);
+        jpegArgs["cropQuality"] = -10;
+        auto clampedMinJpeg = enqueue(54, jpegArgs);
+        jpegArgs["format"] = "png";
+        jpegArgs.erase("cropQuality");
+        auto png = enqueue(55, jpegArgs);
+        jpegArgs["cropQuality"] = 80;
+        auto sharpPng = enqueue(56, jpegArgs);
+        mcp::internal::drainDeferredResponses(&ctx);
+        mcp::internal::drainDeferredResponses(&ctx);
+        auto jpg = reply(jpeg);
+        check("format applies to both images", jpg["result"]["content"][0]["mimeType"] == "image/jpeg" &&
+            jpg["result"]["content"][2]["mimeType"] == "image/jpeg" && decode(jpg, 2).getWidth() == 48);
+        const auto sharp = reply(sharpJpeg);
+        check("cropQuality changes only crop JPEG encoding on the same frame",
+            jpg["result"]["content"][0] == sharp["result"]["content"][0] &&
+            jpg["result"]["content"][1] == sharp["result"]["content"][1] &&
+            jpg["result"]["content"][2]["data"] != sharp["result"]["content"][2]["data"]);
+        check("cropQuality clamps to 1-100",
+            reply(maxJpeg)["result"]["content"] == reply(clampedMaxJpeg)["result"]["content"] &&
+            reply(minJpeg)["result"]["content"] == reply(clampedMinJpeg)["result"]["content"]);
+        check("cropQuality is ignored for PNG", reply(png)["result"]["content"] == reply(sharpPng)["result"]["content"]);
+        auto again = enqueue(48, {{"width", 80}});
+        mcp::internal::drainDeferredResponses(&ctx);
+        mcp::internal::drainDeferredResponses(&ctx);
+        check("plain calls after cropped calls have no stale crop", reply(again)["result"]["content"].size() == 2 && mock->cropCount == 0);
+        const auto fractional = internal::clipWindowCaptureCrop({1.25, 2.25, 3.5, 4.5}, 320, 240, 2);
+        check("fractional edges cover framebuffer pixels", fractional == internal::WindowCaptureRegion{2, 4, 8, 10});
+        check("nonfinite values rejected before integer conversion",
+            internal::clipWindowCaptureCrop({0, 0, std::numeric_limits<double>::infinity(), 1}, 320, 240, 2).width == 0 &&
+            internal::clipWindowCaptureCrop({std::numeric_limits<double>::quiet_NaN(), 0, 1, 1}, 320, 240, 2).width == 0);
+        ctx.fbWidth = 640; // Published size differs from the mock's actual drawable.
+        auto resized = enqueue(49, {{"crop", {200, 0, 20, 20}}});
+        mcp::internal::drainDeferredResponses(&ctx);
+        check("drawable size mismatch fails instead of copying outside captured pixels", reply(resized)["result"].value("isError", false));
+    }
     {
         tcCoreTest::WindowFixture fixture;
         auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
@@ -248,8 +402,9 @@ struct HeldNativeCapture : internal::WindowCaptureBackend {
     std::shared_ptr<internal::WindowCaptureBackend> native = internal::makeWindowCaptureBackend();
     bool started = false;
     bool start(int width, const std::shared_ptr<internal::WindowCaptureBuffer>& image,
+               const std::vector<internal::WindowCaptureCrop>& crops,
                const std::shared_ptr<void>& lease) override {
-        started = native && native->start(width, image, lease);
+        started = native && native->start(width, image, crops, lease);
         return started;
     }
     PollState poll() override { return PollState::Pending; }
@@ -316,12 +471,13 @@ bool benchmark = false, synchronous = false;
 std::vector<double> samples;
 struct CaptureApp : App {
     EventListener after;
-    Future first, second, oversized, closing;
+    Future first, second, partial, oversized, closing;
     std::shared_ptr<Window> secondary;
     EventListener secondaryDraw, secondaryAfter;
     std::shared_ptr<internal::WindowCaptureRequest> a, b;
     Pixels reference;
     int phase = 0;
+    int drawn = 0;
     std::shared_ptr<internal::WindowCaptureBackend> native;
     std::shared_ptr<internal::WindowCaptureBuffer> benchmarkImage;
     bool inFlight = false;
@@ -351,7 +507,7 @@ struct CaptureApp : App {
                         inFlight = status == internal::WindowCaptureBackend::PollState::Pending;
                     } else {
                         const auto begin = Clock::now();
-                        inFlight = native->start(512, benchmarkImage, {});
+                        inFlight = native->start(512, benchmarkImage, {}, {});
                         samples.push_back(std::chrono::duration<double, std::milli>(Clock::now()-begin).count());
                         if (!inFlight) { check("benchmark issue", false); exitApp(1); return; }
                     }
@@ -370,17 +526,20 @@ struct CaptureApp : App {
                 check("reference full-resolution synchronous capture", grabScreen(reference));
                 // Queue the production MCP handlers, plus observable shared
                 // buffer requests; the framework drain follows this listener.
-                first = enqueue(11, {{"width", 80}});
-                second = enqueue(12, {{"width", 160}});
+                first = enqueue(11, {{"width", 80}, {"crop", {40, 20, 100, 160}}});
+                second = enqueue(12, {{"width", 160}, {"crop", {40, 20, 100, 160}}});
+                partial = enqueue(14, {{"width", 80}, {"crop", {-10, 190, 80, 80}}});
                 a = internal::queueWindowCapture(ctx, 80);
                 b = internal::queueWindowCapture(ctx, 160);
+                a->crop = b->crop = std::array<double, 4>{40, 20, 100, 160};
                 phase = 1;
             }
         });
     }
     void cleanup() override { native.reset(); }
     void draw() override {
-        clear(0.125f, 0.25f, 0.5f);
+        const float shade = float((++drawn % 8)+1)/16;
+        clear(shade, 0.25f, 0.5f);
         setColor(1, 0.25f, 0.125f); drawRect(0, 0, getWindowWidth()/2, getWindowHeight()/2);
         setColor(0.125f, 0.875f, 0.25f); drawRect(getWindowWidth()/2, getWindowHeight()/2, getWindowWidth()/2, getWindowHeight()/2);
     }
@@ -416,11 +575,34 @@ struct CaptureApp : App {
             });
             return;
         }
-        if (phase != 1 || !ready(first) || !ready(second)) return;
-        const auto pixels = decode(reply(first));
-        const auto larger = decode(reply(second));
+        if (phase != 1 || !ready(first) || !ready(second) || !ready(partial)) return;
+        const auto firstReply = reply(first), secondReply = reply(second);
+        const auto pixels = decode(firstReply);
+        const auto larger = decode(secondReply);
+        const auto crop = decode(firstReply, 2);
+        const auto otherCrop = decode(secondReply, 2);
+        const auto partialReply = reply(partial);
+        const auto clipped = decode(partialReply, 2);
+        bool exactClipped = clipped.getWidth() == 70 && clipped.getHeight() == 50;
+        for (int y = 0; exactClipped && y < clipped.getHeight(); ++y)
+            exactClipped = std::memcmp(clipped.getData()+size_t(y)*70*4,
+                reference.getData()+size_t(y+190)*reference.getWidth()*4, 70*4) == 0;
+        const auto clippedMeta = Json::parse(partialReply["result"]["content"][3]["text"].get<std::string>());
+        check("distinct real region clips on two edges and matches full-frame pixels", exactClipped &&
+            clippedMeta == Json{{"x", 0}, {"y", 190}, {"width", 70}, {"height", 50},
+                {"sourceWidth", 320}, {"sourceHeight", 240}, {"dpiScale", 1}});
         check("real MCP requested dimensions", pixels.getWidth() == 80 && pixels.getHeight() == 60 && larger.getWidth() == 160 && larger.getHeight() == 120);
         check("same-frame requests share the same readback buffer", a->done && b->done && a->image && a->image == b->image);
+        check("identical real crop regions share one output", a->cropped.image && a->cropped.image == b->cropped.image &&
+            crop.getTotalBytes() == otherCrop.getTotalBytes() && std::memcmp(crop.getData(), otherCrop.getData(), crop.getTotalBytes()) == 0);
+        bool exactCrop = crop.getWidth() == 100 && crop.getHeight() == 160;
+        for (int y = 0; exactCrop && y < crop.getHeight(); ++y)
+            exactCrop = std::memcmp(crop.getData()+size_t(y)*100*4,
+                reference.getData()+(size_t(y+20)*reference.getWidth()+40)*4, 100*4) == 0;
+        check("real crop exactly matches the same-frame full-resolution reference", exactCrop);
+        check("changing-frame whole image and crop have identical background color",
+            pixels.isAllocated() && crop.isAllocated() && std::memcmp(pixels.getData()+(size_t(40)*80+30)*4,
+                crop.getData()+(size_t(140)*100+80)*4, 4) == 0);
         std::vector<unsigned char> expected;
         mcp::internal::downscaleImage(reference.getData(), reference.getWidth(), reference.getHeight(), 4, expected, 80, 60);
         uint64_t difference = 0;
