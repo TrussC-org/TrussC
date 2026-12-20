@@ -267,12 +267,15 @@ public:
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
         glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBuffer);
         const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+        // Texture and unpack bindings change only on the mip path; mip-zero
+        // captures leave them alone.
         struct Restore {
             GLint renderbuffer, texture, unpackBuffer; GLboolean scissor;
+            bool textureBound = false, unpackUnbound = false;
             ~Restore() {
                 glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer);
-                glBindTexture(GL_TEXTURE_2D, texture);
-                glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+                if (textureBound) glBindTexture(GL_TEXTURE_2D, texture);
+                if (unpackUnbound) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
                 if (scissor) glEnable(GL_SCISSOR_TEST);
             }
         } restore{renderbuffer, texture, unpackBuffer, scissor};
@@ -283,8 +286,10 @@ public:
             width_ = width; height_ = height; sourceWidth_ = source.width; sourceHeight_ = source.height;
             if (mip) {
                 glGenTextures(1, &color_);
+                restore.textureBound = true;
                 glBindTexture(GL_TEXTURE_2D, color_);
                 // Null data allocates storage, even if the caller has an unpack PBO.
+                restore.unpackUnbound = true;
                 glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
                 int mipWidth = source.width, mipHeight = source.height;
                 for (int level = 0;; ++level) {
@@ -320,6 +325,7 @@ public:
             glBindFramebuffer(GL_READ_FRAMEBUFFER, resolve_);
         }
         if (mip) {
+            restore.textureBound = true;
             glBindTexture(GL_TEXTURE_2D, color_);
             glGenerateMipmap(GL_TEXTURE_2D);
             glBindFramebuffer(GL_READ_FRAMEBUFFER, target_);
