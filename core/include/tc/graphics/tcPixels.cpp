@@ -5,6 +5,7 @@
 #include "TrussC.h"
 #include "impl/tcImageDecode.h"
 #include "impl/tcJpegDecode.h"
+#include "impl/tcJpegEncode.h"
 #include <atomic>
 #include <array>
 #include <bit>
@@ -303,7 +304,13 @@ SaveResult internal::writePixelsEncoded(std::FILE* file, const Pixels& pixels,
     const int w = pixels.getWidth(), h = pixels.getHeight(), ch = pixels.getChannels();
     const auto* data = pixels.getData();
     int encoded;
-    if (ext == "jpg" || ext == "jpeg") encoded = stbi_write_jpg_to_func(write, &sink, w, h, ch, data, 90);
+    if (ext == "jpg" || ext == "jpeg") {
+        std::vector<unsigned char> bytes;
+        try {
+            encoded = internal::encodeJpeg(data, w, h, ch, 90, bytes);
+            if (encoded) sink.result = internal::checkedWriteUnflushed(file, bytes.data(), bytes.size(), path);
+        } catch (...) { sink.failed = true; encoded = 0; }
+    }
     else if (ext == "bmp") encoded = stbi_write_bmp_to_func(write, &sink, w, h, ch, data);
     else if (ext == "tga") encoded = stbi_write_tga_to_func(write, &sink, w, h, ch, data);
     else encoded = stbi_write_png_to_func(write, &sink, w, h, ch, data, w * ch);
@@ -339,7 +346,8 @@ SaveResult Pixels::save(const fs::path& path) const {
     };
     int result = 0;
     if (ext == "jpg" || ext == "jpeg") {
-        result = stbi_write_jpg_to_func(append, &encoded, width_, height_, channels_, data_, 90);
+        try { result = internal::encodeJpeg(static_cast<const unsigned char*>(data_), width_, height_, channels_, 90, encoded.bytes); }
+        catch (...) { encoded.failed = true; }
     } else if (ext == "bmp") {
         result = stbi_write_bmp_to_func(append, &encoded, width_, height_, channels_, data_);
     } else if (ext == "tga") {
