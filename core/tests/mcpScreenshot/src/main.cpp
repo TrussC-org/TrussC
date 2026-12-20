@@ -557,19 +557,33 @@ struct CaptureRateApp : App {
     struct Request { Future future; Clock::time_point sent; };
     std::vector<Request> requests;
     std::vector<double> latencies;
-    Clock::time_point begin, nextBatch;
+    Clock::time_point launched, begin, nextBatch;
     int drawn = 0, submitted = 0, completed = 0;
-    bool measuring = true, stoppedDrawing = false;
+    bool started = false, measuring = true, stoppedDrawing = false;
     int beforeFinalCapture = 0;
     void setup() override {
         configureMcp();
         setFps(30);
         internal::currentWindowContext().windowCaptures.backend = std::make_shared<RateCapture>();
-        begin = nextBatch = Clock::now();
+        launched = Clock::now();
     }
     void draw() override { ++drawn; clear(0.125f, 0.25f, 0.5f); }
     void update() override {
         const auto now = Clock::now();
+        if (now - launched > std::chrono::seconds(15)) {
+            check("continuous capture watchdog", false);
+            exitApp(1);
+            return;
+        }
+        // macOS reports a new window occluded until its first frame is shown;
+        // captures before that are rejected as "not visible". Start after it.
+        if (!started) {
+            const auto* window = internal::currentWindowContext().hostWindow;
+            if (drawn == 0 || (window && window->isOccluded())) return;
+            started = true;
+            begin = nextBatch = now;
+            drawn = 0;
+        }
         for (auto it = requests.begin(); it != requests.end();) {
             if (!ready(it->future)) { ++it; continue; }
             const auto result = reply(it->future);
@@ -608,10 +622,6 @@ struct CaptureRateApp : App {
                 check("event-driven native completion needs only its pending frame", drawn == beforeFinalCapture + 1);
                 exitApp();
             }
-        }
-        if (now - begin > std::chrono::seconds(15)) {
-            check("continuous capture watchdog", false);
-            exitApp(1);
         }
     }
 };
