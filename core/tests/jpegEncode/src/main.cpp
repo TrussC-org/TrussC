@@ -7,6 +7,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#if defined(_WIN32)
+#include <objbase.h>
+#include <thread>
+#endif
 
 namespace {
 int failures = 0;
@@ -29,6 +33,14 @@ void roundTrip(int channels, int quality) {
     const auto pixels = image(64, 48, channels);
     std::vector<unsigned char> bytes{1, 2, 3};
     check("encode succeeds", tc::internal::encodeJpeg(pixels.data(), 64, 48, channels, quality, bytes));
+#if defined(_WIN32)
+    if (channels == 3 || channels == 4) {
+        std::vector<unsigned char> native{1, 2, 3};
+        check("WIC encodes directly", tc::internal::encodeJpegWindows(
+            pixels.data(), 64, 48, channels, quality, native));
+        check("entry uses WIC output", bytes == native);
+    }
+#endif
     tc::Pixels decoded;
     check("JPEG decodes", bool(decoded.loadFromMemory(bytes.data(), int(bytes.size()))));
     check("dimensions preserved", decoded.getWidth() == 64 && decoded.getHeight() == 48);
@@ -48,6 +60,48 @@ void roundTrip(int channels, int quality) {
     }
     check("baseline JPEG", baseline && !progressive);
 }
+#if defined(_WIN32)
+void windowsChecks() {
+    // A fresh Writer/MCP-style worker must leave COM uninitialized after encoding.
+    std::thread([] {
+        roundTrip(3, 60);
+        roundTrip(4, 90);
+        const HRESULT status = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        check("WIC balances COM on a fresh worker", status == S_OK);
+        if (SUCCEEDED(status)) CoUninitialize();
+    }).join();
+    for (DWORD mode : {DWORD(COINIT_MULTITHREADED), DWORD(COINIT_APARTMENTTHREADED)}) {
+        std::thread([mode] {
+            const HRESULT status = CoInitializeEx(nullptr, mode);
+            check("worker initializes COM apartment", status == S_OK);
+            if (FAILED(status)) return;
+            roundTrip(3, 0);
+            roundTrip(4, 60);
+            const HRESULT probe = CoInitializeEx(nullptr, mode);
+            check("WIC preserves caller's COM apartment", probe == S_FALSE);
+            if (SUCCEEDED(probe)) CoUninitialize();
+            CoUninitialize();
+            const DWORD otherMode = mode == COINIT_MULTITHREADED
+                ? COINIT_APARTMENTTHREADED : COINIT_MULTITHREADED;
+            const HRESULT after = CoInitializeEx(nullptr, otherMode);
+            check("WIC leaves no extra COM initialization", after == S_OK);
+            if (SUCCEEDED(after)) CoUninitialize();
+        }).join();
+    }
+    const auto pixels = image(64, 48, 4);
+    for (const auto& qualities : {std::pair{0, 90}, std::pair{-1, 1}, std::pair{101, 100}}) {
+        std::vector<unsigned char> actual, expected;
+        check("WIC quality encodes", tc::internal::encodeJpegWindows(
+            pixels.data(), 64, 48, 4, qualities.first, actual));
+        check("WIC reference quality encodes", tc::internal::encodeJpegWindows(
+            pixels.data(), 64, 48, 4, qualities.second, expected));
+        check("WIC quality default and clamping match stb", actual == expected);
+    }
+    std::vector<unsigned char> bytes{1, 2, 3};
+    check("WIC rejects non-RGB input", !tc::internal::encodeJpegWindows(
+        pixels.data(), 64, 48, 2, 90, bytes) && bytes.empty());
+}
+#endif
 void saveChecks() {
     tc::Pixels pixels;
     pixels.allocate(64, 48, 4);
@@ -98,6 +152,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--benchmark") { benchmark(); return 0; }
     saveChecks();
     for (int channels : {1, 2, 3, 4}) for (int quality : {60, 90}) roundTrip(channels, quality);
+#if defined(_WIN32)
+    windowsChecks();
+#endif
 #if defined(__linux__) && !defined(__ANDROID__)
     // libjpeg's JPEG_MAX_DIMENSION is 65500; baseline JPEG's field supports
     // 65535. This valid wide image naturally exercises the stb fallback.
