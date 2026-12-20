@@ -33,10 +33,13 @@ screenshot requests in flight, replenishing each batch as soon as its replies
 arrive, with `setFps(30)` for four seconds. A native adapter
 holds completion for twelve polls to exercise an in-flight transfer even on
 software GPUs. It prints drawn frames and checks the scheduled frame budget
-plus at most one extra draw per pending request, and checks every reply.
+with only startup rounding, and checks every reply. Reply latency p50/max is
+printed after all measured requests finish.
 `--rate-continuous --msaa4` covers multisampled capture. Both modes run in the
 display lane, then check a final real capture completes in EVENT_DRIVEN mode
 with only its pending frame. `--rate` and `--rate --msaa4` pace the same batches
 at 400 ms intervals for reproducible before/after measurements.
 The unit mode also exercises completion on skipped, hidden, occluded and
 zero-width native-gated ticks, with no subsequent draw, plus close and reload cancellation.
+Pending captures wait for fixed-rate draws (including independent updates and
+1 Hz drawing); EVENT_DRIVEN pending captures still request one frame.

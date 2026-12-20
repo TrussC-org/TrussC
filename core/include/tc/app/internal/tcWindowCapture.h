@@ -64,6 +64,7 @@ struct WindowCaptureQueue {
 std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend();
 std::shared_ptr<WindowCaptureRequest> queueWindowCapture(WindowContext&, int width, std::shared_ptr<void> admission = {});
 void finishWindowCapture(WindowCaptureRequest&, std::shared_ptr<WindowCaptureBuffer> = {});
+// Pending captures request a frame only for EVENT_DRIVEN drawing.
 bool windowCaptureNeedsFrame(const WindowContext&);
 // Poll with the target window context current; only start readbacks after a frame.
 void advanceWindowCaptures(const void* target, bool frameAvailable = true);

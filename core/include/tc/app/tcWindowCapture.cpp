@@ -119,6 +119,9 @@ void cancelWindowCaptures(WindowContext& ctx) noexcept {
     queue.cropBuffers.clear();
 }
 bool windowCaptureNeedsFrame(const WindowContext& ctx) {
+    // Scheduled draws service pending captures at their normal rate. Only an
+    // event-driven window needs a capture to request its own frame.
+    if (ctx.loop.drawTargetFps != EVENT_DRIVEN) return false;
 #ifdef __EMSCRIPTEN__
     return !ctx.asyncScreenshots.pending.empty();
 #else

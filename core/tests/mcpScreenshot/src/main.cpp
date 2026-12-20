@@ -176,10 +176,19 @@ void saveChecks() {
     fs::remove_all(directory);
 }
 void activeTickChecks() {
-    for (const float fps : {float(EVENT_DRIVEN), 30.0f}) {
+    {
         tcCoreTest::WindowFixture fixture;
         auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
-        fixture.window->setFps(fps);
+        fixture.window->setFps(VSYNC);
+        auto pending = internal::queueWindowCapture(ctx, 80);
+        check("VSYNC pending capture needs no draw override", !internal::windowCaptureNeedsFrame(ctx));
+    }
+    for (int mode = 0; mode < 4; ++mode) {
+        const float fps = mode == 0 ? float(EVENT_DRIVEN) : (mode == 3 ? 1.0f : 30.0f);
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        if (mode == 2) fixture.window->setIndependentFps(120, fps);
+        else fixture.window->setFps(fps);
         ctx.fbWidth = 320; ctx.fbHeight = 240;
         auto mock = std::make_shared<MockCapture>();
         ctx.windowCaptures.backend = mock;
@@ -192,21 +201,35 @@ void activeTickChecks() {
         auto tick = [&](int index) {
             return internal::enterWindowTick(*fixture.window, handle, now + std::chrono::milliseconds(index), .001, &presentation);
         };
-        check("pending capture still forces its initial frame", tick(0) && mock->starts == 1 && !ready(pending));
+        // Start between scheduled frames, without a startup/redraw allowance.
+        ctx.loop.lastDrawTimeInitialized = true;
+        ctx.loop.lastDrawTime = now;
+        ctx.loop.drawAccumulator = 0;
+        ctx.loop.redrawCount = 0;
+        const bool eventDriven = fps == EVENT_DRIVEN;
+        check("only EVENT_DRIVEN pending capture requests a frame",
+            internal::windowCaptureNeedsFrame(ctx) == eventDriven);
+        if (!eventDriven)
+            check("fixed-rate pending capture waits without drawing", !tick(0) && mock->starts == 0 && !ready(pending));
+        const int start = eventDriven ? 0 : (mode == 3 ? 1000 : 34);
+        check("pending capture starts on its admitted frame", tick(start) && mock->starts == 1 && !ready(pending));
         const auto drawn = ctx.drawCount;
         const auto polls = mock->polls;
-        check("active capture does not force a draw", !tick(1) && ctx.drawCount == drawn);
+        check("active capture does not force a draw", !tick(start + 1) && ctx.drawCount == drawn);
         check("skipped tick polls active transfer", mock->polls == polls + 1);
         mock->completed = true;
-        check("completion tick also skips draw", !tick(2) && ctx.drawCount == drawn);
+        check("completion tick also skips draw", !tick(start + 2) && ctx.drawCount == drawn);
         check("reply arrives with no later draw", ready(pending) && ctx.windowCaptures.active.empty());
         check("no-draw completion returns an image", reply(pending)["result"]["content"][0].contains("data"));
         auto next = enqueue(2101, {{"width", 80}});
         mcp::internal::drainDeferredResponses(&ctx, false);
         check("poll-only drain leaves pending capture unstarted", mock->starts == 1 && !ready(next));
-        check("pending capture still forces a later frame", tick(3) && mock->starts == 2);
+        if (!eventDriven)
+            check("later pending capture also waits for schedule", !tick(start + 3) && mock->starts == 1);
+        const int nextFrame = eventDriven ? 3 : start + (mode == 3 ? 1000 : 34);
+        check("later capture starts on its admitted frame", tick(nextFrame) && mock->starts == 2);
         // Finish via a non-presenting tick rather than a frame drain.
-        tick(4);
+        tick(nextFrame + 1);
         check("second reply arrives", ready(next));
         reply(next);
     }
@@ -495,7 +518,9 @@ struct RateCapture : internal::WindowCaptureBackend {
 };
 bool continuousRate = false;
 struct CaptureRateApp : App {
-    std::vector<Future> requests;
+    struct Request { Future future; Clock::time_point sent; };
+    std::vector<Request> requests;
+    std::vector<double> latencies;
     Clock::time_point begin, nextBatch;
     int drawn = 0, submitted = 0, completed = 0;
     bool measuring = true, stoppedDrawing = false;
@@ -510,9 +535,10 @@ struct CaptureRateApp : App {
     void update() override {
         const auto now = Clock::now();
         for (auto it = requests.begin(); it != requests.end();) {
-            if (!ready(*it)) { ++it; continue; }
-            const auto result = reply(*it);
+            if (!ready(it->future)) { ++it; continue; }
+            const auto result = reply(it->future);
             check("continuous capture returns an image", result["result"]["content"][0].contains("data"));
+            latencies.push_back(std::chrono::duration<double, std::milli>(Clock::now() - it->sent).count());
             ++completed;
             it = requests.erase(it);
         }
@@ -521,24 +547,27 @@ struct CaptureRateApp : App {
             const double seconds = std::chrono::duration<double>(now-begin).count();
             std::printf("CAPTURE RATE seconds=%.3f drawn=%d fps=%.3f requests=%d completed=%d\n",
                 seconds, drawn, drawn/seconds, submitted, completed);
-            // Each pending request may still force one frame. Active readback
-            // polls must fit the scheduled frame budget; allow startup rounding.
-            check("active captures respect scheduled plus pending frame budget",
-                drawn <= int(std::ceil(seconds*30)) + submitted + 2);
+            // Captures must fit the scheduled frame budget; allow startup rounding.
+            check("captures respect scheduled frame budget",
+                drawn <= int(std::ceil(seconds*30)) + 2);
         }
         if (measuring && requests.empty() && (continuousRate || now >= nextBatch)) {
-            for (int i = 0; i < 3; ++i) requests.push_back(enqueue(2000 + ++submitted, {{"width", 80}}));
+            for (int i = 0; i < 3; ++i) requests.push_back({enqueue(2000 + ++submitted, {{"width", 80}}), Clock::now()});
             nextBatch = now + std::chrono::milliseconds(400);
         }
         if (!measuring && requests.empty()) {
             check("all continuous capture replies arrive", completed == submitted && submitted >= 3);
             if (!stoppedDrawing) {
+                auto sorted = latencies;
+                std::sort(sorted.begin(), sorted.end());
+                std::printf("CAPTURE LATENCY replies=%zu p50=%.3f max=%.3f ms\n",
+                    sorted.size(), sorted[sorted.size()/2], sorted.back());
                 // Real GL fence/PBO completion must also work when this
                 // capture's pending frame is the last draw the app requests.
                 stoppedDrawing = true;
                 setIndependentFps(30, EVENT_DRIVEN);
                 beforeFinalCapture = drawn;
-                requests.push_back(enqueue(2000 + ++submitted, {{"width", 80}}));
+                requests.push_back({enqueue(2000 + ++submitted, {{"width", 80}}), Clock::now()});
             } else {
                 check("event-driven native completion needs only its pending frame", drawn == beforeFinalCapture + 1);
                 exitApp();

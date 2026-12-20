@@ -2005,7 +2005,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto* window = ctx.hostWindow;
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
-    // Preserve the existing capture override even while a window is hidden.
+    // EVENT_DRIVEN captures request a frame; scheduled captures wait.
+    // Visibility and native draw gates below still control admission.
     const bool capturePending = forceDraw || windowCaptureNeedsFrame(ctx);
     const auto nonPresentingExit = [&] {
         if (currentWindowCloseRecorded() || (window && !window->isVisible() && !ctx.drawWhileHidden))

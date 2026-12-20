@@ -468,7 +468,7 @@ inline bool hasDeferredResponses() {
 inline bool hasDeferredResponsesForTarget(const void* target) {
     std::lock_guard<std::mutex> lock(internal::deferredResponsesMutex());
     // Native readiness predicates are polled without another frame. Pending
-    // screenshots separately request their initial frame through the capture queue.
+    // screenshots use the draw schedule, requesting a frame only in EVENT_DRIVEN.
     for (const auto& response : internal::deferredResponses())
         if (response.target == target && !response.ready) return true;
     return false;
