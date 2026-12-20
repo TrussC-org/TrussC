@@ -1,5 +1,5 @@
 #include "impl/tcJpegEncode.h"
-#if defined(__linux__) && !defined(__ANDROID__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(_WIN32)
 #include "tc/utils/tcLog.h"
 #include <atomic>
 #endif
@@ -17,6 +17,14 @@ bool encodeJpeg(const unsigned char* pixels, int width, int height, int channels
         static std::atomic_flag warned = ATOMIC_FLAG_INIT;
         if (!warned.test_and_set(std::memory_order_relaxed))
             getLogger().log(LogLevel::Warning, "[JPEG] Linux encoder failed; falling back to stb_image_write");
+    }
+#endif
+#if defined(_WIN32)
+    if (channels == 3 || channels == 4) {
+        if (encodeJpegWindows(pixels, width, height, channels, quality, output)) return true;
+        static std::atomic_flag warned = ATOMIC_FLAG_INIT;
+        if (!warned.test_and_set(std::memory_order_relaxed))
+            getLogger().log(LogLevel::Warning, "[JPEG] Windows encoder failed; falling back to stb_image_write");
     }
 #endif
     struct Sink { std::vector<unsigned char>& bytes; bool failed = false; } sink{output};
