@@ -172,9 +172,9 @@ void advanceWindowCaptures(const void* target, bool frameAvailable) {
         };
         for (auto& weak : queue.pending) if (auto request = weak.lock()) {
             if (request->done) continue;
+            request->sourceWidth = int(dimensions.first);
+            request->sourceHeight = int(dimensions.second);
             if (request->crop) {
-                request->sourceWidth = int(dimensions.first);
-                request->sourceHeight = int(dimensions.second);
                 request->dpiScale = ctx.dpiScale;
                 const auto region = clipWindowCaptureCrop(*request->crop, request->sourceWidth, request->sourceHeight, ctx.dpiScale);
                 if (!region.width || !region.height) {

@@ -41,6 +41,12 @@ Pixels decode(const Json& result, size_t index = 0) {
     check("PNG decodes", bool(pixels.loadFromMemory(bytes.data(), int(bytes.size()))));
     return pixels;
 }
+void checkWholeMetadata(const Json& result, int width, int height, double dpiScale) {
+    check("whole metadata preserves existing keys and adds captured framebuffer size",
+        Json::parse(result["result"]["content"][1]["text"].get<std::string>()) ==
+            Json{{"width", width}, {"height", height}, {"dpiScale", dpiScale},
+                {"sourceWidth", 320}, {"sourceHeight", 240}});
+}
 void configureMcp() {
     auto& server = mcp::internal::Server::instance();
     if (!server.hasTool("tc_get_screenshot")) mcp::internal::registerStandardTools(server);
@@ -322,6 +328,8 @@ void unitChecks() {
         check("crop and whole wait for native completion", !ready(clipped));
         mcp::internal::drainDeferredResponses(&ctx);
         auto result = reply(clipped);
+        check("cropped reply retains four content blocks", result["result"]["content"].size() == 4);
+        checkWholeMetadata(result, 80, 60, 2);
         auto whole = decode(result), crop = decode(result, 2);
         const auto meta = Json::parse(result["result"]["content"][3]["text"].get<std::string>());
         check("crop metadata describes clipped pixels and full source",
@@ -335,13 +343,17 @@ void unitChecks() {
         }
         check("CPU fallback crop matches source pixels exactly", pixelsMatch);
         auto same = reply(identical);
+        checkWholeMetadata(same, 160, 120, 2);
         check("identical crops share encoded pixels", same["result"]["content"][2]["data"] == result["result"]["content"][2]["data"]);
-        auto other = decode(reply(different), 2);
+        auto differentReply = reply(different);
+        checkWholeMetadata(differentReply, 80, 60, 2);
+        auto other = decode(differentReply, 2);
         check("distinct crop remains full resolution", other.getWidth() == 40 && other.getHeight() == 40);
         auto uncut = reply(plain);
         check("without crop content and metadata retain the original shape",
             uncut["result"]["content"].size() == 2 && Json::parse(uncut["result"]["content"][1]["text"].get<std::string>()) ==
-                Json{{"width", 80}, {"height", 60}, {"dpiScale", 2}});
+                Json{{"width", 80}, {"height", 60}, {"dpiScale", 2},
+                    {"sourceWidth", 320}, {"sourceHeight", 240}});
 
         for (const auto& invalid : std::vector<Json>{nullptr, "bad", Json::object(), Json::array(),
                  {0, 0, 1}, {0, 0, 1, 1, 1}, {0, 0, "1", 1}, {false, 0, 1, 1},
@@ -408,6 +420,7 @@ void unitChecks() {
     {
         tcCoreTest::WindowFixture fixture;
         auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        ctx.fbWidth = 320; ctx.fbHeight = 240;
         auto mock = std::make_shared<MockCapture>();
         ctx.windowCaptures.backend = mock;
         auto first = enqueue(1, {{"window", 101}, {"width", 80}});
@@ -419,7 +432,12 @@ void unitChecks() {
         check("pending poll issues no second readback", mock->starts == 1 && !ready(first));
         mock->completed = true;
         mcp::internal::drainDeferredResponses(&ctx);
-        auto a = decode(reply(first)), b = decode(reply(second));
+        ctx.fbWidth = 640; ctx.fbHeight = 480; // Resize after capture, before encoding.
+        auto firstReply = reply(first), secondReply = reply(second);
+        checkWholeMetadata(firstReply, 80, 60, ctx.dpiScale);
+        checkWholeMetadata(secondReply, 160, 120, ctx.dpiScale);
+        ctx.fbWidth = 320; ctx.fbHeight = 240;
+        auto a = decode(firstReply), b = decode(secondReply);
         check("requested image dimensions", a.getWidth() == 80 && a.getHeight() == 60 && b.getWidth() == 160 && b.getHeight() == 120);
         const void* previous = mock->buffer;
         auto third = enqueue(3, {{"window", 101}, {"width", 160}});
@@ -440,7 +458,9 @@ void unitChecks() {
         mcp::internal::drainDeferredResponses(&ctx);
         check("omitted width coalesces at full resolution", mock->width == 320);
         mcp::internal::drainDeferredResponses(&ctx);
-        check("coalesced full-size reply", decode(reply(full)).getWidth() == 320);
+        auto fullReply = reply(full);
+        checkWholeMetadata(fullReply, 320, 240, ctx.dpiScale);
+        check("coalesced full-size reply", decode(fullReply).getWidth() == 320);
         reply(thumbnail);
         mock->completed = false;
         auto expiring = enqueue(6, {{"window", 101}});
@@ -725,7 +745,9 @@ struct CaptureApp : App {
         }
         if (phase == 2) {
             if (!ready(oversized)) return;
-            const auto full = decode(reply(oversized));
+            const auto fullReply = reply(oversized);
+            checkWholeMetadata(fullReply, 320, 240, 1);
+            const auto full = decode(fullReply);
             check("external width cannot upscale or exceed window size", full.getWidth() == reference.getWidth() && full.getHeight() == reference.getHeight());
             phase = 3;
             secondary = createWindow(WindowSettings().setSize(320, 240).setHighDpi(false));
@@ -747,6 +769,8 @@ struct CaptureApp : App {
         }
         if (phase != 1 || !ready(first) || !ready(second) || !ready(partial)) return;
         const auto firstReply = reply(first), secondReply = reply(second);
+        checkWholeMetadata(firstReply, 80, 60, 1);
+        checkWholeMetadata(secondReply, 160, 120, 1);
         const auto pixels = decode(firstReply);
         const auto larger = decode(secondReply);
         const auto crop = decode(firstReply, 2);
