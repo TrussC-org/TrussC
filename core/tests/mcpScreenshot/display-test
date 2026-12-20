@@ -1,1 +1,4 @@
 {test} --screen
+{test} --screen --msaa4
+{test} --rate-continuous
+{test} --rate-continuous --msaa4

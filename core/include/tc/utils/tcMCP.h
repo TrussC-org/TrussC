@@ -38,7 +38,7 @@ using json = nlohmann::json;
 #include "tcThreadChannel.h"
 #include "tcVersion.h"
 #include "tcMcpLimits.h"
-namespace trussc::internal { void advanceWindowCaptures(const void* target); }
+namespace trussc::internal { void advanceWindowCaptures(const void* target, bool frameAvailable); }
 namespace trussc::mcp::internal {
 // Retain only the outstanding screenshot slot through native completion.
 class WindowCaptureAdmission {
@@ -392,12 +392,13 @@ inline void completeRetiredResponse(DeferredResponse& entry) noexcept {
 // part of each envelope runs here; the returned thunk executes on the HTTP
 // worker. A null target maintains deadlines and hands off completed async
 // replies. Non-presenting ticks use frameAvailable=false: retry readback
-// producers later, but answer completed or expired requests without GPU work.
+// producers later, but poll earlier transfers and answer completed or expired
+// requests. The target window's native context must be current for GL polling.
 inline void drainDeferredResponses(const void* targetWindow = nullptr,
                                    bool frameAvailable = true,
                                    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(),
                                    bool expireAllTargets = true) {
-    if (targetWindow && frameAvailable) ::trussc::internal::advanceWindowCaptures(targetWindow);
+    if (targetWindow) ::trussc::internal::advanceWindowCaptures(targetWindow, frameAvailable);
     std::vector<internal::DeferredResponse> ready;
     std::vector<internal::DeferredResponse> expired;
     {
@@ -466,7 +467,10 @@ inline bool hasDeferredResponses() {
 
 inline bool hasDeferredResponsesForTarget(const void* target) {
     std::lock_guard<std::mutex> lock(internal::deferredResponsesMutex());
-    for (const auto& response : internal::deferredResponses()) if (response.target == target) return true;
+    // Native readiness predicates are polled without another frame. Pending
+    // screenshots separately request their initial frame through the capture queue.
+    for (const auto& response : internal::deferredResponses())
+        if (response.target == target && !response.ready) return true;
     return false;
 }
 

@@ -64,7 +64,9 @@ struct WindowCaptureQueue {
 std::shared_ptr<WindowCaptureBackend> makeWindowCaptureBackend();
 std::shared_ptr<WindowCaptureRequest> queueWindowCapture(WindowContext&, int width, std::shared_ptr<void> admission = {});
 void finishWindowCapture(WindowCaptureRequest&, std::shared_ptr<WindowCaptureBuffer> = {});
-void advanceWindowCaptures(const void* target);
+bool windowCaptureNeedsFrame(const WindowContext&);
+// Poll with the target window context current; only start readbacks after a frame.
+void advanceWindowCaptures(const void* target, bool frameAvailable = true);
 void failWindowCaptures(WindowContext&, bool includeWaiting = true) noexcept;
 void cancelWindowCaptures(WindowContext&) noexcept;
 void allocateWindowCapture(WindowCaptureBuffer&, int width, int height);

@@ -2006,8 +2006,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
     // Preserve the existing capture override even while a window is hidden.
-    const bool capturePending = forceDraw || !ctx.asyncScreenshots.pending.empty()
-        || !ctx.windowCaptures.active.empty();
+    const bool capturePending = forceDraw || windowCaptureNeedsFrame(ctx);
     const auto nonPresentingExit = [&] {
         if (currentWindowCloseRecorded() || (window && !window->isVisible() && !ctx.drawWhileHidden))
             sg_tc_mtl_cancel_drawables(ctx.swapchainTarget.ownerId);
@@ -2019,6 +2018,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
         }
 #ifndef __EMSCRIPTEN__
         if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false);
+        // WindowEntryScope has made this window's GL context current even
+        // when native drawing is gated. Poll only existing readbacks here.
         // Expiry does not require a frame. Keep producers queued for a safe
         // readback after a later admitted frame, until their existing deadline.
         // Admission itself may block, so expiry uses a fresh clock sample.

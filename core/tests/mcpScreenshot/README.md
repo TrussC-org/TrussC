@@ -27,3 +27,16 @@ by tc_get_screenshot before this change. The asynchronous variant requests 512
 pixels and sums issue plus later poll/copy time on main. Neither includes HTTP
 encoding, and neither imposes a timing threshold. These are rough software-GPU
 comparisons; the Decision's speed judgment still requires a real GPU.
+
+`allCoreTests mcpScreenshot --rate-continuous` keeps three production MCP
+screenshot requests in flight, replenishing each batch as soon as its replies
+arrive, with `setFps(30)` for four seconds. A native adapter
+holds completion for twelve polls to exercise an in-flight transfer even on
+software GPUs. It prints drawn frames and checks the scheduled frame budget
+plus at most one extra draw per pending request, and checks every reply.
+`--rate-continuous --msaa4` covers multisampled capture. Both modes run in the
+display lane, then check a final real capture completes in EVENT_DRIVEN mode
+with only its pending frame. `--rate` and `--rate --msaa4` pace the same batches
+at 400 ms intervals for reproducible before/after measurements.
+The unit mode also exercises completion on skipped, hidden, occluded and
+zero-width native-gated ticks, with no subsequent draw, plus close and reload cancellation.
