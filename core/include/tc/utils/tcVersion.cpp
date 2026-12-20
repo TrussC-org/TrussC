@@ -1,4 +1,5 @@
 #include "tcVersion.h"
+#include "tcVersionBuild.h"
 
 namespace trussc {
 

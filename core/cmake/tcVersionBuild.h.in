@@ -1,0 +1,3 @@
+#pragma once
+// Private to tcVersion.cpp: never include from a public header or another TU.
+#define TC_VERSION_STRING "@TC_VERSION@"

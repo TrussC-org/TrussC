@@ -217,8 +217,9 @@ target_include_directories(TrussC PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated
 
 # Only this small TU depends on the git-derived version. A changing PUBLIC
 # version string would change cache inputs for every core/app/addon TU.
-set_source_files_properties(include/tc/utils/tcVersion.cpp PROPERTIES
-    COMPILE_DEFINITIONS "TC_VERSION_STRING=\"${TC_VERSION}\"")
+# A source COMPILE_DEFINITIONS property also changes the shared flags.make;
+# configure_file updates this private header only when the version changes.
+configure_file(cmake/tcVersionBuild.h.in generated/tcVersionBuild.h @ONLY)
 # Callers (including hot-reload guests) use the library's out-of-line accessor.
 # Direct header use without CMake keeps the inline "unknown" fallback.
 target_compile_definitions(TrussC PUBLIC TC_VERSION_LINKED)
