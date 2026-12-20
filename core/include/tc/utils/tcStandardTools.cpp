@@ -910,6 +910,8 @@ void registerStandardTools(Server& server) {
                     trussc::internal::prepareWindowCapture(image);
                     auto result = internal::pixelsToImageJson(*image.pixels, format, reqWidth, quality);
                     result["dpiScale"] = request->crop ? request->dpiScale : dpiScale;
+                    result["sourceWidth"] = request->sourceWidth;
+                    result["sourceHeight"] = request->sourceHeight;
                     auto content = internal::imageContentResult(std::move(result));
                     if (!request->crop || !content.is_array()) return content;
                     auto& cropped = *request->cropped.image;
