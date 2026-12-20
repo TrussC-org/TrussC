@@ -412,6 +412,22 @@ void unitChecks() {
         mcp::internal::drainDeferredResponses(nullptr, false);
         check("App unload with capture in flight answers an error", reply(reloading)["result"].value("isError", false));
     }
+    check("capture mip boundaries include exact halves and leave larger requests at zero",
+        internal::windowCaptureMip(1600, 1280) == 0 && internal::windowCaptureMip(1600, 960) == 0 &&
+        internal::windowCaptureMip(1600, 801) == 0 && internal::windowCaptureMip(1600, 800) == 1 &&
+        internal::windowCaptureMip(1600, 640) == 1 && internal::windowCaptureMip(1600, 320) == 2 &&
+        internal::windowCaptureMip(1601, 800) == 1);
+    check("capture mip encoder finishes the requested size with the CPU box filter", [] {
+        Pixels source; source.allocate(800, 450, 4);
+        for (size_t i = 0; i < source.getTotalBytes(); ++i) source.getData()[i] = i % 251;
+        const auto encoded = mcp::internal::pixelsToImageJson(source, "png", 640, 0);
+        const auto bytes = fromBase64(encoded["data"].get<std::string>());
+        Pixels decoded; if (!decoded.loadFromMemory(bytes.data(), int(bytes.size()))) return false;
+        std::vector<unsigned char> expected;
+        mcp::internal::downscaleImage(source.getData(), 800, 450, 4, expected, 640, 360);
+        return decoded.getWidth() == 640 && decoded.getHeight() == 360 &&
+            decoded.getTotalBytes() == expected.size() && std::memcmp(decoded.getData(), expected.data(), expected.size()) == 0;
+    }());
     check("mip selection never reads less than requested width", internal::windowCaptureMip(1920, 512) == 1 &&
         internal::windowCaptureMip(1920, 0) == 0 && internal::windowCaptureMip(100, 1000000) == 0);
 }
@@ -486,6 +502,146 @@ struct SaveBenchmarkApp : App {
         setColor(0.125f, 0.875f, 0.25f); drawRect(getWindowWidth()/2, getWindowHeight()/2, getWindowWidth()/2, getWindowHeight()/2);
     }
     void cleanup() override { fs::remove(destination); }
+};
+// Exercise the production MCP encoder as well as native readback. The baseline
+// switch records the same cases before the fix without asserting its quality.
+bool captureBaseline = false, continuousCapture = false;
+fs::path captureEvidence;
+struct TimedCapture : internal::WindowCaptureBackend {
+    std::shared_ptr<internal::WindowCaptureBackend> native = internal::makeWindowCaptureBackend();
+    std::vector<double> starts;
+    bool start(int width, const std::shared_ptr<internal::WindowCaptureBuffer>& image,
+               const std::vector<internal::WindowCaptureCrop>& crops,
+               const std::shared_ptr<void>& lease) override {
+        const auto begin = Clock::now();
+        const bool ok = native->start(width, image, crops, lease);
+        starts.push_back(std::chrono::duration<double, std::milli>(Clock::now()-begin).count());
+        return ok;
+    }
+    PollState poll() override { return native->poll(); }
+};
+struct QualityCaptureApp : App {
+    EventListener after;
+    std::shared_ptr<TimedCapture> timed;
+    Future pending;
+    Pixels reference;
+    int scene = 0, sizeIndex = -1, repetitions = 0;
+    const std::array<int, 4> widths{1280, 960, 640, 320};
+    const std::array<const char*, 3> scenes{"grid", "text", "gradient"};
+    std::vector<double> latencies;
+    Clock::time_point issued, deadline;
+    static double median(std::vector<double> values) {
+        std::sort(values.begin(), values.end());
+        return values[values.size()/2];
+    }
+    void setup() override {
+        configureMcp();
+        timed = std::make_shared<TimedCapture>();
+        internal::currentWindowContext().windowCaptures.backend = timed;
+        deadline = Clock::now() + std::chrono::seconds(120);
+        if (!captureEvidence.empty()) fs::create_directories(captureEvidence);
+        if (continuousCapture) sizeIndex = 0;
+        after = events().afterFrame.listen([this] {
+            if (!pending.valid()) {
+                issued = Clock::now();
+                Json args = {{"format", "png"}};
+                if (sizeIndex >= 0) args["width"] = widths[sizeIndex];
+                pending = enqueue(500, std::move(args));
+                return;
+            }
+            if (!ready(pending)) return;
+            auto pixels = decode(reply(pending));
+            const auto elapsed = std::chrono::duration<double, std::milli>(Clock::now()-issued).count();
+            if (!pixels.isAllocated()) { exitApp(1); return; }
+            if (continuousCapture) {
+                latencies.push_back(elapsed);
+                if (++repetitions < 30) return;
+                std::printf("RATE width=%d n=%d capture-start-p50=%.4f reply-p50=%.4f ms\n",
+                    widths[sizeIndex], repetitions, median(timed->starts), median(latencies));
+                repetitions = 0; latencies.clear(); timed->starts.clear();
+                // Only 1280, 960 and 320 are requested for the cost comparison.
+                sizeIndex = sizeIndex == 0 ? 1 : sizeIndex == 1 ? 3 : 4;
+                if (sizeIndex == 4) exitApp();
+                return;
+            }
+            if (sizeIndex < 0) {
+                reference = std::move(pixels);
+                if (!captureEvidence.empty()) check("save full reference", bool(reference.save(captureEvidence / (std::string(scenes[scene])+"-full.png"))));
+                sizeIndex = 0;
+                return;
+            }
+            const int width = widths[sizeIndex];
+            const int height = (std::max)(1, int(std::lround(double(reference.getHeight())*width/reference.getWidth())));
+            check("quality capture dimensions", pixels.getWidth() == width && pixels.getHeight() == height);
+            Pixels expected; expected.allocate(width, height, 4);
+            std::vector<unsigned char> box;
+            mcp::internal::downscaleImage(reference.getData(), reference.getWidth(), reference.getHeight(), 4, box, width, height);
+            std::memcpy(expected.getData(), box.data(), box.size());
+            uint64_t sum = 0; int peak = 0;
+            for (size_t i = 0; i < box.size(); ++i) {
+                const int delta = std::abs(int(box[i])-pixels.getData()[i]);
+                sum += delta; peak = (std::max)(peak, delta);
+            }
+            const double mean = double(sum)/box.size();
+            std::printf("QUALITY %s width=%d mean=%.6f max=%d (RGBA byte error)\n", scenes[scene], width, mean, peak);
+            if (!captureBaseline) {
+                const unsigned mip = internal::windowCaptureMip(reference.getWidth(), width);
+                if (!mip) {
+                    check("mip-zero capture equals CPU box reference", peak == 0);
+                } else {
+                    // The production CPU filter uses integer boxes. Its one-pass
+                    // boxes can differ by a pixel from mip + CPU boxes (notably
+                    // 1600 -> 800 -> 640), so also check the specified two stages.
+                    std::vector<unsigned char> mipPixels, staged;
+                    const int mipWidth = reference.getWidth() >> mip;
+                    const int mipHeight = (std::max)(1, reference.getHeight() >> mip);
+                    mcp::internal::downscaleImage(reference.getData(), reference.getWidth(), reference.getHeight(), 4,
+                        mipPixels, mipWidth, mipHeight);
+                    mcp::internal::downscaleImage(mipPixels.data(), mipWidth, mipHeight, 4, staged, width, height);
+                    int stagedPeak = 0;
+                    for (size_t i = 0; i < staged.size(); ++i)
+                        stagedPeak = (std::max)(stagedPeak, std::abs(int(staged[i])-pixels.getData()[i]));
+                    std::printf("QUALITY staged %s width=%d max=%d\n", scenes[scene], width, stagedPeak);
+                    check("GPU mip plus CPU filter matches two CPU box stages", stagedPeak <= 2);
+                    // Record the one-pass discrepancy too; these bounds cover
+                    // the shifted high-contrast edges, not missing grid lines.
+                    check("one-pass reference error remains bounded", mean <= 26 && peak <= 192);
+                }
+                if (scene == 0 && width == 320)
+                    check("thin grid survives instead of nearest decimation", mean < 26);
+            }
+            if (!captureEvidence.empty()) {
+                const auto stem = std::string(scenes[scene])+"-"+std::to_string(width);
+                check("save captured PNG", bool(pixels.save(captureEvidence / (stem+".png"))));
+                check("save CPU box reference", bool(expected.save(captureEvidence / (stem+"-cpu.png"))));
+            }
+            if (++sizeIndex == int(widths.size())) {
+                sizeIndex = -1;
+                if (++scene == int(scenes.size())) exitApp();
+            }
+        });
+    }
+    void draw() override {
+        clear(0, 0, 0);
+        setColor(1, 1, 1);
+        if (scene == 0) {
+            for (int x = 0; x < getWindowWidth(); x += 7) drawRect(x, 0, 1, getWindowHeight());
+            for (int y = 0; y < getWindowHeight(); y += 7) drawRect(0, y, getWindowWidth(), 1);
+        } else if (scene == 1) {
+            for (int y = 7; y < getWindowHeight(); y += 21)
+                drawBitmapString("384 334 Small default font Aa0123456789", 7, y);
+        } else {
+            for (int x = 0; x < getWindowWidth(); ++x) {
+                const float shade = float(x)/(getWindowWidth()-1);
+                setColor(shade, shade*0.5f, 1-shade);
+                drawRect(x, 0, 1, getWindowHeight());
+            }
+        }
+    }
+    void update() override {
+        if (Clock::now() > deadline) { check("quality capture watchdog", false); exitApp(1); }
+    }
+    void cleanup() override { timed.reset(); }
 };
 bool benchmark = false, synchronous = false;
 std::vector<double> samples;
@@ -642,6 +798,17 @@ struct CaptureApp : App {
 }
 TC_CORE_TEST_MAIN(int argc, char** argv) {
 #ifndef __EMSCRIPTEN__
+    if (argc > 1 && (std::string(argv[1]) == "--screen-quality" || std::string(argv[1]) == "--rate-continuous")) {
+        continuousCapture = std::string(argv[1]) == "--rate-continuous";
+        WindowSettings settings; settings.setSize(1600, 900).setHighDpi(false);
+        for (int i = 2; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--baseline") captureBaseline = true;
+            else if (arg == "--msaa4") settings.sampleCount = 4;
+            else captureEvidence = fs::absolute(arg);
+        }
+        return tcCoreTest::runDisplayTest<QualityCaptureApp>(settings, failures);
+    }
     if (argc > 1 && (std::string(argv[1]) == "--benchmark-save-sync" || std::string(argv[1]) == "--benchmark-save-async")) {
         synchronousSaveBenchmark = std::string(argv[1]) == "--benchmark-save-sync";
         WindowSettings settings;

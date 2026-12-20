@@ -1,1 +1,3 @@
 {test} --screen
+{test} --screen-quality
+{test} --screen-quality --msaa4

@@ -27,3 +27,19 @@ by tc_get_screenshot before this change. The asynchronous variant requests 512
 pixels and sums issue plus later poll/copy time on main. Neither includes HTTP
 encoding, and neither imposes a timing threshold. These are rough software-GPU
 comparisons; the Decision's speed judgment still requires a real GPU.
+
+`--screen-quality [evidence-directory]` tests a 1600x900 window with 1 px
+vertical/horizontal grid lines every 7 px, small default bitmap text, and a
+smooth gradient, at widths 1280, 960, 640 and 320. It saves full captures,
+requested captures and one-pass CPU `downscaleImage` references, and reports
+mean/max absolute RGBA byte error. `--baseline` records the pre-fix path
+without asserting its quality. Add `--msaa4` to check the same cases with MSAA.
+Mip-zero results must match the one-pass reference exactly. Smaller results
+must match the specified mip-plus-CPU box stages within two byte values;
+the integer box boundaries differ from a single CPU pass, whose error is
+reported separately and bounded for these scenes.
+
+`--rate-continuous` runs 30 sequential production MCP PNG requests per width
+(1280, 960, 320), reporting median native capture start and complete reply
+latency (including PNG encoding and decoding). No timing threshold affects
+the verdict. Run base and head on the same display/renderer for comparison.
