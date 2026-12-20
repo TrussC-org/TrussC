@@ -7,6 +7,7 @@
 // =============================================================================
 
 #include <TrussC.h>
+#include "impl/tcJpegEncode.h"
 #include <deque>
 #include <mutex>
 #include "tcStandardTools.h"
@@ -473,13 +474,7 @@ json pixelsToImageJson(const trussc::Pixels& px, const std::string& format,
         if (!png) throw std::bad_alloc();
         out.assign(png.get(), png.get() + len);
     } else {
-        stbi_write_jpg_to_func(
-            [](void* ctx, void* d, int size) {
-                auto* v = static_cast<std::vector<unsigned char>*>(ctx);
-                auto* b = static_cast<unsigned char*>(d);
-                v->insert(v->end(), b, b + size);
-            },
-            &out, dstW, dstH, ch, data, quality);
+        trussc::internal::encodeJpeg(data, dstW, dstH, ch, quality, out);
     }
     if (out.empty()) {
         return json{{"status", "error"}, {"message", format + " encode failed"}};
