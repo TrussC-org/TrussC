@@ -207,8 +207,9 @@ static void testLoopbackPeerTimeouts() {
             httplib::Client client(host, mcp::getHttpPort());
             client.set_keep_alive(true);
             client.set_read_timeout(2);
-#ifndef _WIN32
+#if defined(__linux__)
             // Exercise the whole 127/8 range, rather than only 127.0.0.1.
+            // Only Linux routes all of 127/8 by default; macOS configures 127.0.0.1 alone.
             if (host == "127.0.0.1") client.set_interface("127.0.0.2");
 #endif
             const auto response = client.Get("/");
