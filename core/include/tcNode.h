@@ -356,11 +356,25 @@ public:
     // State
     // -------------------------------------------------------------------------
 
-    // Active state (false: update/draw are skipped)
+    // Active state (false: update/draw and hit testing skip the subtree)
     bool isActive() const { return isActive_; }
     void setActive(bool active) {
         if (isActive_ != active) {
             isActive_ = active;
+            if (!active) {
+                // Drop this subtree's grab before notifying user code. Use
+                // its live window even when another window is current.
+                Node* root = liveRoot();
+                auto& ctx = root && root->liveContext_ ? *root->liveContext_
+                                                       : internal::currentWindowContext();
+                for (Ptr node = ctx.grabbedNode.lock(); node; node = node->getParent()) {
+                    if (node.get() == this) {
+                        ctx.grabbedNode.reset();
+                        ctx.grabbedButton = -1;
+                        break;
+                    }
+                }
+            }
             onActiveChanged(active);
         }
     }
@@ -1223,9 +1237,16 @@ private:
             const bool handled = current->fireMousePress(local);
             if (!dispatch.current(static_cast<int>(e.button))) return nullptr;
             if (handled) {
-                // The consumer grabs the pointer for drag tracking
-                ctx.grabbedNode = current;
-                ctx.grabbedButton = static_cast<int>(e.button);
+                // A handler can deactivate itself or an ancestor before
+                // consuming the press. Do not acquire a grab in that subtree.
+                bool active = true;
+                for (Ptr node = current; node; node = node->getParent()) {
+                    if (!node->isActive()) { active = false; break; }
+                }
+                if (active) {
+                    ctx.grabbedNode = current;
+                    ctx.grabbedButton = static_cast<int>(e.button);
+                }
                 return current;
             }
         }
@@ -1499,6 +1520,7 @@ protected:
         // a pure geometric predicate, but the snapshot is cheap insurance.
         auto snapshot = children_;
         for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it) {
+            if ((*it)->isDead()) continue;
             HitResult childResult = (*it)->findHitNodeRecursive(pick, ctx, ray, globalInverse);
             if (childResult.hit()) {
                 // Use child's result (later in draw order = front)
