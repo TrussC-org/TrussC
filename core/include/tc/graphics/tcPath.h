@@ -312,7 +312,7 @@ public:
     }
 
     // Elliptical arc (radians)
-    void arc(const Vec3& center, float radiusX, float radiusY,
+    void ellipseArc(const Vec3& center, float radiusX, float radiusY,
              float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) {
 
         float diff = angleEnd - angleBegin;
@@ -333,39 +333,33 @@ public:
         }
     }
 
-    void arc(float x, float y, float radiusX, float radiusY,
+    void ellipseArc(float x, float y, float radiusX, float radiusY,
              float angleBegin, float angleEnd, int circleResolution = 20) {
-        arc(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArc(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
-    void arc(const Vec2& center, float radiusX, float radiusY,
+    void ellipseArc(const Vec2& center, float radiusX, float radiusY,
              float angleBegin, float angleEnd, int circleResolution = 20) {
-        arc(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArc(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
     // Degree companions for every elliptical overload.
-    void arcDeg(const Vec3& center, float radiusX, float radiusY,
+    void ellipseArcDeg(const Vec3& center, float radiusX, float radiusY,
                 float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) {
-        arc(center, radiusX, radiusY, deg2rad(angleBegin), deg2rad(angleEnd), clockwise, circleResolution);
+        ellipseArc(center, radiusX, radiusY, deg2rad(angleBegin), deg2rad(angleEnd), clockwise, circleResolution);
     }
 
-    void arcDeg(float x, float y, float radiusX, float radiusY,
+    void ellipseArcDeg(float x, float y, float radiusX, float radiusY,
                 float angleBegin, float angleEnd, int circleResolution = 20) {
-        arcDeg(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArcDeg(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
-    void arcDeg(const Vec2& center, float radiusX, float radiusY,
+    void ellipseArcDeg(const Vec2& center, float radiusX, float radiusY,
                 float angleBegin, float angleEnd, int circleResolution = 20) {
-        arcDeg(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArcDeg(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
-    // -----------------------------------------------------------------------
     // Circular arc — radians, tolerance-aware (uses current CurveStyle).
-    //
-    // Disambiguated from the elliptical overloads above by parameter count:
-    // these take a single `radius` instead of `radiusX, radiusY`. Angles
-    // are in radians, like the elliptical overloads.
-    // -----------------------------------------------------------------------
     void arc(const Vec3& center, float radius,
              float angleBegin, float angleEnd, bool clockwise = true) {
         if (radius <= 0.0f) return;

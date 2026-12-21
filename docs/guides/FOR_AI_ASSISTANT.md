@@ -4790,8 +4790,7 @@ void OrbitMod::setZoomSensitivity(float s)  // Sets wheel zoom sensitivity, like
 ```cpp
 void Path::addVertex(float x, float y) [+3]  // Appends a vertex to the current subpath.
 void Path::addVertices(const std::vector<Vec2> & verts) [+1]  // Appends multiple vertices to the current subpath.
-void Path::arc(const Vec3 & center, float radiusX, float radiusY, float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) [+5]  // Appends a circular or elliptical arc.
-void Path::arcDeg(const Vec3 & center, float radiusX, float radiusY, float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) [+2]  // Appends an elliptical arc using angles in degrees.
+void Path::arc(const Vec3 & center, float radius, float angleBegin, float angleEnd, bool clockwise = true) [+2]  // Appends a circular arc.
 void Path::bezierTo(const Vec3 & cp1, const Vec3 & cp2, const Vec3 & to, int resolution) [+2]  // Appends a cubic Bézier curve.
 std::vector<std::array<float, 2>> Path::buildFillTriangles() const  // Triangulates the path interior into two-dimensional triangle vertices.
 void Path::clear()  // Removes all vertices and resets the subpaths.
@@ -4800,6 +4799,8 @@ void Path::curveTo(const Vec3 & to, int resolution) [+2]  // Appends Catmull–R
 void Path::draw() const  // Draws each subpath with the current drawing style.
 void Path::drawFill() const  // Fills the path, including concave contours and holes.
 void Path::drawStroke() const  // Draws a thick outline for each subpath.
+void Path::ellipseArc(const Vec3 & center, float radiusX, float radiusY, float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) [+2]  // Appends an elliptical arc.
+void Path::ellipseArcDeg(const Vec3 & center, float radiusX, float radiusY, float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) [+2]  // Appends an elliptical arc using angles in degrees.
 bool Path::empty() const  // Reports whether the path has no stored vertices.
 Rect Path::getBounds() const  // Returns the path's two-dimensional bounding rectangle.
 size_t Path::getNumSubpaths() const  // Returns the number of subpaths.

@@ -426,8 +426,8 @@ int main(int argc, char** argv) {
             setupScreenFovWithSize(60, 64, 64)
             setupScreenFovWithSizeDeg(180, 64, 64)
             local r, d = Path(), Path()
-            r:arc(Vec3(0, 0, 0), 20, 10, 0, TAU / 4, true, 32)
-            d:arcDeg(Vec3(0, 0, 0), 20, 10, 0, 90, true, 32)
+            r:ellipseArc(Vec3(0, 0, 0), 20, 10, 0, TAU / 4, true, 32)
+            d:ellipseArcDeg(Vec3(0, 0, 0), 20, 10, 0, 90, true, 32)
             assert(r:size() == d:size())
             for i = 0, r:size() - 1 do
                 assert(math.abs(r[i].x - d[i].x) < 0.0001)

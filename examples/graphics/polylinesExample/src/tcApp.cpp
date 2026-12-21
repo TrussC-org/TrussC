@@ -62,7 +62,7 @@ void tcApp::setupPolylines() {
 
     // Arc (col 3, row 2)
     arcPolyline.clear();
-    arcPolyline.arcDeg(800.0f, 480.0f, 80.0f, 80.0f, 0.0f, 270.0f, 32);
+    arcPolyline.ellipseArcDeg(800.0f, 480.0f, 80.0f, 80.0f, 0.0f, 270.0f, 32);
 }
 
 void tcApp::update() {
@@ -128,7 +128,7 @@ void tcApp::drawCurveDemo() {
     setColor(colors::blue);
     arcPolyline.draw();
     setColor(colors::darkGray);
-    drawBitmapString("arc()", 780, 370);
+    drawBitmapString("ellipseArcDeg()", 780, 370);
 
     // Reset to default
     fill();
