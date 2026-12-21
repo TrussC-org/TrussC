@@ -126,6 +126,10 @@ private:
 
 TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (argc == 3 && std::string(argv[1]) == "--capture") capturePath = argv[2];
+    else if (argc != 2 || std::string(argv[1]) != "--gpu-check") {
+        std::puts("SKIP: meshWireframe needs --gpu-check (or --capture DIR) and a display");
+        return 0;
+    }
     WindowSettings settings;
     settings.setSize(96, 96);
     settings.setHighDpi(false);
