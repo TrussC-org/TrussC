@@ -49242,19 +49242,19 @@ description.ko = "파일에서 XML 문서를 읽는다."
 details.en = '''
 - Local input has no byte-size cap; documents above 16 MiB produce a Notice. Parsing uses a temporary document; failure preserves the previous document and never publishes a parsed prefix.
 - Accepts a file path; relative paths are resolved through `getDataPath()`, and absolute paths are used directly.
-- Returns `true` on success and `false` for a missing or unreadable file or a parsing error; failures are logged, with a description and offset for parsing errors.
+- Returns `LoadResult`: success has `error == LoadError::None` and an empty message. Missing or unopenable files return `FileNotFound`; read or parse errors return `DecodeFailed`; unexpected exceptions return `Unknown`. Failures log one Error. Messages include the caller’s path and a one-based parse byte position when available, without document contents. Use `if (xml.load(path))` to check success.
 - See `Xml` for parsing defaults and node handle lifetime. Node handles remain valid after failure and are invalidated by a successful replacement.
 '''
 details.ja = '''
 - ローカル入力のバイト数に上限はなく、16 MiB を超える文書は Notice を出力します。一時ドキュメントで解析し、失敗時は以前のドキュメントを保持して解析途中の内容を公開しません。
 - ファイルパスを受け取ります。相対パスは `getDataPath()` で解決し、絶対パスはそのまま使います。
-- 成功時は `true`、ファイルが存在しない場合、読み取れない場合、解析に失敗した場合は `false` を返します。失敗時はログを出力し、解析エラーには説明と位置を含めます。
+- `LoadResult` を返します。成功時は `error == LoadError::None` でメッセージは空です。存在しない、または開けないファイルは `FileNotFound`、読取り・解析エラーは `DecodeFailed`、その他の例外は `Unknown` です。失敗時は Error を一度記録します。メッセージには呼出し時のパスと、取得できる場合は 1 始まりの解析バイト位置を含み、文書の内容は含めません。`if (xml.load(path))` で成功を確認できます。
 - 解析の既定の動作とノードハンドルの有効期間は `Xml` を参照してください。失敗時は既存のノードハンドルも維持し、成功して置き換えた場合に無効になります。
 '''
 details.ko = '''
 - 로컬 입력의 바이트 크기 제한은 없으며 16 MiB가 넘는 문서는 Notice를 기록합니다. 임시 문서에서 파싱하며 실패하면 이전 문서를 유지하고 파싱 중인 일부 내용을 공개하지 않습니다.
 - 파일 경로를 받습니다. 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용합니다.
-- 성공하면 `true`를, 파일이 없거나 읽을 수 없거나 파싱에 실패하면 `false`를 반환합니다. 실패 시 로그를 출력하며 파싱 오류에는 설명과 위치를 포함합니다.
+- `LoadResult`를 반환합니다. 성공하면 `error == LoadError::None`이고 메시지는 비어 있습니다. 없거나 열 수 없는 파일은 `FileNotFound`, 읽기・파싱 오류는 `DecodeFailed`, 그 밖의 예외는 `Unknown`입니다. 실패 시 Error를 한 번 기록합니다. 메시지에는 호출 시 경로와 알 수 있으면 1부터 시작하는 파싱 바이트 위치가 포함되며 문서 내용은 포함되지 않습니다. `if (xml.load(path))`로 성공을 확인합니다.
 - 파싱의 기본 동작과 노드 핸들의 유효 기간은 `Xml`을 참조하세요. 실패 후에는 기존 노드 핸들이 유효하며 성공하여 교체하면 무효화됩니다.
 '''
 snippet = '''
@@ -49271,23 +49271,32 @@ description.ja = "文字列から XML ドキュメントを解析する。"
 description.ko = "문자열에서 XML 문서를 파싱한다."
 details.en = '''
 - Reads UTF-8 text regardless of the declaration, including text returned by `toString()`. Use `load()` for files in other encodings.
+```cpp
+void tcApp::setup() { Xml xml; if (!xml.load("settings.xml")) return; }
+```
 - Local input has no byte-size cap; documents above 16 MiB produce a Notice. Parsing uses a temporary document; failure preserves the previous document and never publishes a parsed prefix.
 - Accepts a UTF-8 string; embedded null characters are rejected.
-- Returns `true` on success; failure logs an error description and offset and returns `false`.
+- Returns `LoadResult`: success has `error == LoadError::None` and an empty message. Invalid XML or raw NUL returns `DecodeFailed`; unexpected exceptions return `Unknown`. Failures log one Error. Messages include a one-based parse byte position when available, without document contents. Use `if (xml.parse(text))` to check success.
 - See `Xml` for parsing defaults and node handle lifetime.
 '''
 details.ja = '''
 - 宣言にかかわらず、`toString()` が返す文字列を含め UTF-8 の文字列として読み込みます。別の文字コードのファイルには `load()` を使います。
+```cpp
+void tcApp::setup() { Xml xml; if (!xml.load("settings.xml")) return; }
+```
 - ローカル入力のバイト数に上限はなく、16 MiB を超える文書は Notice を出力します。一時ドキュメントで解析し、失敗時は以前のドキュメントを保持して解析途中の内容を公開しません。
 - UTF-8 の文字列を受け取ります。途中の null 文字は拒否します。
-- 成功時は `true` を返します。失敗時はエラーの説明と位置をログに出力して `false` を返します。
+- `LoadResult` を返します。成功時は `error == LoadError::None` でメッセージは空です。不正な XML や生の NUL は `DecodeFailed`、その他の例外は `Unknown` です。失敗時は Error を一度記録します。メッセージには取得できる場合に 1 始まりの解析バイト位置を含み、文書の内容は含めません。`if (xml.parse(text))` で成功を確認できます。
 - 解析の既定の動作とノードハンドルの有効期間は `Xml` を参照してください。
 '''
 details.ko = '''
 - 선언과 관계없이 `toString()`이 반환한 텍스트를 포함하여 UTF-8 텍스트로 읽습니다. 다른 인코딩의 파일에는 `load()`를 사용하세요.
+```cpp
+void tcApp::setup() { Xml xml; if (!xml.load("settings.xml")) return; }
+```
 - 로컬 입력의 바이트 크기 제한은 없으며 16 MiB가 넘는 문서는 Notice를 기록합니다. 임시 문서에서 파싱하며 실패하면 이전 문서를 유지하고 파싱 중인 일부 내용을 공개하지 않습니다.
 - UTF-8 문자열을 받습니다. 문자열 중간의 null 문자는 거부합니다.
-- 성공하면 `true`를 반환합니다. 실패하면 오류 설명과 위치를 로그에 출력하고 `false`를 반환합니다.
+- `LoadResult`를 반환합니다. 성공하면 `error == LoadError::None`이고 메시지는 비어 있습니다. 잘못된 XML이나 원시 NUL은 `DecodeFailed`, 그 밖의 예외는 `Unknown`입니다. 실패 시 Error를 한 번 기록합니다. 메시지에는 알 수 있으면 1부터 시작하는 파싱 바이트 위치가 포함되며 문서 내용은 포함되지 않습니다. `if (xml.parse(text))`로 성공을 확인합니다.
 - 파싱의 기본 동작과 노드 핸들의 유효 기간은 `Xml`을 참조하세요.
 '''
 snippet = '''
@@ -57870,21 +57879,32 @@ description.ja = "XML ファイルを読み込んで Xml オブジェクトを�
 description.ko = "XML 파일을 읽어 Xml 객체를 반환한다."
 details.en = '''
 - Accepts a file path and returns an `Xml` object; relative paths are resolved through `getDataPath()`, and absolute paths are used directly.
-- Returns the object even if loading fails, without returning a success flag; use `Xml::load` when you need to check success, and refer to it for failure behavior.
+- The one-argument form returns an `Xml` object, empty on failure. Use `loadXml(input, xml)` to receive a `LoadResult`; failure preserves `xml` and its node handles. Errors and messages follow `Xml::load`.
+```cpp
+void tcApp::setup() { Xml xml; if (!loadXml("settings.xml", xml)) return; }
+```
 '''
 details.ja = '''
 - ファイルパスを受け取り、`Xml` オブジェクトを返します。相対パスは `getDataPath()` で解決し、絶対パスはそのまま使います。
-- 読み込みに失敗してもオブジェクトを返し、成否のフラグは返しません。成否を確認する場合は `Xml::load` を使ってください。失敗時の動作もそちらを参照してください。
+- 引数が一つの形式は `Xml` を返し、失敗時は空になります。`loadXml(input, xml)` は `LoadResult` を返し、失敗時は `xml` とノードハンドルを保持します。エラーとメッセージは `Xml::load` と同じです。
+```cpp
+void tcApp::setup() { Xml xml; if (!loadXml("settings.xml", xml)) return; }
+```
 '''
 details.ko = '''
 - 파일 경로를 받아 `Xml` 객체를 반환합니다. 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용합니다.
-- 읽기에 실패해도 객체를 반환하며 성공 여부를 별도로 반환하지 않습니다. 성공 여부를 확인하려면 `Xml::load`를 사용하고 실패 시 동작도 해당 항목을 참조하세요.
+- 인수가 하나인 형식은 `Xml`을 반환하며 실패하면 비어 있습니다. `loadXml(input, xml)`은 `LoadResult`를 반환하고 실패 시 `xml`과 노드 핸들을 유지합니다. 오류와 메시지는 `Xml::load`를 따릅니다.
+```cpp
+void tcApp::setup() { Xml xml; if (!loadXml("settings.xml", xml)) return; }
+```
 '''
-related = ["Xml", "parseXml"]
+related = ["Xml", "parseXml", "LoadResult"]
 snippet = '''
 void tcApp::setup() {
-    auto xml = loadXml("settings.xml");
-    if (auto root = xml.root()) logNotice() << root.name();
+    Xml xml;
+    auto result = loadXml("settings.xml", xml);
+    if (!result) return;
+    logNotice() << xml.root().name();
 }
 '''
 
@@ -58547,21 +58567,32 @@ description.ja = "XML 文字列を解析して Xml オブジェクトを返す�
 description.ko = "XML 문자열을 파싱하여 Xml 객체를 반환한다."
 details.en = '''
 - Accepts a UTF-8 XML string and returns an `Xml` object.
-- Returns an empty object if parsing fails; use `Xml::parse` when you need to check success, and refer to it for parsing behavior.
+- The one-argument form returns an `Xml` object, empty on failure. Use `parseXml(input, xml)` to receive a `LoadResult`; failure preserves `xml` and its node handles. Errors and messages follow `Xml::parse`.
+```cpp
+void tcApp::setup() { Xml xml; if (!parseXml("<settings/>", xml)) return; }
+```
 '''
 details.ja = '''
 - UTF-8 の XML 文字列を受け取り、`Xml` オブジェクトを返します。
-- 解析に失敗した場合は空のオブジェクトを返します。成否を確認する場合は `Xml::parse` を使ってください。解析時の動作もそちらを参照してください。
+- 引数が一つの形式は `Xml` を返し、失敗時は空になります。`parseXml(input, xml)` は `LoadResult` を返し、失敗時は `xml` とノードハンドルを保持します。エラーとメッセージは `Xml::parse` と同じです。
+```cpp
+void tcApp::setup() { Xml xml; if (!parseXml("<settings/>", xml)) return; }
+```
 '''
 details.ko = '''
 - UTF-8 XML 문자열을 받아 `Xml` 객체를 반환합니다.
-- 파싱에 실패하면 빈 객체를 반환합니다. 성공 여부를 확인하려면 `Xml::parse`를 사용하고 파싱 동작도 해당 항목을 참조하세요.
+- 인수가 하나인 형식은 `Xml`을 반환하며 실패하면 비어 있습니다. `parseXml(input, xml)`은 `LoadResult`를 반환하고 실패 시 `xml`과 노드 핸들을 유지합니다. 오류와 메시지는 `Xml::parse`를 따릅니다.
+```cpp
+void tcApp::setup() { Xml xml; if (!parseXml("<settings/>", xml)) return; }
+```
 '''
-related = ["Xml", "loadXml"]
+related = ["Xml", "loadXml", "LoadResult"]
 snippet = '''
 void tcApp::setup() {
-    auto xml = parseXml("<settings><title>Demo</title></settings>");
-    logNotice() << xml.root().child("title").text().as_string();
+    Xml xml;
+    auto result = parseXml("<settings/>", xml);
+    if (!result) return;
+    logNotice() << xml.root().name();
 }
 '''
 

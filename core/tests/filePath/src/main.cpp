@@ -329,7 +329,7 @@ TC_CORE_TEST_MAIN() {
         root.append_attribute("名") = "値";
         check("Xml::save: Japanese path", xml.save("設定/データ.xml").ok());
         Xml xml2;
-        check("Xml::load: back from Japanese path", xml2.load("設定/データ.xml"));
+        check("Xml::load: back from Japanese path", xml2.load("設定/データ.xml").ok());
         check("Xml round-trip: root + Japanese attribute survive",
               string(xml2.root().name()) == "root" &&
               string(xml2.root().attribute("名").value()) == "値");

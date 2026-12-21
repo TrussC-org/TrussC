@@ -231,7 +231,7 @@ class StructureAstTests(unittest.TestCase):
         self.assertEqual(exported.read_bytes(), self.ast.read_bytes())
 
     def test_lua_skip_applies_to_one_overload(self):
-        for name in ("parseJson", "launchBrowser"):
+        for name in ("parseJson", "loadXml", "parseXml", "launchBrowser"):
             with self.subTest(name=name):
                 self.check_lua_skip_overload(name)
 

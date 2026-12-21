@@ -100,7 +100,7 @@ TC_CORE_TEST_MAIN() {
     check("legacy JSON malformed input retains generic error",
           parseJson("{").is_null() && lastError == "[Json] invalid JSON document");
     Xml xml;
-    check("XML baseline document parses", xml.parse("<n/>"));
+    check("XML baseline document parses", xml.parse("<n/>").ok());
     check("XML syntax failure preserves previous document", !xml.parse("<broken>") && string(xml.root().name()) == "n");
     check("XML internal terminator rejects the whole input", !xml.parse(string("<n/>\0<tail/>", 12)) && string(xml.root().name()) == "n");
     originalXmlAllocate = pugi::get_memory_allocation_function();
@@ -110,7 +110,7 @@ TC_CORE_TEST_MAIN() {
         return originalXmlAllocate(bytes);
     }, originalXmlFree);
     failXmlAllocation = true;
-    const bool xmlAllocationResult = xml.parse("<replacement><value/></replacement>");
+    const auto xmlAllocationResult = xml.parse("<replacement><value/></replacement>");
     pugi::set_memory_management_functions(originalXmlAllocate, originalXmlFree);
     check("XML allocation failure preserves previous document", !xmlAllocationResult && string(xml.root().name()) == "n");
 
@@ -197,10 +197,10 @@ TC_CORE_TEST_MAIN() {
     setDataPathRoot(oldDataRoot);
     const fs::path brokenXml = folder / fs::path(u8"壊れた Café.xml");
     { ofstream file(brokenXml, ios::binary); file << "<broken>"; }
-    check("XML file error retains the path, parser description and offset",
-          !xml.load(brokenXml) && lastError.rfind("XML load error: ", 0) == 0 &&
+    check("XML file error retains the path and parse byte position",
+          !xml.load(brokenXml) && lastError.rfind("[Xml] ", 0) == 0 &&
           lastError.find(internal::pathToDisplayUtf8(brokenXml)) != string::npos &&
-          lastError.find(" - ") != string::npos && lastError.find(" (offset: ") != string::npos);
+          lastError.find(" - ") != string::npos && lastError.find("invalid XML at byte ") != string::npos);
     const fs::path brokenIes = folder / fs::path(u8"壊れた Café.ies");
     { ofstream file(brokenIes, ios::binary); file << "invalid"; }
     IesProfile ies;

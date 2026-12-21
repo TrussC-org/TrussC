@@ -133,7 +133,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
               jsonReturned && failedRequests > 0);
         failedRequests = 0;
         failAll = true;
-        try { xmlLoaded = xml.load(path); xmlReturned = true; } catch (...) {}
+        try { xmlLoaded = xml.load(path).ok(); xmlReturned = true; } catch (...) {}
         failAll = false;
         check("XML file entry recovers and preserves the previous document",
               xmlReturned && !xmlLoaded && failedRequests > 0 && xml.child("previous"));

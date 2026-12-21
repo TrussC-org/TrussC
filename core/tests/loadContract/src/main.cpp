@@ -212,7 +212,7 @@ void cpuChecks() {
     FileReader reader;
     check("FileReader relative data path", reader.open("text.json"));
     Xml xml;
-    check("XML relative data path", xml.load("text.xml"));
+    check("XML relative data path", xml.load("text.xml").ok());
     IesProfile ies;
     missing("Pixels", "missing.png", [&](const auto& p) { return px.load(p).ok(); });
     missing("Pixels platform entry", "missing.png", [&](const auto& p) { return px.loadPlatform(p); });

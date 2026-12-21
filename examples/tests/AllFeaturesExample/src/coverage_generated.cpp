@@ -63,6 +63,7 @@ static void cover_file() {
     (void)loadJson(af::val<const fs::path>(), af::val<Json>());
     (void)loadTextFile(af::val<const fs::path>());
     (void)loadXml(af::val<const fs::path>());
+    (void)loadXml(af::val<const fs::path>(), af::val<Xml>());
     (void)pathToUtf8(af::val<const fs::path>());
     (void)removeFile(af::val<const fs::path>());
     (void)saveJsonFile(af::val<const fs::path>(), af::val<const Json>(), af::val<int>());
@@ -713,6 +714,7 @@ static void cover_utility() {
     (void)parseJson(af::val<const std::string>());
     (void)parseJson(af::val<const std::string>(), af::val<Json>());
     (void)parseXml(af::val<const std::string>());
+    (void)parseXml(af::val<const std::string>(), af::val<Xml>());
     (void)resetProfiling();
     (void)runOnMainThread(af::val<std::function<void ()>>());
     (void)runOnMainThread(af::val<std::function<void ()>>(), af::val<std::weak_ptr<std::atomic<bool>>>());
