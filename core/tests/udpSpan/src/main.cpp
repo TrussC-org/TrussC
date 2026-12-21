@@ -1,6 +1,7 @@
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
 #include <cstdio>
+#include <limits>
 namespace {
 using namespace tc;
 using namespace std;
@@ -15,12 +16,27 @@ TC_CORE_TEST_MAIN() {
     vector<unsigned char> empty;
     check("invalid socket span receive retains error", receiver.receive(empty) == -1);
     check("pointer nullptr zero remains available", receiver.receive(nullptr, 0) == -1);
+    check("milliseconds require a socket", !receiver.setReceiveTimeoutMs(10));
+    check("seconds require a socket", !receiver.setReceiveTimeoutSec(0.01f));
     receiver.setBindAddress("127.0.0.1");
     if (!receiver.bind(0, false)) {
         puts("SKIP: UDP loopback sockets unavailable");
         return 77;
     }
-    check("receive timeout", receiver.setReceiveTimeout(2000));
+    check("reject negative milliseconds", !receiver.setReceiveTimeoutMs(-1));
+    for (float invalid : {-1.0f, std::numeric_limits<float>::infinity(),
+                          -std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN(),
+                          (std::numeric_limits<float>::max)()}) {
+        check("reject invalid seconds", !receiver.setReceiveTimeoutSec(invalid));
+    }
+    check("zero milliseconds disables timeout", receiver.setReceiveTimeoutMs(0));
+    check("zero seconds disables timeout", receiver.setReceiveTimeoutSec(0));
+    unsigned char timeoutByte = 0;
+    check("set millisecond timeout", receiver.setReceiveTimeoutMs(20));
+    check("empty blocking receive times out in milliseconds", receiver.receive(&timeoutByte, 1) == -1);
+    check("set fractional millisecond seconds timeout", receiver.setReceiveTimeoutSec(0.0001f));
+    check("empty blocking receive times out in seconds", receiver.receive(&timeoutByte, 1) == -1);
+    check("receive timeout", receiver.setReceiveTimeoutSec(2));
     vector<unsigned char> sent{0, 1, 128, 255}, received(8, 42);
     check("vector send", sender.sendTo("127.0.0.1", receiver.getLocalPort(), sent));
     string host;

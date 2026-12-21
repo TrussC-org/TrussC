@@ -12,6 +12,9 @@ static constexpr float kRowY[3] = { 130, 250, 370 };
 static constexpr float kWaveY = 505;
 static constexpr float kWidth = 16;
 
+static constexpr StrokeCap kCaps[] = { StrokeCap::Butt, StrokeCap::Round, StrokeCap::Square };
+static constexpr StrokeJoin kJoins[] = { StrokeJoin::Miter, StrokeJoin::Round, StrokeJoin::Bevel };
+
 static const char* kCapNames[3]  = { "BUTT", "ROUND", "SQUARE" };
 static const char* kJoinNames[3] = { "MITER", "ROUND", "BEVEL" };
 static const Color kRowColors[3] = {
@@ -31,8 +34,8 @@ void tcApp::setup() {
             stroke.addVertex(cx + 15, cy + 35);
             stroke.addVertex(cx + 60, cy);
             stroke.setWidth(kWidth);
-            stroke.setCapType((StrokeMesh::CapType)cap);
-            stroke.setJoinType((StrokeMesh::JoinType)join);
+            stroke.setCapType(kCaps[cap]);
+            stroke.setJoinType(kJoins[join]);
             stroke.setColor(kRowColors[cap]);
             stroke.update();
             zigzags.push_back(stroke);
@@ -52,7 +55,7 @@ void tcApp::setup() {
         StrokeMesh stroke;
         stroke.setShape(star);
         stroke.setWidth(kWidth);
-        stroke.setJoinType((StrokeMesh::JoinType)join);
+        stroke.setJoinType(kJoins[join]);
         stroke.setColor(kYellow);
         stroke.update();
         stars.push_back(stroke);
@@ -68,8 +71,8 @@ void tcApp::setup() {
         wave.addVertexWithWidth(x, y, width);
     }
     wave.setColor(Color(0.9f));
-    wave.setCapType(StrokeMesh::CAP_ROUND);
-    wave.setJoinType(StrokeMesh::JOIN_ROUND);
+    wave.setCapType(StrokeCap::Round);
+    wave.setJoinType(StrokeJoin::Round);
     wave.update();
 }
 

@@ -4625,9 +4625,11 @@ struct Cover_StrokeMesh : af::Scope<StrokeMesh> {
         (void)af::val<StrokeMesh>().getMesh();
         (void)af::val<StrokeMesh>().getPolylines();
         (void)af::val<StrokeMesh>().setCapType(af::val<CapType>());
+        (void)af::val<StrokeMesh>().setCapType(af::val<StrokeCap>());
         (void)af::val<StrokeMesh>().setClosed(af::val<bool>());
         (void)af::val<StrokeMesh>().setColor(af::val<const Color>());
         (void)af::val<StrokeMesh>().setJoinType(af::val<JoinType>());
+        (void)af::val<StrokeMesh>().setJoinType(af::val<StrokeJoin>());
         (void)af::val<StrokeMesh>().setMiterLimit(af::val<float>());
         (void)af::val<StrokeMesh>().setShape(af::val<const Path>());
         (void)af::val<StrokeMesh>().setWidth(af::val<float>());
@@ -5309,7 +5311,10 @@ struct Cover_UdpSocket : af::Scope<UdpSocket> {
         (void)af::val<UdpSocket>().setReceiveBufferSize(af::val<int>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
-        (void)af::val<UdpSocket>().setReceiveTimeout(af::val<int>());
+        (void)af::val<UdpSocket>().setReceiveTimeoutMs(af::val<int>());
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<UdpSocket>().setReceiveTimeoutSec(af::val<float>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<UdpSocket>().setReuseAddress(af::val<bool>());
