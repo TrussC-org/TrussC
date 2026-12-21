@@ -82390,6 +82390,48 @@ void tcApp::setup() {
 }
 '''
 
+["LayerNode::getClearColor"]
+category = "scene_graph"
+description.en = "Returns the configured clear color; the default is transparent black."
+description.ja = "設定された消去色を返します。初期値は透明な黒です。"
+description.ko = "설정된 지우기 색을 반환합니다. 기본값은 투명한 검정입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    const LayerNode layer;
+    Color value = layer.getClearColor();
+    (void)value;
+}
+'''
+
+["LayerNode::isClearEnabled"]
+category = "scene_graph"
+description.en = "Returns whether the layer is cleared each frame; the default is true."
+description.ja = "フレームごとの消去が有効かを返します。初期値は true です。"
+description.ko = "프레임마다 지우기가 켜져 있는지 반환합니다. 기본값은 true입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    const LayerNode layer;
+    bool value = layer.isClearEnabled();
+    (void)value;
+}
+'''
+
+["LayerNode::getOpacity"]
+category = "scene_graph"
+description.en = "Returns the stored group opacity after clamping to 0–1; the default is 1."
+description.ja = "0〜1 に制限して保持されたグループの不透明度を返します。初期値は 1 です。"
+description.ko = "0–1로 제한하여 저장된 그룹 불투명도를 반환합니다. 기본값은 1입니다."
+snippet = '''
+// tcApp.cpp
+void tcApp::setup() {
+    const LayerNode layer;
+    float value = layer.getOpacity();
+    (void)value;
+}
+'''
+
 ["LayerNode::drawChildren"]
 hide = true
 

@@ -4252,7 +4252,10 @@ bool JsonWriteReflector::visit(const char * name, float & v) [+8]  // Writes one
 ```cpp
 void LayerNode::disableClear()  // Keeps the previous frame for trails or feedback.
 void LayerNode::enableClear()  // Clears the layer each frame; enabled by default.
+Color LayerNode::getClearColor() const  // Returns the configured clear color; the default is transparent black.
 Fbo & LayerNode::getFbo() [+1]  // Returns the owned Fbo.
+float LayerNode::getOpacity() const  // Returns the stored group opacity after clamping to 0–1; the default is 1.
+bool LayerNode::isClearEnabled() const  // Returns whether the layer is cleared each frame; the default is true.
 void LayerNode::setClearColor(const Color & color)  // Sets the color used to clear the layer before its children draw.
 void LayerNode::setOpacity(float opacity)  // Sets group opacity, clamped to 0–1; the default is 1.
 ```

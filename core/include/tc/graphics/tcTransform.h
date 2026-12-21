@@ -148,6 +148,7 @@ inline void rotateZDeg(float degrees) {
 }
 
 // Euler rotation (x, y, z in radians)
+// Three floats or a Vec3 compose Rx(x) * Ry(y) * Rz(z), exactly like calling rotateX(x), rotateY(y), then rotateZ(z). This differs from the Y * X * Z convention of Quaternion::fromEuler and Node::setEuler.
 inline void rotate(float x, float y, float z) {
     rotateX(x);
     rotateY(y);
