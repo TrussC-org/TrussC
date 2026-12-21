@@ -3081,7 +3081,7 @@ LogStream logWarning(const std::string & module = std::string(""))  // Creates a
 Json nodeToJson(Node & node, int maxDepth, bool includeDerived = false)  // Serializes a node and its subtree to JSON.
 std::ostream & operator<<(std::ostream & out, const Vec2 & value) [+11]  // Write math and color components to an output stream.
 Json parseJson(const std::string & str) [+1]  // Parses JSON text; use the LoadResult overload to distinguish failure from valid null.
-Xml parseXml(const std::string & str)  // Parses an XML string into an Xml object.
+Xml parseXml(const std::string & str) [+1]  // Parses an XML string into an Xml object.
 JsonReadReflector reflectFromJson(T & obj, const Json & j)  // Applies JSON values to an object's reflected members.
 Json reflectToJson(T & obj, bool includeDerived = false)  // Returns an object's reflected members as JSON.
 void resetProfiling()  // Clears samples without changing the running state.
@@ -3153,7 +3153,7 @@ std::vector<fs::path> listDirectory(const fs::path & path)  // Lists the immedia
 const char * loadErrorName(LoadError e)  // Returns the short name of a load error.
 Json loadJson(const fs::path & path) [+1]  // Loads a JSON file; use the LoadResult overload to distinguish failure from valid null.
 std::string loadTextFile(const fs::path & path)  // Loads an entire file into a string.
-Xml loadXml(const fs::path & path)  // Loads an XML file into an Xml object.
+Xml loadXml(const fs::path & path) [+1]  // Loads an XML file into an Xml object.
 std::string pathToUtf8(const fs::path & p)  // Converts a filesystem path to a UTF-8 string.
 bool removeFile(const fs::path & path)  // Removes a file or an empty directory.
 SaveResult saveJson(const Json & j, const fs::path & path, int indent = 2)  // Serializes a Json value and saves it to a file.
@@ -6038,8 +6038,8 @@ XmlNode Xml::addRoot(const std::string & name)  // Appends a root element and re
 XmlNode Xml::child(const std::string & name)  // Finds a direct child of the document by name.
 XmlDocument & Xml::document() [+1]  // Provides access to the underlying pugixml document.
 bool Xml::empty() const  // Reports whether the underlying document handle is null.
-bool Xml::load(const fs::path & path)  // Loads an XML document from a file.
-bool Xml::parse(const std::string & str)  // Parses an XML document from a string.
+LoadResult Xml::load(const fs::path & path)  // Loads an XML document from a file.
+LoadResult Xml::parse(const std::string & str)  // Parses an XML document from a string.
 XmlNode Xml::root() [+1]  // Returns the document's first root element.
 SaveResult Xml::save(const fs::path & path, const std::string & indent = std::string("  ")) const  // Serializes the XML document and saves it to a file.
 std::string Xml::toString(const std::string & indent = std::string("  ")) const  // Serializes the XML document to a string.

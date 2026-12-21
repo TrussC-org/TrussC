@@ -450,7 +450,7 @@ for (const s of pub) {
                 tmpl: (s.flags || []).includes('template') || undefined,     // tmpl: needs explicit instantiation (e.g. typeName<T>()) — binders skip it
                 // Only these functions opt into a per-signature Lua surface.
                 deprecated: s.deprecated, lua_skip: !s.owner && !nsPrefix(s) &&
-                    ['loadJson', 'parseJson', 'launchBrowser'].includes(s.name) && s.ann?.lua_skip || undefined };
+                    ['loadJson', 'parseJson', 'loadXml', 'parseXml', 'launchBrowser'].includes(s.name) && s.ann?.lua_skip || undefined };
             if (!e.signatures.some(x => x.params === sig.params && x.const === sig.const)) e.signatures.push(sig); }
     }
 }
