@@ -69,10 +69,50 @@ void verifyVertical(TestFont& font) {
         });
         check("vertical cell count", index == 3);
     }
+    const float em = font.getSize(), pitch = font.getLineHeight();
+    auto metrics = [&](const std::string& text, int columns, float height) {
+        const auto box = font.getBBox(text);
+        check("vertical width follows column pitch", approxEq(font.getWidth(text), columns * pitch));
+        check("vertical height follows layout", approxEq(font.getHeight(text), height));
+        check("vertical bbox extends left", approxEq(box.x, -columns * pitch) && approxEq(box.y, 0)
+            && approxEq(box.width, columns * pitch) && approxEq(box.height, height));
+    };
+    metrics("", 0, 0);
+    metrics("\n", 2, 0);
+    metrics("AAA\nA\n", 3, 3 * em);
+    metrics("A\tA", 1, 2 * em);
+    std::vector<Font::PlacedGlyph> placed;
+    font.forEachGlyph("AAA\nA", 0, 0, Direction::Right, Direction::Top,
+        [&](const Font::PlacedGlyph& g) { placed.push_back(g); });
+    check("vertical layout emits four glyphs", placed.size() == 4);
+    if (placed.size() == 4) {
+        check("metrics match glyph column spacing", approxEq(font.getWidth("AAA\nA"),
+            2 * (placed[0].drawX - placed[3].drawX)));
+        check("metrics match glyph cell advance", approxEq(font.getHeight("AAA\nA"),
+            placed[2].baselineY - placed[0].baselineY + em));
+    }
+    font.setWritingMode(WritingMode::Horizontal);
+    const float runWidth = font.getWidth("AAA");
+    font.setWritingMode(WritingMode::VerticalRL);
+    font.setTcyLatin(TcyMode::Rotate);
+    metrics("AAA", 1, runWidth);
+    font.setTcyLatin(TcyMode::Combine);
+    metrics("AAA", 1, em);
+    font.setTcyDigits(2, TcyMode::Combine, TcyMode::Upright);
+    metrics("12\n123", 2, 3 * em);
+    font.setTcyLatin(TcyMode::Upright);
+    font.enableWrap(true);
+    font.setMaxLineLength(2 * em);
+    metrics("あいうえお", 3, 2 * em);
+    font.enableWrap(false);
     font.setWritingMode(WritingMode::Horizontal);
 }
 void runChecks() {
     check("CPU layout needs no GPU", !sg_isvalid());
+    TestFont unloaded;
+    unloaded.setWritingMode(WritingMode::VerticalRL);
+    check("unloaded vertical metrics", unloaded.getWidth("A") == 0 && unloaded.getHeight("A") == 0
+        && unloaded.getBBox("A").width == 0);
     // A Retina headless run reports pixel scale 2, where grid fitting does
     // not land; pixel-perfect mode keeps the rounded path covered there too.
     const bool pixelPerfect = internal::pixelPerfectMode();

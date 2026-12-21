@@ -73,7 +73,7 @@ public:
         }
     }
 
-    // Load from string
+    // Load from UTF-8 text regardless of the declaration
     bool parse(const std::string& str) {
         if (str.find('\0') != std::string::npos) {
             logError("Xml") << "embedded terminator in XML input";
@@ -82,7 +82,7 @@ public:
         if (str.size() > 16u * 1024u * 1024u)
             logNotice("Xml") << "parsing a document larger than 16 MiB";
         XmlDocument parsed;
-        XmlParseResult result = parsed.load_buffer(str.data(), str.size());
+        XmlParseResult result = parsed.load_buffer(str.data(), str.size(), pugi::parse_default, pugi::encoding_utf8);
         if (!result) {
             logError() << "XML parse error: " << result.description()
                          << " (offset: " << result.offset << ")";
@@ -100,7 +100,7 @@ public:
         try {
             std::ostringstream stream;
             stream.exceptions(std::ios::badbit | std::ios::failbit);
-            doc_.save(stream, indent.c_str());
+            doc_.save(stream, indent.c_str(), pugi::format_default, outputEncoding());
             text = stream.str();
         } catch (const std::exception& e) {
             return internal::reportSaveFailure(SaveResult::fail(SaveError::WriteFailed,
@@ -112,10 +112,10 @@ public:
         return internal::atomicWrite(fullPath, text.data(), text.size(), "Xml");
     }
 
-    // Convert to string
+    // Convert to UTF-8 text regardless of the declaration
     std::string toString(const std::string& indent = "  ") const {
         std::ostringstream oss;
-        doc_.save(oss, indent.c_str());
+        doc_.save(oss, indent.c_str(), pugi::format_default, pugi::encoding_utf8);
         return oss.str();
     }
 
@@ -155,6 +155,28 @@ public:
     }
 
 private:
+    pugi::xml_encoding outputEncoding() const {
+        for (auto node : doc_.children()) {
+            if (node.type() != pugi::node_declaration) continue;
+            std::string name = node.attribute("encoding").value();
+            for (char& c : name) {
+                if (c >= 'A' && c <= 'Z') c = char(c + ('a' - 'A'));
+            }
+            if (name.empty() || name == "utf-8" || name == "utf8") return pugi::encoding_utf8;
+            if (name == "utf-16" || name == "utf16") return pugi::encoding_utf16;
+            if (name == "utf-16le" || name == "utf16le") return pugi::encoding_utf16_le;
+            if (name == "utf-16be" || name == "utf16be") return pugi::encoding_utf16_be;
+            if (name == "utf-32" || name == "utf32") return pugi::encoding_utf32;
+            if (name == "utf-32le" || name == "utf32le") return pugi::encoding_utf32_le;
+            if (name == "utf-32be" || name == "utf32be") return pugi::encoding_utf32_be;
+            if (name == "iso-8859-1" || name == "latin1" || name == "latin-1") return pugi::encoding_latin1;
+            logWarning("Xml") << "unsupported XML output encoding: " << node.attribute("encoding").value()
+                              << "; writing UTF-8";
+            return pugi::encoding_utf8;
+        }
+        return pugi::encoding_utf8;
+    }
+
     static bool hasFileTerminator(const std::string& input, pugi::xml_encoding encoding) {
         size_t width = 1;
         if (encoding == pugi::encoding_utf16_le || encoding == pugi::encoding_utf16_be) width = 2;

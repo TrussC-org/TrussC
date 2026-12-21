@@ -2107,6 +2107,20 @@ protected:
     void forEachGlyphVertical(const std::string& text, float x, float y,
                               Direction h, Direction v,
                               const GlyphVisitor& visitor, const Mat4* matrix = nullptr) const {
+        layoutVertical(text, x, y, h, v, visitor, matrix, nullptr);
+    }
+
+private:
+    Rect verticalMetrics(const std::string& text) const {
+        Rect bounds(0, 0, 0, 0);
+        layoutVertical(wrapTextIfEnabled(text), 0, 0, Direction::Right, Direction::Top,
+                       {}, nullptr, &bounds);
+        return bounds;
+    }
+
+    void layoutVertical(const std::string& text, float x, float y,
+                        Direction h, Direction v, const GlyphVisitor& visitor,
+                        const Mat4* matrix, Rect* bounds) const {
         if (!atlasManager_ || text.empty()) return;
 
         const float s   = 1.0f / dpiScale_;
@@ -2195,6 +2209,14 @@ protected:
             colHeights.push_back(ch);
         }
         const size_t numCols = colHeights.size();
+        if (bounds) {
+            // Logical column boxes include the full pitch, just as horizontal
+            // line boxes include the full line height, rather than ink bounds.
+            const float width = (float)numCols * colSpacing;
+            const float height = *std::max_element(colHeights.begin(), colHeights.end());
+            *bounds = Rect(-width, 0, width, height);
+            return;
+        }
 
         // -------- Horizontal alignment of column block --------
         // Columns are placed right→left; column 0 has its right edge at colX0
@@ -2340,6 +2362,7 @@ protected:
         }
     }
 
+protected:
     void drawStringVerticalInternal(const std::string& text, float x, float y,
                                     Direction h, Direction v) const {
         if (!atlasManager_ || text.empty()) return;
@@ -2687,6 +2710,7 @@ public:
     // Metrics (virtual - customizable in subclass)
     // -------------------------------------------------------------------------
     virtual float getWidth(const std::string& text) const {
+        if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text).width;
         if (!atlasManager_) return 0;
 
         const std::string src = wrapTextIfEnabled(text);
@@ -2722,6 +2746,7 @@ public:
     float stringWidth(const std::string& text) const { return getWidth(text); }
 
     virtual float getHeight(const std::string& text) const {
+        if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text).height;
         if (!atlasManager_) return 0;
 
         const std::string src = wrapTextIfEnabled(text);
@@ -2732,8 +2757,9 @@ public:
         return getLineHeight() * lines;
     }
 
-    // Get text bounding box (top-left origin)
+    // Logical text box; vertical columns extend left of a Right/Top anchor.
     virtual Rect getBBox(const std::string& text) const {
+        if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text);
         return Rect(0, 0, getWidth(text), getHeight(text));
     }
 
