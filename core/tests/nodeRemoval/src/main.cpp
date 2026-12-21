@@ -695,6 +695,74 @@ static void destroyDropsHoverGrabSelection(Driver& d) {
     d.clear();
 }
 
+// #1996: removal is deferred, but dead subtrees stop participating in picking.
+static void destroyedBeforeSweep(Driver& d) {
+    auto underneath = makeProbeAt(Vec2(100, 100), Vec2(100, 100));
+    auto parent = make_shared<Node>();
+    auto item = makeProbeAt(Vec2(100, 100), Vec2(100, 100));
+    d.root().addChild(underneath);
+    d.root().addChild(parent);
+    parent->addChild(item);
+    item->destroy();
+    check("dead child: screen pick falls through before sweep",
+          d.root().findHitNodeFromScreen(kIn.x, kIn.y).node == underneath);
+    d.press(kIn);
+    check("dead child: press falls through before sweep",
+          item->pressCount == 0 && underneath->pressCount == 1);
+    d.release(kIn);
+
+    auto liveChild = makeProbeAt(Vec2(100, 100), Vec2(100, 100));
+    parent->addChild(liveChild);
+    parent->destroy();
+    check("dead ancestor: fixed-ray pick skips its live descendants before sweep",
+          d.root().findHitNode(Ray(Vec3(150, 150, 100), Vec3(0, 0, -1))).node == underneath);
+    d.press(kIn);
+    check("dead ancestor: press skips its live descendants before sweep",
+          liveChild->pressCount == 0 && underneath->pressCount == 2);
+    d.clear();
+}
+
+static void inactiveDropsGrab(Driver& d, bool ancestor, bool duringPress) {
+    auto underneath = makeProbeAt(Vec2(100, 100), Vec2(100, 100));
+    auto parent = make_shared<Node>();
+    auto item = makeProbeAt(Vec2(100, 100), Vec2(100, 100));
+    d.root().addChild(underneath);
+    d.root().addChild(parent);
+    parent->addChild(item);
+    auto target = ancestor ? parent : static_pointer_cast<Node>(item);
+    if (duringPress) item->onPress = [target](Probe&) { target->setActive(false); };
+    d.press(kIn);
+    if (!duringPress) {
+        d.move(kIn2);
+        check("active grab: normal drag delivered", item->dragCount == 1);
+        // A node can be changed while a different window is current.
+        internal::WindowContext otherContext;
+        internal::WindowContextScope scope(&otherContext);
+        target->setActive(false);
+    }
+    auto& ctx = internal::currentWindowContext();
+    check("inactive subtree: grab cleared immediately",
+          ctx.grabbedNode.expired() && ctx.grabbedButton == -1);
+    if (ancestor) check("inactive ancestor: child's own flag stays active", item->isActive());
+    d.move(kIn2);
+    d.release(kIn2);
+    check("inactive subtree: no further drag or release",
+          item->dragCount == (duringPress ? 0 : 1) && item->releaseCount == 0);
+    check("inactive subtree: release reaches underlying hit node", underneath->releaseCount == 1);
+
+    target->setActive(true);
+    d.move(kIn);
+    check("reactivation does not restore old grab", item->dragCount == (duringPress ? 0 : 1));
+    item->onPress = {};
+    d.press(kIn);
+    d.move(kOut);
+    d.release(kOut);
+    check("normal grab: drag and release outside node unchanged",
+          item->dragCount == (duringPress ? 1 : 2) && item->releaseCount == 1 &&
+          underneath->releaseCount == 1);
+    d.clear();
+}
+
 static void selectNodeNobodyOwns(Driver& d) {
     auto item = makeProbeAt(Vec2(100, 100), Vec2(100, 100));
     d.root().addChild(item);
@@ -727,6 +795,11 @@ static void runAll(Driver& d) {
     removedButHeld(d);
     reparentKeepsHover(d);
     destroyDropsHoverGrabSelection(d);
+    destroyedBeforeSweep(d);
+    inactiveDropsGrab(d, false, false);
+    inactiveDropsGrab(d, true, false);
+    inactiveDropsGrab(d, false, true);
+    inactiveDropsGrab(d, true, true);
     selectNodeNobodyOwns(d);
 }
 
