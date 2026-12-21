@@ -13,6 +13,8 @@ FetchContent_Declare(
     # Mbed TLS 4.1 LTS is supported until March 2029.
     URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2
     URL_HASH SHA256=392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126
+    # Extracted files get extraction time, so a changed URL always rebuilds (CMP0135).
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 # The official release includes generated sources; no Perl/Python is needed.
 set(GEN_FILES OFF CACHE BOOL "" FORCE)
