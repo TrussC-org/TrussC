@@ -55,7 +55,7 @@ void configureMcp() {
     mcp::internal::resetHttpChannel();
 }
 struct MockCapture : internal::WindowCaptureBackend {
-    int starts = 0, width = 0;
+    int starts = 0, width = 0, polls = 0;
     size_t cropCount = 0;
     bool completed = false;
     const void* buffer = nullptr;
@@ -83,6 +83,7 @@ struct MockCapture : internal::WindowCaptureBackend {
         return true;
     }
     PollState poll() override {
+        ++polls;
         if (completed) nativeLease.reset();
         return completed ? PollState::Complete : PollState::Pending;
     }
@@ -117,6 +118,8 @@ void saveChecks() {
         auto saved = enqueue(31, {{"window", 101}, {"path", (directory / "mcp.png").string()}}, "tc_save_screenshot");
         mcp::internal::drainDeferredResponses(&ctx);
         check("public save, MCP save and image share one full-size transfer", mock->starts == 1 && mock->width == 320);
+        check("active public/MCP saves and image do not request another frame",
+            !internal::windowCaptureNeedsFrame(ctx) && !mcp::internal::hasDeferredResponsesForTarget(&ctx));
         check("save does not reply while readback is pending", !ready(saved) && !fs::exists(directory / "mcp.png"));
         mock->completed = true;
         mcp::internal::drainDeferredResponses(&ctx);
@@ -178,9 +181,94 @@ void saveChecks() {
     }
     fs::remove_all(directory);
 }
+void activeTickChecks() {
+    {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        fixture.window->setFps(VSYNC);
+        auto pending = internal::queueWindowCapture(ctx, 80);
+        check("VSYNC pending capture needs no draw override", !internal::windowCaptureNeedsFrame(ctx));
+    }
+    for (int mode = 0; mode < 4; ++mode) {
+        const float fps = mode == 0 ? float(EVENT_DRIVEN) : (mode == 3 ? 1.0f : 30.0f);
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        if (mode == 2) fixture.window->setIndependentFps(120, fps);
+        else fixture.window->setFps(fps);
+        ctx.fbWidth = 320; ctx.fbHeight = 240;
+        auto mock = std::make_shared<MockCapture>();
+        ctx.windowCaptures.backend = mock;
+        auto pending = enqueue(2100, {{"width", 80}});
+        const internal::WindowTickPresentation presentation{[] {}, [] { return true; }, [&] {
+            mcp::internal::drainDeferredResponses(&ctx);
+        }};
+        const auto now = Clock::now();
+        const auto handle = internal::WindowRequestAccess::binding(*fixture.window).handle;
+        auto tick = [&](int index) {
+            return internal::enterWindowTick(*fixture.window, handle, now + std::chrono::milliseconds(index), .001, &presentation);
+        };
+        // Start between scheduled frames, without a startup/redraw allowance.
+        ctx.loop.lastDrawTimeInitialized = true;
+        ctx.loop.lastDrawTime = now;
+        ctx.loop.drawAccumulator = 0;
+        ctx.loop.redrawCount = 0;
+        const bool eventDriven = fps == EVENT_DRIVEN;
+        check("only EVENT_DRIVEN pending capture requests a frame",
+            internal::windowCaptureNeedsFrame(ctx) == eventDriven);
+        if (!eventDriven)
+            check("fixed-rate pending capture waits without drawing", !tick(0) && mock->starts == 0 && !ready(pending));
+        const int start = eventDriven ? 0 : (mode == 3 ? 1000 : 34);
+        check("pending capture starts on its admitted frame", tick(start) && mock->starts == 1 && !ready(pending));
+        const auto drawn = ctx.drawCount;
+        const auto polls = mock->polls;
+        check("active capture does not force a draw", !tick(start + 1) && ctx.drawCount == drawn);
+        check("skipped tick polls active transfer", mock->polls == polls + 1);
+        mock->completed = true;
+        check("completion tick also skips draw", !tick(start + 2) && ctx.drawCount == drawn);
+        check("reply arrives with no later draw", ready(pending) && ctx.windowCaptures.active.empty());
+        check("no-draw completion returns an image", reply(pending)["result"]["content"][0].contains("data"));
+        auto next = enqueue(2101, {{"width", 80}});
+        mcp::internal::drainDeferredResponses(&ctx, false);
+        check("poll-only drain leaves pending capture unstarted", mock->starts == 1 && !ready(next));
+        if (!eventDriven)
+            check("later pending capture also waits for schedule", !tick(start + 3) && mock->starts == 1);
+        const int nextFrame = eventDriven ? 3 : start + (mode == 3 ? 1000 : 34);
+        check("later capture starts on its admitted frame", tick(nextFrame) && mock->starts == 2);
+        // Finish via a non-presenting tick rather than a frame drain.
+        tick(nextFrame + 1);
+        check("second reply arrives", ready(next));
+        reply(next);
+    }
+    for (int gate = 0; gate < 3; ++gate) {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        auto mock = std::make_shared<MockCapture>();
+        ctx.windowCaptures.backend = mock;
+        auto pending = enqueue(2200 + gate, {{"width", 80}});
+        mcp::internal::drainDeferredResponses(&ctx);
+        auto metadata = internal::WindowRequestAccess::binding(*fixture.window).metadata;
+        if (gate == 0) metadata.hidden = true;
+        if (gate == 1) { metadata.trust_hidden_signals = true; metadata.occluded = true; }
+        fixture.window->setDrawWhileHidden(false);
+        internal::publishWindowMetadata(*fixture.window, metadata);
+        if (gate == 2) ctx.fbWidth = 0;
+        const auto polls = mock->polls;
+        const auto draws = ctx.drawCount;
+        const auto handle = internal::WindowRequestAccess::binding(*fixture.window).handle;
+        const internal::WindowTickPresentation presentation{[] {}, [] { return true; }, [] {}};
+        internal::enterWindowTick(*fixture.window, handle, Clock::now(), .001, &presentation);
+        check("hidden/occluded/native-gated tick polls without drawing", ctx.drawCount == draws && mock->polls == polls + 1);
+        check("gated request receives cancellation without drawing", ready(pending));
+        check("gated capture reply reports failure", reply(pending)["result"].value("isError", false));
+        mock->completed = true;
+        internal::enterWindowTick(*fixture.window, handle, Clock::now(), .001, &presentation);
+        check("gated completion retires active transfer and admission", ctx.windowCaptures.active.empty() && mock->lease.expired());
+    }
+}
 void unitChecks() {
     getMainThreadId();
     configureMcp();
+    activeTickChecks();
     const auto listed = Json::parse(mcp::internal::Server::instance().processMessage(
         Json{{"jsonrpc", "2.0"}, {"id", 100}, {"method", "tools/list"}}.dump()));
     bool cropSchema = false, cropQualitySchema = false;
@@ -444,6 +532,98 @@ struct HeldNativeCapture : internal::WindowCaptureBackend {
         return started;
     }
     PollState poll() override { return PollState::Pending; }
+};
+
+// Keep a real transfer in flight for multiple window ticks even on llvmpipe.
+// Delay by poll count, never by a sleep or an assumed GPU completion time.
+struct RateCapture : internal::WindowCaptureBackend {
+    std::shared_ptr<internal::WindowCaptureBackend> native = internal::makeWindowCaptureBackend();
+    PollState status = PollState::Pending;
+    int remaining = 0;
+    bool start(int width, const std::shared_ptr<internal::WindowCaptureBuffer>& image,
+               const std::vector<internal::WindowCaptureCrop>& crops,
+               const std::shared_ptr<void>& lease) override {
+        remaining = 12;
+        status = PollState::Pending;
+        return native && native->start(width, image, crops, lease);
+    }
+    PollState poll() override {
+        if (status == PollState::Pending) status = native->poll();
+        return --remaining > 0 ? PollState::Pending : status;
+    }
+};
+bool continuousRate = false;
+struct CaptureRateApp : App {
+    struct Request { Future future; Clock::time_point sent; };
+    std::vector<Request> requests;
+    std::vector<double> latencies;
+    Clock::time_point launched, begin, nextBatch;
+    int drawn = 0, submitted = 0, completed = 0;
+    bool started = false, measuring = true, stoppedDrawing = false;
+    int beforeFinalCapture = 0;
+    void setup() override {
+        configureMcp();
+        setFps(30);
+        internal::currentWindowContext().windowCaptures.backend = std::make_shared<RateCapture>();
+        launched = Clock::now();
+    }
+    void draw() override { ++drawn; clear(0.125f, 0.25f, 0.5f); }
+    void update() override {
+        const auto now = Clock::now();
+        if (now - launched > std::chrono::seconds(15)) {
+            check("continuous capture watchdog", false);
+            exitApp(1);
+            return;
+        }
+        // macOS reports a new window occluded until its first frame is shown;
+        // captures before that are rejected as "not visible". Start after it.
+        if (!started) {
+            const auto* window = internal::currentWindowContext().hostWindow;
+            if (drawn == 0 || (window && window->isOccluded())) return;
+            started = true;
+            begin = nextBatch = now;
+            drawn = 0;
+        }
+        for (auto it = requests.begin(); it != requests.end();) {
+            if (!ready(it->future)) { ++it; continue; }
+            const auto result = reply(it->future);
+            check("continuous capture returns an image", result["result"]["content"][0].contains("data"));
+            latencies.push_back(std::chrono::duration<double, std::milli>(Clock::now() - it->sent).count());
+            ++completed;
+            it = requests.erase(it);
+        }
+        if (measuring && now - begin >= std::chrono::seconds(4)) {
+            measuring = false;
+            const double seconds = std::chrono::duration<double>(now-begin).count();
+            std::printf("CAPTURE RATE seconds=%.3f drawn=%d fps=%.3f requests=%d completed=%d\n",
+                seconds, drawn, drawn/seconds, submitted, completed);
+            // Captures must fit the scheduled frame budget; allow startup rounding.
+            check("captures respect scheduled frame budget",
+                drawn <= int(std::ceil(seconds*30)) + 2);
+        }
+        if (measuring && requests.empty() && (continuousRate || now >= nextBatch)) {
+            for (int i = 0; i < 3; ++i) requests.push_back({enqueue(2000 + ++submitted, {{"width", 80}}), Clock::now()});
+            nextBatch = now + std::chrono::milliseconds(400);
+        }
+        if (!measuring && requests.empty()) {
+            check("all continuous capture replies arrive", completed == submitted && submitted >= 3);
+            if (!stoppedDrawing) {
+                auto sorted = latencies;
+                std::sort(sorted.begin(), sorted.end());
+                std::printf("CAPTURE LATENCY replies=%zu p50=%.3f max=%.3f ms\n",
+                    sorted.size(), sorted[sorted.size()/2], sorted.back());
+                // Real GL fence/PBO completion must also work when this
+                // capture's pending frame is the last draw the app requests.
+                stoppedDrawing = true;
+                setIndependentFps(30, EVENT_DRIVEN);
+                beforeFinalCapture = drawn;
+                requests.push_back({enqueue(2000 + ++submitted, {{"width", 80}}), Clock::now()});
+            } else {
+                check("event-driven native completion needs only its pending frame", drawn == beforeFinalCapture + 1);
+                exitApp();
+            }
+        }
+    }
 };
 
 // Descriptive before/after harness: no timing thresholds affect the verdict.
@@ -798,8 +978,15 @@ struct CaptureApp : App {
 }
 TC_CORE_TEST_MAIN(int argc, char** argv) {
 #ifndef __EMSCRIPTEN__
-    if (argc > 1 && (std::string(argv[1]) == "--screen-quality" || std::string(argv[1]) == "--rate-continuous")) {
-        continuousCapture = std::string(argv[1]) == "--rate-continuous";
+    if (argc > 1 && (std::string(argv[1]) == "--rate" || std::string(argv[1]) == "--rate-continuous")) {
+        continuousRate = std::string(argv[1]) == "--rate-continuous";
+        WindowSettings settings;
+        settings.setSize(320, 240).setHighDpi(false);
+        if (argc > 2 && std::string(argv[2]) == "--msaa4") settings.sampleCount = 4;
+        return tcCoreTest::runDisplayTest<CaptureRateApp>(settings, failures);
+    }
+    if (argc > 1 && (std::string(argv[1]) == "--screen-quality" || std::string(argv[1]) == "--capture-cost")) {
+        continuousCapture = std::string(argv[1]) == "--capture-cost";
         WindowSettings settings; settings.setSize(1600, 900).setHighDpi(false);
         for (int i = 2; i < argc; ++i) {
             const std::string arg = argv[i];

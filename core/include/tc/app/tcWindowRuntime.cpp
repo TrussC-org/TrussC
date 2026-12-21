@@ -2557,7 +2557,7 @@ bool enterWindowTick(Window& window, sapp_tc_window handle, std::chrono::steady_
     syncWindowAppSize(window);
     const auto& metadata = WindowRequestAccess::binding(window).metadata;
     const bool gated = (window.isOccluded() && !ctx.drawWhileHidden) || ctx.fbWidth <= 0 || ctx.fbHeight <= 0;
-    bool forceDraw = !ctx.asyncScreenshots.pending.empty() || !ctx.windowCaptures.active.empty();
+    bool forceDraw = windowCaptureNeedsFrame(ctx);
 #ifndef __EMSCRIPTEN__
     forceDraw = forceDraw || mcp::internal::hasDeferredResponsesForTarget(ctx.deferredResponseTarget);
 #endif

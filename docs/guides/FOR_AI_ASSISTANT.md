@@ -2532,7 +2532,7 @@ That is the whole procedure — no linker flags, no per-addon steps. In particul
 ### "I want to save / load / communicate" → which API?
 
 - Save an image: `Image::save(path)` / FBO contents: `Fbo::save(path)`
-- Save a screenshot: `saveScreenshot(path)` queues asynchronous desktop readback and Writer encoding/writing. The file appears a few frames later; retain an `EventListener screenshotListener` member and wait for completion:
+- Save a screenshot: `saveScreenshot(path)` queues asynchronous desktop readback and Writer encoding/writing. Capture waits for the next scheduled frame, or draws one in EVENT_DRIVEN mode; the file is written asynchronously afterward. Retain an `EventListener screenshotListener` member and wait for completion:
   ```cpp
   void tcApp::setup() {
       screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
@@ -2601,7 +2601,7 @@ MCP exposure logs report `ToolLevel <level>: <N> tools` at Notice level; the ful
 void setup() override { setLogLevel(LogLevel::Verbose); }
 ```
 
-`tc_get_screenshot` uses GPU downscale and asynchronous readback on Linux GL/GLES, Windows D3D11 and macOS Metal. Requests for one window in one frame share a capture at the largest requested width (full size if any omits `width`). Replies may arrive one or more frames later. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. `tc_save_screenshot`, `grabScreen()` and `captureWindow()` keep synchronous, full-resolution capture.
+`tc_get_screenshot` uses GPU downscale and asynchronous readback on Linux GL/GLES, Windows D3D11 and macOS Metal. Requests for one window in one frame share a capture at the largest requested width (full size if any omits `width`). Fixed-rate captures wait for the next scheduled frame; EVENT_DRIVEN draws one frame for a pending capture. Readback completion needs no further draw. A capture can still delay the frame that follows it on slow machines; no API guarantees hitch-free polling. `tc_save_screenshot` writes full-resolution captures asynchronously; `grabScreen()` and `captureWindow()` remain synchronous.
 
 `tc_get_screenshot` whole metadata contains `width`, `height`, `dpiScale`, `sourceWidth` and `sourceHeight`, with or without `crop`. Source dimensions are the captured frame’s full framebuffer pixel size before scaling. Map a whole-image pixel to a window point with `point = px * sourceWidth / width / dpiScale` (likewise for y).
 

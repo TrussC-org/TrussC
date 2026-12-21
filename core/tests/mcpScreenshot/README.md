@@ -28,6 +28,22 @@ pixels and sums issue plus later poll/copy time on main. Neither includes HTTP
 encoding, and neither imposes a timing threshold. These are rough software-GPU
 comparisons; the Decision's speed judgment still requires a real GPU.
 
+`allCoreTests mcpScreenshot --rate-continuous` keeps three production MCP
+screenshot requests in flight, replenishing each batch as soon as its replies
+arrive, with `setFps(30)` for four seconds. A native adapter
+holds completion for twelve polls to exercise an in-flight transfer even on
+software GPUs. It prints drawn frames and checks the scheduled frame budget
+with only startup rounding, and checks every reply. Reply latency p50/max is
+printed after all measured requests finish.
+`--rate-continuous --msaa4` covers multisampled capture. Both modes run in the
+display lane, then check a final real capture completes in EVENT_DRIVEN mode
+with only its pending frame. `--rate` and `--rate --msaa4` pace the same batches
+at 400 ms intervals for reproducible before/after measurements.
+The unit mode also exercises completion on skipped, hidden, occluded and
+zero-width native-gated ticks, with no subsequent draw, plus close and reload cancellation.
+Pending captures wait for fixed-rate draws (including independent updates and
+1 Hz drawing); EVENT_DRIVEN pending captures still request one frame.
+
 `--screen-quality [evidence-directory]` tests a 1600x900 window with 1 px
 vertical/horizontal grid lines every 7 px, small default bitmap text, and a
 smooth gradient, at widths 1280, 960, 640 and 320. It saves full captures,
@@ -39,7 +55,7 @@ must match the specified mip-plus-CPU box stages within two byte values;
 the integer box boundaries differ from a single CPU pass, whose error is
 reported separately and bounded for these scenes.
 
-`--rate-continuous` runs 30 sequential production MCP PNG requests per width
+`--capture-cost` runs 30 sequential production MCP PNG requests per width
 (1280, 960, 320), reporting median native capture start and complete reply
 latency (including PNG encoding and decoding). No timing threshold affects
 the verdict. Run base and head on the same display/renderer for comparison.

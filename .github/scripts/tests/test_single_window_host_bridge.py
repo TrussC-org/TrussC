@@ -57,6 +57,7 @@ struct WindowTickPresentation {};
 int sapp_frame_count() { return 0; }
 int windowClockNow() { return 0; }
 bool admitDraw=false;
+bool windowCaptureNeedsFrame(const Context&) { return false; }
 int ticks=0, turns=0;
 void beforeHostTurn() { ++turns; } void afterHostTurn() { --turns; }
 namespace mcp::internal { bool hasDeferredResponsesForTarget(void*) { return false; } }

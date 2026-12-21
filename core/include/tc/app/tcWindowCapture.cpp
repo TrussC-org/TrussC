@@ -118,7 +118,17 @@ void cancelWindowCaptures(WindowContext& ctx) noexcept {
     queue.buffers.clear();
     queue.cropBuffers.clear();
 }
-void advanceWindowCaptures(const void* target) {
+bool windowCaptureNeedsFrame(const WindowContext& ctx) {
+    // Scheduled draws service pending captures at their normal rate. Only an
+    // event-driven window needs a capture to request its own frame.
+    if (ctx.loop.drawTargetFps != EVENT_DRIVEN) return false;
+#ifdef __EMSCRIPTEN__
+    return !ctx.asyncScreenshots.pending.empty();
+#else
+    return !ctx.windowCaptures.pending.empty();
+#endif
+}
+void advanceWindowCaptures(const void* target, bool frameAvailable) {
     const auto* windows = captureWindows();
     if (!windows) return;
     const auto found = windows->find(target);
@@ -129,7 +139,7 @@ void advanceWindowCaptures(const void* target) {
     if (ctx.hostWindow && (!ctx.hostWindow->isVisible() || ctx.hostWindow->isOccluded() ||
                            WindowRequestAccess::closeRequested(*ctx.hostWindow))) {
         failWindowCaptures(ctx, false);
-        return;
+        frameAvailable = false;
     }
     try {
         if (!queue.active.empty()) {
@@ -145,6 +155,9 @@ void advanceWindowCaptures(const void* target) {
             queue.image.reset();
             queue.crops.clear();
         }
+        // Polling only consumes the previous transfer. A skipped/gated tick
+        // must leave new requests queued for a finished drawable.
+        if (!frameAvailable) return;
         int width = 0;
         bool fullSize = false;
         const auto dimensions = captureWindowSize(ctx);
