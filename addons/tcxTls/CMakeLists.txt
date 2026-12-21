@@ -32,7 +32,16 @@ if(NOT TF_PSA_CRYPTO_USER_CONFIG_FILE)
         CACHE FILEPATH "TF-PSA-Crypto user configuration" FORCE)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../core/cmake/tc_fetch_quiet.cmake")
+# TF-PSA-Crypto compiles its sources in separate OBJECT libraries. They do
+# not inherit tfpsacrypto's usage requirements. Seed the fetched directory's
+# include property before any of those targets are created, then restore it
+# so later targets/subdirectories do not inherit this private build detail.
+get_property(_tc_tls_saved_includes DIRECTORY PROPERTY INCLUDE_DIRECTORIES)
+set_property(DIRECTORY APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 tc_fetch_quiet(mbedtls)
+set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES "${_tc_tls_saved_includes}")
+unset(_tc_tls_saved_includes)
+# Consumers of the public crypto headers also need threading_alt.h on Windows.
 target_include_directories(tfpsacrypto PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 if(NOT WIN32)
     find_package(Threads REQUIRED)

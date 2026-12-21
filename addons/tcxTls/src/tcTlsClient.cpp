@@ -35,6 +35,19 @@ namespace tcx::tls {
 
 using tls_internal::countCerts;
 
+// These statuses preserve the TLS context and require another call with the
+// same arguments. Early data is server-only (this transport is a client),
+// but keep its notification non-fatal as well. A server must consume early
+// data with mbedtls_ssl_read_early_data() before resuming its handshake.
+static bool tlsNeedsRetry(int ret) {
+    return ret == MBEDTLS_ERR_SSL_WANT_READ ||
+           ret == MBEDTLS_ERR_SSL_WANT_WRITE ||
+           ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET ||
+           ret == MBEDTLS_ERR_SSL_RECEIVED_EARLY_DATA ||
+           ret == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS ||
+           ret == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS;
+}
+
 // Upper bound on CA PEM file size. Real-world OS trust stores are well
 // under 1 MB (typically ~250 KB; the embedded Mozilla bundle is ~360 KB).
 // 16 MB is generous and guards against runaway reads if the path is
@@ -367,7 +380,7 @@ Client::TlsTransport::HandshakeStep Client::TlsTransport::performHandshake(State
     }
     if (ret == 0) {
         return HandshakeStep::Done;
-    } else if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
+    } else if (tlsNeedsRetry(ret)) {
         return HandshakeStep::InProgress;
     } else {
         char errBuf[256];
@@ -519,7 +532,11 @@ bool Client::TlsTransport::processNetworkStep(State& st, const AliveToken& alive
                 return false;
             }
             break;
-        } else if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
+        } else if (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {
+            // 4.x always signals TLS 1.3 tickets. Application data may
+            // already be buffered, so retry without waiting for the socket.
+            continue;
+        } else if (tlsNeedsRetry(ret)) {
             break;
         } else {
             // Error. As above: one caused by a local disconnect() is its to report
@@ -565,9 +582,14 @@ void Client::TlsTransport::teardown(State& st) {
 int Client::TlsTransport::writeSendStep(State& st, const void* data, size_t size, bool& forWrite, int& error) {
     std::scoped_lock lock(st.socketMutex_, tlsMutex_);
     if (!st.connected_ || st.socket_ == INVALID_SOCKET) return -2;
-    int ret = mbedtls_ssl_write(&ctx_->ssl, static_cast<const unsigned char*>(data), size);
-    if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
-        forWrite = ret == MBEDTLS_ERR_SSL_WANT_WRITE;
+    int ret;
+    do {
+        ret = mbedtls_ssl_write(&ctx_->ssl, static_cast<const unsigned char*>(data), size);
+    } while (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET && st.running_);
+    if (tlsNeedsRetry(ret)) {
+        // CPU/async progress can resume on the next send step; only WANT_READ
+        // needs to wait for incoming bytes. Keep the queued buffer unchanged.
+        forWrite = ret != MBEDTLS_ERR_SSL_WANT_READ;
         return -1;
     }
     if (ret < 0) { error = ret; return -2; }
