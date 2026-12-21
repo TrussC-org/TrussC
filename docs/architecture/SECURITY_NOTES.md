@@ -113,7 +113,12 @@ Never ship `setVerifyNone()` to end users — it silently allows MITM.
 
 ### Upstream mbedTLS version
 
-`tcxTls` pins mbedTLS to the v4.1.x LTS branch via FetchContent. When bumping
+`tcxTls` tracks the Mbed TLS 4.1 LTS series via FetchContent, currently pinned to
+the official `mbedtls-4.1.2.tar.bz2` release tarball with SHA-256
+`392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126`.
+The release includes generated sources; `GEN_FILES` is forced OFF on every host,
+so tcxTls needs neither Git nor Perl/Python source generation. Git snapshots
+omit these sources and fail Windows CMake generation. When bumping
 to a newer patch release, also update its row in [LICENSE.md](../LICENSE.md#third-party-libraries) (the one
 list of third-party versions; `.github/scripts/check_dependencies.py` checks it in CI).
 

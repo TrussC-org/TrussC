@@ -86,7 +86,10 @@ OSV = {
     "LZ4": {"tag": "v{version}"}, "Highway": {}, "earcut.hpp": {},
     "sokol-shdc (sokol-tools-bin)": {},
     "Dear ImGui": {"tag": "v{version}"},
-    "mbedTLS": {"tag": "v{version}", "submodules": {"tf-psa-crypto": "TF-PSA-Crypto"}},
+    "mbedTLS": {"tag": "v{version}", "bundled_commits": {
+        # Same TF-PSA-Crypto content as the v4.1.2 git submodule; the release
+        # tarball includes generated sources but has no submodule metadata.
+        "4.1.2": {"TF-PSA-Crypto": "6315e1554bc28fddeb1d8ef7646fc06a5da6aa8e"}}},
     "libcurl": {"tag": "curl-{version_underscored}"},
     "libremidi": {"tag": "v{version}"}, "Box2D": {"tag": "v{version}"},
     "Box2D v3": {"tag": "v{version}"},
@@ -134,22 +137,6 @@ def osv_commit(row, cfg):
     return sha
 
 
-def osv_submodule_commit(row, commit, path):
-    """Resolve a submodule at the immutable parent pin, never at its branch tip."""
-    url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (
-        row["slug"], urllib.parse.quote(path, safe=""), commit)
-    headers = {"Accept": "application/vnd.github+json"}
-    token = os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = "Bearer " + token
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=OSV_TIMEOUT) as response:
-        data = json.load(response)
-    sha = data.get("sha", "")
-    if not data.get("submodule_git_url") or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise ValueError("invalid resolved submodule commit")
-    return sha
-
-
 def check_osv(rows):
     """Return (row, state, IDs/reason) for every entry. Never copy advisory text.
 
@@ -173,15 +160,19 @@ def check_osv(rows):
             continue
         pending.append(row)
         queries.append({"commit": commit})
-        for path, name in cfg.get("submodules", {}).items():
-            child = dict(row, name=name, version=None, commit=None)
-            try:
-                child["commit"] = osv_submodule_commit(row, commit, path)
-            except Exception:
-                results.append((child, "error", "could not resolve bundled submodule pin for OSV"))
+        if "bundled_commits" in cfg:
+            bundled = cfg["bundled_commits"].get(row["version"])
+            if not bundled:
+                results.append((dict(row, name="TF-PSA-Crypto"), "error",
+                                "no bundled release commit recorded for OSV"))
                 continue
-            pending.append(child)
-            queries.append({"commit": child["commit"]})
+            for name, sha in bundled.items():
+                child = dict(row, name=name, version=None, commit=sha)
+                if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                    results.append((child, "error", "invalid bundled release commit for OSV"))
+                    continue
+                pending.append(child)
+                queries.append({"commit": sha})
     if not queries:
         return results
     try:

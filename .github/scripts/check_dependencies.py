@@ -441,11 +441,6 @@ def check(root, rows):
             r = match[0]
             fetched_rows.add((r["name"], f))
             checked.add(r["name"])
-            if r["name"] == "mbedTLS":
-                required = {"tf-psa-crypto", "framework"}
-                recursive = args.get("GIT_SUBMODULES_RECURSE", "").upper() in {"TRUE", "ON", "1"}
-                if not required.issubset(args.get("GIT_SUBMODULES", [])) or not recursive:
-                    err(r, "%s: Mbed TLS requires tf-psa-crypto and framework submodules recursively" % where)
             digest = args.get("URL_HASH")
             if digest is not None and not re.fullmatch(r"SHA256=[0-9a-fA-F]{64}", digest, re.I):
                 err(r, "%s: invalid URL_HASH (expected SHA256=<64 hex digits>)" % where)

@@ -65,18 +65,26 @@ class DependencyTests(unittest.TestCase):
                 errors = self.errors(rows)
                 self.assertTrue(any("no row" in e for e in errors), victim["name"])
 
-    def test_mbedtls_requires_recursive_submodules(self):
+    def test_mbedtls_release_archive_pin(self):
         path = "addons/tcxTls/CMakeLists.txt"
-        text = deps.read(str(ROOT), path)
-        for old, new in [("tf-psa-crypto framework", "framework"),
-                         ("GIT_SUBMODULES_RECURSE TRUE", "GIT_SUBMODULES_RECURSE FALSE")]:
-            with self.subTest(setting=old):
-                errors = self.errors(changes={path: text.replace(old, new)})
-                self.assertTrue(any("requires tf-psa-crypto" in e for e in errors))
+        source = deps.read(str(ROOT), path)
+        current = next(r for r in self.rows if r["name"] == "mbedTLS")
+        self.assertEqual(current["hashes"], {"archive":
+                         "392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126"})
+        args = deps.parse_fetch_declares(source)[0][1]
+        self.assertEqual(args["URL"], "https://github.com/Mbed-TLS/mbedtls/releases/download/"
+                         "mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2")
+        self.assertNotIn("GIT_REPOSITORY", args)
+        self.assertIn('set(GEN_FILES OFF CACHE BOOL "" FORCE)', source)
+        for replacement in ["SHA256=" + "0" * 64, "SHA256=bad", ""]:
+            changed = source.replace("URL_HASH " + args["URL_HASH"],
+                                     "URL_HASH " + replacement if replacement else "")
+            self.assertTrue(any("mbedTLS" in e and "URL_HASH" in e
+                                for e in self.errors(changes={path: changed})))
 
     def test_release_tag_and_archive_url_mismatches(self):
         cases = [
-            ("mbedTLS", "addons/tcxTls/CMakeLists.txt", "v4.1.2", "v4.1.3"),
+            ("mbedTLS", "addons/tcxTls/CMakeLists.txt", "mbedtls-4.1.2", "mbedtls-4.1.3"),
             ("libcurl", "addons/tcxCurl/CMakeLists.txt", "8_23_0", "8_24_0"),
             ("libremidi", "addons/tcxMidi/CMakeLists.txt", "v5.4.3", "v5.4.4"),
             ("Box2D v3", "addons/tcxBox2d3/CMakeLists.txt", "v3.2.0", "v3.2.1"),
@@ -219,7 +227,7 @@ class DependencyTests(unittest.TestCase):
 
     def test_non_github_upstream_is_not_a_wildcard(self):
         path = "addons/tcxTls/CMakeLists.txt"
-        text = deps.read(str(ROOT), path).replace("https://github.com/Mbed-TLS/mbedtls.git", "https://example.invalid/wrong/library.git")
+        text = deps.read(str(ROOT), path).replace("https://github.com/Mbed-TLS/mbedtls/releases/", "https://example.invalid/wrong/library/releases/")
         self.assertTrue(any("has no row" in e for e in self.errors(changes={path: text})))
         row = dict(upstream="https://example.invalid/owner/library", slug=None)
         self.assertTrue(deps.same_upstream("https://example.invalid/owner/library.git", row))
@@ -228,7 +236,7 @@ class DependencyTests(unittest.TestCase):
     def test_branch_mismatch_and_missing_pin(self):
         self.assertTrue(any("branch `wrong`" in e for e in self.errors(self.change_row("HAP", branch="wrong"))))
         path = "addons/tcxTls/CMakeLists.txt"
-        text = deps.read(str(ROOT), path).replace("GIT_TAG v4.1.2", "")
+        text = "FetchContent_Declare(mbedtls GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git)"
         self.assertTrue(any("no GIT_TAG" in e for e in self.errors(changes={path: text})))
 
     def test_comments_case_and_literal_arguments(self):
@@ -254,7 +262,7 @@ fetchcontent_declare(real
 
     def test_short_commit_is_not_a_branch_prefix(self):
         path = "addons/tcxTls/CMakeLists.txt"
-        text = deps.read(str(ROOT), path)
+        text = "FetchContent_Declare(mbedtls GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git GIT_TAG v4.1.2)"
         for pin, should_fail in [("abcdef012345", False), ("abc", True), ("abcdef0-branch", True), ("1234567", True)]:
             with self.subTest(pin=pin):
                 rows = self.change_row("mbedTLS", version=None, commit="abcdef0")
@@ -305,7 +313,7 @@ fetchcontent_declare(real
             inventory = "\n".join(line for line in inventory.splitlines() if not line.startswith("| **cgltf**")) + "\n"
             license_path.write_text(inventory, encoding="utf-8")
             for path, old, new in [
-                ("addons/tcxTls/CMakeLists.txt", "v4.1.2", "v4.1.3"),
+                ("addons/tcxTls/CMakeLists.txt", "mbedtls-4.1.2", "mbedtls-4.1.3"),
                 ("addons/tcxCurl/CMakeLists.txt", "8_23_0", "8_24_0"),
                 ("core/include/stb/README.md", "6e9f34d", "0000000"),
             ]:

@@ -10,12 +10,12 @@ set(ADDON_NAME tcxTls)
 include(FetchContent)
 FetchContent_Declare(
     mbedtls
-    GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git
     # Mbed TLS 4.1 LTS is supported until March 2029.
-    GIT_TAG v4.1.2
-    GIT_SUBMODULES tf-psa-crypto framework
-    GIT_SUBMODULES_RECURSE TRUE
+    URL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2
+    URL_HASH SHA256=392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126
 )
+# The official release includes generated sources; no Perl/Python is needed.
+set(GEN_FILES OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
