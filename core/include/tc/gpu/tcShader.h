@@ -766,6 +766,13 @@ private:
 
     void enqueueDraw_(internal::DeferredShaderDraw draw) {
         auto& wctx = internal::currentWindowContext();
+        // Replay may precede this layer's scissor commands. Capture the clip
+        // now, including the full attachment when clipping is inactive.
+        const auto& target = *wctx.currentTarget;
+        const auto& clip = target.currentScissor;
+        draw.scissor = {clip.active ? clip.x : 0, clip.active ? clip.y : 0,
+                        clip.active ? clip.w : float(target.width),
+                        clip.active ? clip.h : float(target.height)};
         if (wctx.currentTarget->isFbo) {
             // Defer into the per-FBO list; flushed per-layer by
             // RenderTarget::flushLayers() at Fbo::end()/clearColor(). Bump the FBO
