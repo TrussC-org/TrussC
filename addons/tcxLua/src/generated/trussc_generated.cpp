@@ -731,6 +731,9 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, callback); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, extensions, callback); }
     ));
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__EMSCRIPTEN__)
+    lua->set_function("saveFileDialogAsync", [](const std::string & title, const std::string & message, const fs::path & sourcePath, std::function<void (const FileDialogResult &)> callback) { return trussc::saveFileDialogAsync(title, message, sourcePath, callback); });
+#endif
     lua->set_function("saveJson", sol::overload(
         [](const trussc::Json & j, const fs::path & path) { return trussc::saveJson(j, path); },
         [](const trussc::Json & j, const fs::path & path, int indent) { return trussc::saveJson(j, path, indent); }

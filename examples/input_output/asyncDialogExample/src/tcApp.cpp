@@ -1,6 +1,6 @@
 // =============================================================================
 // asyncDialogExample - Open asynchronous file dialogs and view selected file details and image previews.
-// Works on all platforms including iOS
+// Async file open/save also works on Web; Android pickers are not implemented.
 // =============================================================================
 
 #include "tcApp.h"
@@ -143,11 +143,12 @@ void tcApp::triggerAction(int index) {
             // Save file
             statusMessage = "Opening save dialog...";
             hasImage = false;
-            saveDialogAsync("Save File", "Choose save location", "", "untitled.txt",
+            saveTextFile("untitled.txt", "Saved from TrussC asyncDialogExample.\n");
+            saveFileDialogAsync("Save File", "Choose save location", "untitled.txt",
                 [this](const FileDialogResult& result) {
                 lastResult = result;
                 if (result.success) {
-                    statusMessage = "Save location: " + result.fileName.string();
+                    statusMessage = "Saved file: " + result.fileName.string();
                 } else {
                     statusMessage = "Canceled";
                 }

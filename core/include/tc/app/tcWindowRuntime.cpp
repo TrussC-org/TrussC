@@ -640,6 +640,9 @@ void shutdownRuntime() noexcept {
     stopSystemAppearance();
     bufferReadbacks().shutdown();
     TeardownSteps steps;
+#ifdef __EMSCRIPTEN__
+    shutdownWebFileDialogs();
+#endif
 #if defined(__APPLE__) && TARGET_OS_OSX
     cancelMacDialogSheets();
 #endif
@@ -2691,6 +2694,9 @@ void androidBackgroundTick() noexcept {
 void singleWindowFrame() noexcept {
     beforeHostTurn();
     TeardownSteps steps;
+#ifdef __EMSCRIPTEN__
+    steps.run("Web file dialogs", [] { pumpWebFileDialogs(); });
+#endif
     steps.run("single-window native tick binding", [&] {
         auto* window = resolveWindow();
         if (!window) return;

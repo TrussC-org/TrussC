@@ -117,6 +117,8 @@ def _table_commit(file_name):
 PROVENANCE_COMMITS = {
     "Highway": ("core/3rdparty/highway/README.md", _line(r"Upstream commit: `([0-9a-f]{7,40})`")),
     "sokol": ("core/include/sokol/TRUSSC_MODIFICATIONS.md", _line(r"\*\*Upstream base:\*\*.*?commit `([0-9a-f]{7,40})`")),
+    "sokol_filedialog.h": ("core/include/sokol/TRUSSC_MODIFICATIONS.md",
+                           _line(r"\*\*sokol_filedialog\.h upstream:\*\*.*?commit `([0-9a-f]{7,40})`")),
     "sokol_imgui.h": ("addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md",
                       _line(r"\*\*Upstream base:\*\*.*?`util/sokol_imgui\.h` at commit `([0-9a-f]{7,40})`")),
     "stb_image": ("core/include/stb/README.md", _table_commit("stb_image.h")),

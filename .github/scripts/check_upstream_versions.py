@@ -76,7 +76,7 @@ UPSTREAM = {
 # avoids guessing package ecosystem aliases or treating fork versions as releases.
 # An empty config uses the inventory commit; tag configs apply only without one.
 OSV = {
-    "sokol": {}, "sokol_imgui.h": {},
+    "sokol": {}, "sokol_filedialog.h": {}, "sokol_imgui.h": {},
     "stb_image": {}, "stb_image_write": {}, "stb_perlin": {},
     "stb_truetype": {}, "stb_vorbis": {},
     "miniaudio": {"tag": "{version}"},

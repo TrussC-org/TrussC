@@ -33,9 +33,17 @@ void tcApp::mousePressed(const MouseEventArgs& e) {
 }
 ```
 
-The toolbar is placed once at its parent's top center. Move it with the normal Node API. Record becomes a red Stop button while recording; Play becomes a blue Stop button while playing. Open or dropping a `.jsonl` file selects a recording, and hovering over its filename shows the full path. Toolbar Stop (including a ring flush) immediately opens the OS save dialog. Saving moves the staging file from the data directory's `input-replay` folder to the chosen path; across volumes, it copies then deletes the staging file. Cancel deletes the staging file. Save appears only after a failed save so you can retry. Code calls to `stopRecording()` and `flush()` never open a dialog.
+The toolbar is placed once at its parent's top center. Move it with the normal Node API. Record becomes a red Stop button while recording; Play becomes a blue Stop button while playing. Open or dropping a `.jsonl` file selects a recording, and hovering over its filename shows the full path. On native platforms, Toolbar Stop (including a ring flush) immediately opens the OS save dialog. Saving moves the staging file from the data directory's `input-replay` folder to the chosen path; across volumes, it copies then deletes the staging file. Cancel deletes the staging file. Save appears only after a failed save so you can retry. Code calls to `stopRecording()` and `flush()` never open a dialog.
 
-The save dialog adds `.jsonl` when the name has no matching extension, before asking to overwrite an existing file. Extension matching ignores case.
+On native platforms, The save dialog adds `.jsonl` when the name has no matching extension, before asking to overwrite an existing file. Extension matching ignores case.
+
+On Web, toolbar Stop uses `saveFileDialogAsync`: Chromium opens a save picker, while Firefox and Safari download the recording. The in-memory source stays available for Play. Cancel or failure keeps it for a Save retry. Extension filters are unavailable on Web; Open reads a file into memory. Browser pickers need an input event. To save a recording written by your code, call from a key handler:
+
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save recording", "", "session.jsonl", [](const FileDialogResult&) {});
+}
+```
 
 ## Record input to a file or ring
 
@@ -53,7 +61,7 @@ replay->startRecording(inputreplay::RecordingMode::Ring, chrono::seconds(30));
 replay->flush("last-30-seconds.jsonl");
 ```
 
-[example-ringRecording](example-ringRecording) catches a bug where a fast drag slips the ball through a wall, saves it automatically, and reproduces it on playback.
+[example-ringRecording](example-ringRecording) catches a bug where a fast drag slips the ball through a wall, saves it automatically, and reproduces it on playback. On Web, a caught recording is saved through the browser; use R, then Open → Play to replay the saved file.
 
 `isRecording()` reports either mode. `getRecordedCount()` counts input events, excluding headers, marks, and end records. In ring mode it counts only retained input. Each Toolbar records only its own window, including toolbar clicks. Injected events are omitted.
 
