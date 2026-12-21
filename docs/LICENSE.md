@@ -100,7 +100,7 @@ These libraries are only included if you use the corresponding addon.
 |---------|---------|----------------------|----------|---------|---------------------|-------|
 | **Dear ImGui** | 1.93.0 (owned test engine configuration + TrussC widget value hooks, see [TRUSSC_MODIFICATIONS.md](../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md)) | `addons/tcxImGui/src/imgui/` | https://github.com/ocornut/imgui | MIT | Omar Cornut | tcxImGui |
 | **sokol_imgui.h** | commit `ca779ed` (+ TrussC multi-context and GPU buffer growth patches) | `addons/tcxImGui/src/sokol_imgui.h` | https://github.com/floooh/sokol | zlib License | Andre Weissflog | tcxImGui |
-| **mbedTLS** | 3.6.7 | `addons/tcxTls/CMakeLists.txt` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 or GPL-2.0-or-later (dual-licensed) | Arm Limited | tcxTls |
+| **mbedTLS** | 4.1.2 | `addons/tcxTls/CMakeLists.txt` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 or GPL-2.0-or-later (dual-licensed) | Arm Limited | tcxTls |
 | **libcurl** | 8.23.0 (Windows; macOS/Linux use system libcurl; see [PROVENANCE.md](../addons/tcxCurl/PROVENANCE.md)) | `addons/tcxCurl/CMakeLists.txt` | https://github.com/curl/curl | curl License (MIT-style) | Daniel Stenberg and contributors | tcxCurl |
 | **libremidi** | 5.4.3 | `addons/tcxMidi/CMakeLists.txt` | https://github.com/celtera/libremidi | BSD 2-Clause (parts from RtMidi: MIT) | Jean-Michaël Celerier | tcxMidi |
 | **Box2D** | 2.4.2 | `addons/tcxBox2d/CMakeLists.txt` | https://github.com/erincatto/box2d | MIT | Erin Catto | tcxBox2d |
@@ -222,7 +222,7 @@ See each source file's SPDX identifiers for the applicable license.
 
 ### Apache-2.0 / GPL-2.0-or-later (mbedTLS)
 
-mbedTLS is dual-licensed. You may choose either Apache-2.0 or GPL-2.0-or-later.
+Mbed TLS v4.1.2 includes its TF-PSA-Crypto v1.1.2 submodule. Both are dual-licensed. You may choose either Apache-2.0 or GPL-2.0-or-later.
 
 For commercial projects, Apache-2.0 is typically preferred as it has fewer restrictions.
 

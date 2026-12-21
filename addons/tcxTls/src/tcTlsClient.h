@@ -15,8 +15,6 @@
 struct mbedtls_ssl_context;
 struct mbedtls_ssl_config;
 struct mbedtls_x509_crt;
-struct mbedtls_ctr_drbg_context;
-struct mbedtls_entropy_context;
 
 namespace tcx::websocket {
 class Client;

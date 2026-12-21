@@ -62,8 +62,8 @@ UPSTREAM = {
     "dr_wav": {"skip": "bundled in miniaudio.h; updated together with miniaudio"},
     "dr_mp3": {"skip": "bundled in miniaudio.h; updated together with miniaudio"},
     "dr_flac": {"skip": "bundled in miniaudio.h; updated together with miniaudio"},
-    # docs/architecture/SECURITY_NOTES.md: tcxTls tracks the mbedTLS 3.6 LTS branch.
-    "mbedTLS": {"series": "3.6"},
+    # docs/architecture/SECURITY_NOTES.md: tcxTls tracks the mbedTLS 4.1 LTS branch.
+    "mbedTLS": {"series": "4.1"},
     # addons/tcxLua/README.md: sol2 does not support Lua 5.5 yet.
     "Lua": {"series": "5.4"},
     # tcxBox2d is frozen on v2; tcxBox2d3 tracks v3 separately.
@@ -86,7 +86,7 @@ OSV = {
     "LZ4": {"tag": "v{version}"}, "Highway": {}, "earcut.hpp": {},
     "sokol-shdc (sokol-tools-bin)": {},
     "Dear ImGui": {"tag": "v{version}"},
-    "mbedTLS": {"tag": "v{version}"},
+    "mbedTLS": {"tag": "v{version}", "submodules": {"tf-psa-crypto": "TF-PSA-Crypto"}},
     "libcurl": {"tag": "curl-{version_underscored}"},
     "libremidi": {"tag": "v{version}"}, "Box2D": {"tag": "v{version}"},
     "Box2D v3": {"tag": "v{version}"},
@@ -134,6 +134,22 @@ def osv_commit(row, cfg):
     return sha
 
 
+def osv_submodule_commit(row, commit, path):
+    """Resolve a submodule at the immutable parent pin, never at its branch tip."""
+    url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (
+        row["slug"], urllib.parse.quote(path, safe=""), commit)
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=OSV_TIMEOUT) as response:
+        data = json.load(response)
+    sha = data.get("sha", "")
+    if not data.get("submodule_git_url") or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("invalid resolved submodule commit")
+    return sha
+
+
 def check_osv(rows):
     """Return (row, state, IDs/reason) for every entry. Never copy advisory text.
 
@@ -157,6 +173,15 @@ def check_osv(rows):
             continue
         pending.append(row)
         queries.append({"commit": commit})
+        for path, name in cfg.get("submodules", {}).items():
+            child = dict(row, name=name, version=None, commit=None)
+            try:
+                child["commit"] = osv_submodule_commit(row, commit, path)
+            except Exception:
+                results.append((child, "error", "could not resolve bundled submodule pin for OSV"))
+                continue
+            pending.append(child)
+            queries.append({"commit": child["commit"]})
     if not queries:
         return results
     try:

@@ -264,6 +264,28 @@ class UpstreamTests(unittest.TestCase):
             results = check.check_osv([row("libcurl")])
         self.assertEqual(results[0][1], "error")
 
+    def test_mbedtls_lts_and_crypto_submodule_osv(self):
+        self.assertEqual(check.UPSTREAM["mbedTLS"]["series"], "4.1")
+        current = row("mbedTLS", version="4.1.2", commit="a" * 40)
+        responses = [io.BytesIO(json.dumps({"sha": "b" * 40,
+                     "submodule_git_url": "https://github.com/Mbed-TLS/TF-PSA-Crypto.git"}).encode()),
+                     io.BytesIO(b'{"results": [{}, {}]}')]
+        with patch.object(check.urllib.request, "urlopen", side_effect=responses) as call:
+            results = check.check_osv([current])
+        self.assertEqual(call.call_args_list[0].args[0].full_url,
+                         "https://api.github.com/repos/owner/library/contents/tf-psa-crypto?ref=" + "a" * 40)
+        payload = json.loads(call.call_args_list[1].args[0].data)
+        self.assertEqual(payload, {"queries": [{"commit": "a" * 40}, {"commit": "b" * 40}]})
+        self.assertEqual([(r["name"], state) for r, state, _ in results],
+                         [("mbedTLS", "checked"), ("TF-PSA-Crypto", "checked")])
+        for data in [{"sha": "bad", "submodule_git_url": "upstream"}, {"sha": "b" * 40}]:
+            with patch.object(check.urllib.request, "urlopen", side_effect=[
+                    io.BytesIO(json.dumps(data).encode()), io.BytesIO(b'{"results": [{}]}')]):
+                results = check.check_osv([current])
+            self.assertTrue(any(r["name"] == "TF-PSA-Crypto" and state == "error"
+                                for r, state, _ in results))
+            self.assertIn("incomplete", "\n".join(check.osv_report(results)))
+
     def test_osv_fingerprint_tracks_advisories_and_version(self):
         current = row("earcut.hpp", version=None, commit="a" * 40)
         def report(ids, pin=current):

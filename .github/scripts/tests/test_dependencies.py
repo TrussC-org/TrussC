@@ -65,9 +65,18 @@ class DependencyTests(unittest.TestCase):
                 errors = self.errors(rows)
                 self.assertTrue(any("no row" in e for e in errors), victim["name"])
 
+    def test_mbedtls_requires_recursive_submodules(self):
+        path = "addons/tcxTls/CMakeLists.txt"
+        text = deps.read(str(ROOT), path)
+        for old, new in [("tf-psa-crypto framework", "framework"),
+                         ("GIT_SUBMODULES_RECURSE TRUE", "GIT_SUBMODULES_RECURSE FALSE")]:
+            with self.subTest(setting=old):
+                errors = self.errors(changes={path: text.replace(old, new)})
+                self.assertTrue(any("requires tf-psa-crypto" in e for e in errors))
+
     def test_release_tag_and_archive_url_mismatches(self):
         cases = [
-            ("mbedTLS", "addons/tcxTls/CMakeLists.txt", "v3.6.7", "v3.6.8"),
+            ("mbedTLS", "addons/tcxTls/CMakeLists.txt", "v4.1.2", "v4.1.3"),
             ("libcurl", "addons/tcxCurl/CMakeLists.txt", "8_23_0", "8_24_0"),
             ("libremidi", "addons/tcxMidi/CMakeLists.txt", "v5.4.3", "v5.4.4"),
             ("Box2D v3", "addons/tcxBox2d3/CMakeLists.txt", "v3.2.0", "v3.2.1"),
@@ -219,7 +228,7 @@ class DependencyTests(unittest.TestCase):
     def test_branch_mismatch_and_missing_pin(self):
         self.assertTrue(any("branch `wrong`" in e for e in self.errors(self.change_row("HAP", branch="wrong"))))
         path = "addons/tcxTls/CMakeLists.txt"
-        text = deps.read(str(ROOT), path).replace("GIT_TAG v3.6.7", "")
+        text = deps.read(str(ROOT), path).replace("GIT_TAG v4.1.2", "")
         self.assertTrue(any("no GIT_TAG" in e for e in self.errors(changes={path: text})))
 
     def test_comments_case_and_literal_arguments(self):
@@ -249,7 +258,7 @@ fetchcontent_declare(real
         for pin, should_fail in [("abcdef012345", False), ("abc", True), ("abcdef0-branch", True), ("1234567", True)]:
             with self.subTest(pin=pin):
                 rows = self.change_row("mbedTLS", version=None, commit="abcdef0")
-                errors = self.errors(rows, {path: text.replace("v3.6.7", pin)})
+                errors = self.errors(rows, {path: text.replace("v4.1.2", pin)})
                 self.assertEqual(any("fetches" in e for e in errors), should_fail)
 
     def test_untracked_cmake_files_are_scanned_without_staging(self):
@@ -296,7 +305,7 @@ fetchcontent_declare(real
             inventory = "\n".join(line for line in inventory.splitlines() if not line.startswith("| **cgltf**")) + "\n"
             license_path.write_text(inventory, encoding="utf-8")
             for path, old, new in [
-                ("addons/tcxTls/CMakeLists.txt", "v3.6.7", "v3.6.8"),
+                ("addons/tcxTls/CMakeLists.txt", "v4.1.2", "v4.1.3"),
                 ("addons/tcxCurl/CMakeLists.txt", "8_23_0", "8_24_0"),
                 ("core/include/stb/README.md", "6e9f34d", "0000000"),
             ]:

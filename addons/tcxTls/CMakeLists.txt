@@ -11,23 +11,33 @@ include(FetchContent)
 FetchContent_Declare(
     mbedtls
     GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git
-    # LTS branch. Keep on 3.6.x for security updates; pre-3.6 lacks several CVE
-    # fixes (e.g. CVE-2024-23744, CVE-2024-28755). v3.6.3..v3.6.7 add many more
-    # TLS/DTLS handshake, timing-side-channel and memory-safety fixes.
-    GIT_TAG v3.6.7
+    # Mbed TLS 4.1 LTS is supported until March 2029.
+    GIT_TAG v4.1.2
+    GIT_SUBMODULES tf-psa-crypto framework
+    GIT_SUBMODULES_RECURSE TRUE
 )
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(DISABLE_PACKAGE_CONFIG_AND_INSTALL ON CACHE BOOL "" FORCE)
-# The upstream self-test code counts ECC operations in unsynchronized globals,
-# even during ordinary handshakes. Omit those diagnostics in threaded clients.
+# TLS/X.509 configuration stays in Mbed TLS; crypto/platform options belong
+# to TF-PSA-Crypto in 4.x.
 if(NOT MBEDTLS_USER_CONFIG_FILE)
     set(MBEDTLS_USER_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mbedtls_user_config.h"
         CACHE FILEPATH "Mbed TLS user configuration" FORCE)
 endif()
+# The crypto self-test counters are process-global; omit them in threaded clients.
+if(NOT TF_PSA_CRYPTO_USER_CONFIG_FILE)
+    set(TF_PSA_CRYPTO_USER_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tfpsacrypto_user_config.h"
+        CACHE FILEPATH "TF-PSA-Crypto user configuration" FORCE)
+endif()
 include("${CMAKE_CURRENT_LIST_DIR}/../../core/cmake/tc_fetch_quiet.cmake")
 tc_fetch_quiet(mbedtls)
+target_include_directories(tfpsacrypto PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(tfpsacrypto PUBLIC Threads::Threads)
+endif()
 
 # Embed the Mozilla CA bundle as a generated .cpp: Windows adds it to ROOT,
 # and POSIX uses it as a fallback when no OS bundle file can be loaded.
@@ -68,7 +78,7 @@ add_library(${ADDON_NAME} STATIC ${ADDON_SOURCES} ${ADDON_HEADERS} ${_GEN_CPP})
 add_library(tc::tcxTls ALIAS ${ADDON_NAME})
 
 target_include_directories(${ADDON_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(${ADDON_NAME} PUBLIC TrussC PRIVATE mbedtls mbedx509 mbedcrypto)
+target_link_libraries(${ADDON_NAME} PUBLIC TrussC PRIVATE mbedtls mbedx509 tfpsacrypto)
 if(WIN32)
     # Needed for CertOpenSystemStoreW / CertEnumCertificatesInStore.
     target_link_libraries(${ADDON_NAME} PRIVATE crypt32)

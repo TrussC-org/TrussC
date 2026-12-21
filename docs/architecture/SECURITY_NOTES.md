@@ -113,7 +113,7 @@ Never ship `setVerifyNone()` to end users — it silently allows MITM.
 
 ### Upstream mbedTLS version
 
-`tcxTls` pins mbedTLS to the v3.6.x LTS branch via FetchContent. When bumping
+`tcxTls` pins mbedTLS to the v4.1.x LTS branch via FetchContent. When bumping
 to a newer patch release, also update its row in [LICENSE.md](../LICENSE.md#third-party-libraries) (the one
 list of third-party versions; `.github/scripts/check_dependencies.py` checks it in CI).
 

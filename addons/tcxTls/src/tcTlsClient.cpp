@@ -5,13 +5,12 @@
 #include "tcTlsClient.h"
 #include <mutex>
 #include "tcTlsCaInternal.h"
+#include "tcTlsCryptoInternal.h"
 #include "tc/network/tcSocketInternal.h"
 #include "tc/utils/tcLog.h"
 #include "tc/events/tcCoreEvents.h"
 
 #include <mbedtls/ssl.h>
-#include <mbedtls/entropy.h>
-#include <mbedtls/ctr_drbg.h>
 #include <mbedtls/x509_crt.h>
 #include <mbedtls/error.h>
 #include <mbedtls/net_sockets.h>
@@ -49,32 +48,27 @@ inline constexpr std::streamsize kMaxCaPemBytes = 16 * 1024 * 1024;
 // TLS Context Structure (PIMPL)
 // =============================================================================
 struct Client::TlsContext {
+    psa_status_t cryptoStatus;
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config conf;
     mbedtls_x509_crt cacert;
-    mbedtls_ctr_drbg_context ctr_drbg;
-    mbedtls_entropy_context entropy;
 
     TlsContext() {
+        cryptoStatus = tls_internal::initializeCrypto();
         mbedtls_ssl_init(&ssl);
         mbedtls_ssl_config_init(&conf);
         mbedtls_x509_crt_init(&cacert);
-        mbedtls_ctr_drbg_init(&ctr_drbg);
-        mbedtls_entropy_init(&entropy);
     }
 
     ~TlsContext() {
         mbedtls_ssl_free(&ssl);
         mbedtls_ssl_config_free(&conf);
         mbedtls_x509_crt_free(&cacert);
-        mbedtls_ctr_drbg_free(&ctr_drbg);
-        mbedtls_entropy_free(&entropy);
     }
 };
 
 // The TCP run retains this object. No TLS operation resolves a handle's State.
 struct Client::TlsTransport : TcpClient::Transport {
-    TlsTransport();
     std::unique_ptr<TlsContext> ctx_ = std::make_unique<TlsContext>();
     std::string hostname_;
     bool verifyNone_ = false;
@@ -153,25 +147,10 @@ static int mbedtls_net_recv_callback(void* ctx, unsigned char* buf, size_t len) 
 }
 
 // =============================================================================
-// Constructor / Destructor
-// =============================================================================
-Client::TlsTransport::TlsTransport() {
-
-    // Initialize random number generator
-    const char* pers = "trussc_tls_client";
-    int ret = mbedtls_ctr_drbg_seed(&ctx_->ctr_drbg, mbedtls_entropy_func,
-                                     &ctx_->entropy,
-                                     reinterpret_cast<const unsigned char*>(pers),
-                                     strlen(pers));
-    if (ret != 0) {
-        logError() << "TlsClient: Failed to seed random generator: " << ret;
-    }
-}
-
-// =============================================================================
 // TLS Configuration
 // =============================================================================
 bool Client::TlsTransport::setCACertificate(const std::string& pemData) {
+    if (ctx_->cryptoStatus != PSA_SUCCESS) return false;
     int ret = mbedtls_x509_crt_parse(&ctx_->cacert,
                                       reinterpret_cast<const unsigned char*>(pemData.c_str()),
                                       pemData.size() + 1);
@@ -301,6 +280,10 @@ void Client::TlsTransport::ensureDefaultCAsLoaded() {
 // Connection Management
 // =============================================================================
 bool Client::TlsTransport::connectSocket(State& st, const std::string& host, int port) {
+    if (ctx_->cryptoStatus != PSA_SUCCESS) {
+        st.notifyError("TLS crypto initialization failed", ctx_->cryptoStatus, false);
+        return false;
+    }
     resetSslContext();
     ++tlsReceiveGeneration_;
     handshakePending_ = false;
@@ -345,8 +328,6 @@ bool Client::TlsTransport::setupHandshake(State& st, const AliveToken& alive) {
         mbedtls_ssl_conf_authmode(&ctx_->conf, MBEDTLS_SSL_VERIFY_REQUIRED);
         mbedtls_ssl_conf_ca_chain(&ctx_->conf, &ctx_->cacert, nullptr);
     }
-
-    mbedtls_ssl_conf_rng(&ctx_->conf, mbedtls_ctr_drbg_random, &ctx_->ctr_drbg);
 
     // Setup SSL context
     ret = mbedtls_ssl_setup(&ctx_->ssl, &ctx_->conf);

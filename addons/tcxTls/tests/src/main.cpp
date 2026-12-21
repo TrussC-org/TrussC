@@ -10,9 +10,7 @@
 // The TLS peer is this process's own: an mbedTLS server on 127.0.0.1 with a
 // key and a self-signed certificate made at startup, so nothing leaves the
 // machine and no key is committed. The client uses setVerifyNone(). The
-// server speaks TLS 1.2 only and uses its own random generator, so it does
-// not share mbedTLS's global PSA state with the client's receive thread
-// (this mbedTLS build has no MBEDTLS_THREADING_C).
+// server speaks TLS 1.2 only. Both sides use the shared, thread-safe PSA RNG.
 //
 // Guards the invariants (#254):
 //   - connect() after the peer ended the connection reconnects, whether the
@@ -89,14 +87,12 @@
 #include <tcxWebSocket.h>
 #include "tcxTls.h"
 
-#include <mbedtls/ctr_drbg.h>
-#include <mbedtls/ecp.h>
-#include <mbedtls/entropy.h>
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
 #include "../../src/tcTlsCaInternal.h"
+#include "../../src/tcTlsCryptoInternal.h"
 #include <psa/crypto.h>
 
 #include <atomic>
@@ -324,15 +320,11 @@ static int countEntries(const char* path) {
 
 // One key, one self-signed certificate, one server config for every peer
 struct TlsServer {
-    mbedtls_entropy_context entropy;
-    mbedtls_ctr_drbg_context drbg;
     mbedtls_pk_context key;
     mbedtls_x509_crt cert;
     mbedtls_ssl_config conf;
 
     TlsServer() {
-        mbedtls_entropy_init(&entropy);
-        mbedtls_ctr_drbg_init(&drbg);
         mbedtls_pk_init(&key);
         mbedtls_x509_crt_init(&cert);
         mbedtls_ssl_config_init(&conf);
@@ -341,22 +333,23 @@ struct TlsServer {
         mbedtls_ssl_config_free(&conf);
         mbedtls_x509_crt_free(&cert);
         mbedtls_pk_free(&key);
-        mbedtls_ctr_drbg_free(&drbg);
-        mbedtls_entropy_free(&entropy);
     }
     TlsServer(const TlsServer&) = delete;
     TlsServer& operator=(const TlsServer&) = delete;
 
     bool setup() {
-        const char* pers = "tcxTls-tests";
-        if (mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
-                                  reinterpret_cast<const unsigned char*>(pers),
-                                  strlen(pers)) != 0) return false;
-
-        // EC P-256 key: quick to generate
-        if (mbedtls_pk_setup(&key, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
-            mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(key),
-                                mbedtls_ctr_drbg_random, &drbg) != 0) return false;
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attributes, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
+        psa_set_key_bits(&attributes, 256);
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT | PSA_KEY_USAGE_SIGN_HASH);
+        psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+        mbedtls_svc_key_id_t generatedKey = MBEDTLS_SVC_KEY_ID_INIT;
+        const auto status = psa_generate_key(&attributes, &generatedKey);
+        psa_reset_key_attributes(&attributes);
+        if (status != PSA_SUCCESS) return false;
+        const int copied = mbedtls_pk_copy_from_psa(generatedKey, &key);
+        psa_destroy_key(generatedKey);
+        if (copied != 0) return false;
 
         // Self-signed certificate for it
         mbedtls_x509write_cert crt;
@@ -373,8 +366,7 @@ struct TlsServer {
             mbedtls_x509write_crt_set_serial_raw(&crt, serial, sizeof(serial)) == 0 &&
             mbedtls_x509write_crt_set_validity(&crt, "20240101000000", "20991231235959") == 0) {
             // Written at the end of the buffer
-            len = mbedtls_x509write_crt_der(&crt, der, sizeof(der),
-                                            mbedtls_ctr_drbg_random, &drbg);
+            len = mbedtls_x509write_crt_der(&crt, der, sizeof(der));
         }
         mbedtls_x509write_crt_free(&crt);
         if (len <= 0) return false;
@@ -383,7 +375,6 @@ struct TlsServer {
         if (mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_SERVER,
                                         MBEDTLS_SSL_TRANSPORT_STREAM,
                                         MBEDTLS_SSL_PRESET_DEFAULT) != 0) return false;
-        mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &drbg);
         mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_2);
         return mbedtls_ssl_conf_own_cert(&conf, &cert, &key) == 0;
     }
@@ -1715,15 +1706,25 @@ int main(int argc, char** argv) {
     signal(SIGBUS, onFatalSignal);
     signal(SIGABRT, onFatalSignal);
 #endif
-    // mbedTLS starts its PSA subsystem lazily in the first TLS 1.3-capable
-    // handshake, on the client's receive thread. Start it here instead, before
-    // any thread exists: this build has no MBEDTLS_THREADING_C.
-    if (psa_crypto_init() != PSA_SUCCESS) {
-        check("psa_crypto_init()", false);
-        bail();
+    // Exercise concurrent first-use initialization and the shared PSA RNG
+    // without opening sockets or creating a window.
+    vector<thread> cryptoWorkers;
+    atomic<bool> cryptoOk{true};
+    for (int i = 0; i < 8; ++i) {
+        cryptoWorkers.emplace_back([&] {
+            Client client;
+            unsigned char bytes[32];
+            if (tcx::tls::tls_internal::initializeCrypto() != PSA_SUCCESS ||
+                psa_generate_random(bytes, sizeof(bytes)) != PSA_SUCCESS ||
+                !client.setCACertificate(tcx::tls::tls_internal::bundledCaPem())) {
+                cryptoOk = false;
+            }
+        });
     }
+    for (auto& worker : cryptoWorkers) worker.join();
+    check("concurrent Client initialization, PSA RNG and CA parsing", cryptoOk);
     testDefaultCaUnion();
-    if (g_fail || (argc == 2 && string(argv[1]) == "--default-ca-union")) {
+    if (g_fail || (argc == 2 && (string(argv[1]) == "--default-ca-union" || string(argv[1]) == "--offline"))) {
         return g_fail ? 1 : 0;
     }
 #ifdef __linux__
