@@ -4,6 +4,7 @@
 // Note: tcTexture.h and tcImage.h must be included before this file
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 #include "tcPath.h"   // for the out-of-line Path::toFillMesh() definition below
 
@@ -779,6 +780,31 @@ public:
     }
 
 private:
+    // Match Texture::draw for every sgl mesh topology, including early-return
+    // fan/loop helpers and the CPU lighting fallback. Explicit blend modes
+    // retain their existing source/color interpretation.
+    struct ScopedTextureDraw {
+        const Texture& texture;
+        bool premultiplied;
+        explicit ScopedTextureDraw(const Texture& source)
+            : texture(source), premultiplied(source.isPremultipliedAlpha() &&
+                internal::currentTarget().currentBlendMode == BlendMode::Alpha) {
+            if (premultiplied) internal::loadTemporaryPipeline(internal::activePremult());
+            texture.bind();
+        }
+        ~ScopedTextureDraw() {
+            texture.unbind();
+            if (premultiplied) internal::restoreCurrentPipeline();
+        }
+        Color color(Color value) const { return textureColor(value, premultiplied); }
+    };
+    static Color textureColor(Color value, bool premultiplied) {
+        if (premultiplied) {
+            value.r *= value.a; value.g *= value.a; value.b *= value.a;
+        }
+        return value;
+    }
+
     // CPU fallback keeps the per-draw texture and material/vertex RGBA.
     void drawWithLightingTexture(const Texture* texture) const {
         validateForDraw();
@@ -795,7 +821,8 @@ private:
         Material mat = baseMaterial;
         const Color& base = baseMaterial.getBaseColor();
 
-        if (texture) texture->bind();
+        std::optional<ScopedTextureDraw> textureDraw;
+        if (texture) textureDraw.emplace(*texture);
         if (internal::isLineMesh(mode_)) sgl_begin_lines();
         else sgl_begin_triangles();
 
@@ -812,7 +839,8 @@ private:
             const Color color = materialVertexColor(idx);
             mat.setBaseColor(Color(base.r * color.r, base.g * color.g,
                                    base.b * color.b, base.a * color.a));
-            const Color litColor = calculateLighting(worldPos, worldNormal, mat);
+            Color litColor = calculateLighting(worldPos, worldNormal, mat);
+            if (textureDraw) litColor = textureDraw->color(litColor);
 
             if (texture) {
                 const Vec2 uv = vertexTexCoord(idx);
@@ -836,7 +864,6 @@ private:
         }
 
         sgl_end();
-        if (texture) texture->unbind();
     }
 
 public:
@@ -858,7 +885,7 @@ public:
         Color defColor = getColor();
 
         // Enable texture
-        texture.bind();
+        const ScopedTextureDraw textureDraw(texture);
 
         // Start sokol_gl draw mode
         switch (mode_) {
@@ -870,8 +897,7 @@ public:
                 break;
             case PrimitiveMode::TriangleFan:
                 // sokol_gl doesn't have triangle_fan, use triangles instead
-                drawTriangleFanWithTexture(useColors, useIndices, defColor, texture);
-                texture.unbind();
+                drawTriangleFanWithTexture(useColors, useIndices, defColor, textureDraw.premultiplied);
                 return;
             case PrimitiveMode::Lines:
                 sgl_begin_lines();
@@ -881,8 +907,7 @@ public:
                 break;
             case PrimitiveMode::LineLoop:
                 // sokol_gl doesn't have line_loop, use line_strip + close
-                drawLineLoopWithTexture(useColors, useIndices, defColor, texture);
-                texture.unbind();
+                drawLineLoopWithTexture(useColors, useIndices, defColor, textureDraw.premultiplied);
                 return;
             case PrimitiveMode::Points:
                 sgl_begin_points();
@@ -893,7 +918,7 @@ public:
         if (useIndices) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
-                    const Color& col = useColors ? drawVertexColor(idx) : defColor;
+                    const Color col = textureDraw.color(useColors ? drawVertexColor(idx) : defColor);
                     const Vec2& tex = vertexTexCoord(idx);
                     
                     // Use combined API: position + texture + color in one call
@@ -904,7 +929,7 @@ public:
             }
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
-                const Color& col = useColors ? drawVertexColor(i) : defColor;
+                const Color col = textureDraw.color(useColors ? drawVertexColor(i) : defColor);
                 const Vec2& tex = vertexTexCoord(i);
                 
                 // Use combined API: position + texture + color in one call
@@ -915,7 +940,6 @@ public:
         }
 
         sgl_end();
-        texture.unbind();
     }
 
     // Wireframe drawing (draw triangle edges as lines)
@@ -1095,7 +1119,7 @@ private:
 
     // Draw Triangle Fan with texture
     void drawTriangleFanWithTexture(bool useColors, bool useIndices,
-                                    const Color& defColor, const Texture& texture) const {
+                                    const Color& defColor, bool premultiplied) const {
         if (vertices_.size() < 3) return;
 
         sgl_begin_triangles();
@@ -1109,8 +1133,7 @@ private:
 
                 for (auto idx : {i0, i1, i2}) {
                     if (idx < vertices_.size()) {
-                        const Color& col = useColors
-                                          ? drawVertexColor(idx) : defColor;
+                        const Color col = textureColor(useColors ? drawVertexColor(idx) : defColor, premultiplied);
                         const Vec2& tex = vertexTexCoord(idx);
                         
                         sgl_v3f_t2f_c4f(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z,
@@ -1123,7 +1146,7 @@ private:
             // Vertices only
             for (size_t i = 1; i < vertices_.size() - 1; i++) {
                 for (size_t j : {(size_t)0, i, i + 1}) {
-                    const Color& col = useColors ? drawVertexColor(j) : defColor;
+                    const Color col = textureColor(useColors ? drawVertexColor(j) : defColor, premultiplied);
                     const Vec2& tex = vertexTexCoord(j);
                     
                     sgl_v3f_t2f_c4f(vertices_[j].x, vertices_[j].y, vertices_[j].z,
@@ -1138,7 +1161,7 @@ private:
 
     // Draw Line Loop with texture
     void drawLineLoopWithTexture(bool useColors, bool useIndices,
-                                  const Color& defColor, const Texture& texture) const {
+                                  const Color& defColor, bool premultiplied) const {
         if (vertices_.size() < 2) return;
 
         sgl_begin_line_strip();
@@ -1146,8 +1169,7 @@ private:
         if (useIndices && !indices_.empty()) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
-                    const Color& col = useColors
-                                      ? drawVertexColor(idx) : defColor;
+                    const Color col = textureColor(useColors ? drawVertexColor(idx) : defColor, premultiplied);
                     const Vec2& tex = vertexTexCoord(idx);
                     
                     sgl_v3f_t2f_c4f(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z,
@@ -1159,10 +1181,11 @@ private:
             if (!indices_.empty() && indices_[0] < vertices_.size()) {
                 auto idx = indices_[0];
                 if (useColors) {
-                    const Color color = drawVertexColor(idx);
+                    const Color color = textureColor(drawVertexColor(idx), premultiplied);
                     sgl_c4f(color.r, color.g, color.b, color.a);
                 } else {
-                    sgl_c4f(defColor.r, defColor.g, defColor.b, defColor.a);
+                    const Color color = textureColor(defColor, premultiplied);
+                    sgl_c4f(color.r, color.g, color.b, color.a);
                 }
                 
                 const Vec2 uv = vertexTexCoord(idx);
@@ -1172,7 +1195,7 @@ private:
             }
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
-                const Color& col = useColors ? drawVertexColor(i) : defColor;
+                const Color col = textureColor(useColors ? drawVertexColor(i) : defColor, premultiplied);
                 const Vec2& tex = vertexTexCoord(i);
                 
                 sgl_v3f_t2f_c4f(vertices_[i].x, vertices_[i].y, vertices_[i].z,
@@ -1180,7 +1203,7 @@ private:
                                 col.r, col.g, col.b, col.a);
             }
             // Close
-            const Color& col0 = useColors ? drawVertexColor(0) : defColor;
+            const Color col0 = textureColor(useColors ? drawVertexColor(0) : defColor, premultiplied);
             const Vec2& tex0 = vertexTexCoord(0);
             
             sgl_v3f_t2f_c4f(vertices_[0].x, vertices_[0].y, vertices_[0].z,

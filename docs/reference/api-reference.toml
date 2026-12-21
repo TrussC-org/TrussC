@@ -9945,6 +9945,103 @@ void tcApp::draw() {
 of_category = "image-texture-types"
 related = ["VideoWriter::addFrame", "VideoWriter::addFrameAt", "Texture", "FullscreenShader", "Shader"]
 
+["Fbo::setFilter"]
+description.en = "Sets both filters on every texture the Fbo uses."
+description.ja = "Fbo が使うすべてのテクスチャの縮小・拡大フィルタをまとめて設定する。"
+description.ko = "Fbo가 사용하는 모든 텍스처의 축소·확대 필터를 함께 설정한다."
+details.en = '''
+- Same values and rules as `HasTexture::setFilter`. An Fbo can rotate through several color textures; this applies the setting to all of them, and to versions allocated later.
+'''
+details.ja = '''
+- 値と規則は `HasTexture::setFilter` と同じです。Fbo は複数のカラーテクスチャを切り替えて使うことがあり、この設定はそのすべてと、あとで確保される分にも適用されます。
+'''
+details.ko = '''
+- 값과 규칙은 `HasTexture::setFilter`와 같습니다. Fbo는 여러 컬러 텍스처를 번갈아 사용할 수 있으며, 이 설정은 그 모두와 나중에 할당되는 텍스처에도 적용됩니다.
+'''
+related = ["TextureFilter", "HasTexture::setFilter", "Fbo"]
+snippet = '''
+// tcApp.h: Fbo fbo;
+void tcApp::setup() {
+    fbo.allocate(320, 180);
+    fbo.setFilter(TextureFilter::Nearest);
+}
+'''
+
+["Fbo::setMinFilter"]
+description.en = "Sets the minification filter on every texture the Fbo uses."
+description.ja = "Fbo が使うすべてのテクスチャの縮小フィルタを設定する。"
+description.ko = "Fbo가 사용하는 모든 텍스처의 축소 필터를 설정한다."
+details.en = '''
+- Same values and rules as `HasTexture::setMinFilter`. An Fbo can rotate through several color textures; this applies the setting to all of them, and to versions allocated later.
+'''
+details.ja = '''
+- 値と規則は `HasTexture::setMinFilter` と同じです。Fbo は複数のカラーテクスチャを切り替えて使うことがあり、この設定はそのすべてと、あとで確保される分にも適用されます。
+'''
+details.ko = '''
+- 값과 규칙은 `HasTexture::setMinFilter`와 같습니다. Fbo는 여러 컬러 텍스처를 번갈아 사용할 수 있으며, 이 설정은 그 모두와 나중에 할당되는 텍스처에도 적용됩니다.
+'''
+related = ["TextureFilter", "HasTexture::setMinFilter", "Fbo"]
+
+["Fbo::setMagFilter"]
+description.en = "Sets the magnification filter on every texture the Fbo uses."
+description.ja = "Fbo が使うすべてのテクスチャの拡大フィルタを設定する。"
+description.ko = "Fbo가 사용하는 모든 텍스처의 확대 필터를 설정한다."
+details.en = '''
+- Same values and rules as `HasTexture::setMagFilter`. An Fbo can rotate through several color textures; this applies the setting to all of them, and to versions allocated later.
+'''
+details.ja = '''
+- 値と規則は `HasTexture::setMagFilter` と同じです。Fbo は複数のカラーテクスチャを切り替えて使うことがあり、この設定はそのすべてと、あとで確保される分にも適用されます。
+'''
+details.ko = '''
+- 값과 규칙은 `HasTexture::setMagFilter`와 같습니다. Fbo는 여러 컬러 텍스처를 번갈아 사용할 수 있으며, 이 설정은 그 모두와 나중에 할당되는 텍스처에도 적용됩니다.
+'''
+related = ["TextureFilter", "HasTexture::setMagFilter", "Fbo"]
+
+["Fbo::setWrap"]
+description.en = "Sets both wrap modes on every texture the Fbo uses."
+description.ja = "Fbo が使うすべてのテクスチャの U・V のラップモードをまとめて設定する。"
+description.ko = "Fbo가 사용하는 모든 텍스처의 U·V 랩 모드를 함께 설정한다."
+details.en = '''
+- Same values and rules as `HasTexture::setWrap`. An Fbo can rotate through several color textures; this applies the setting to all of them, and to versions allocated later.
+'''
+details.ja = '''
+- 値と規則は `HasTexture::setWrap` と同じです。Fbo は複数のカラーテクスチャを切り替えて使うことがあり、この設定はそのすべてと、あとで確保される分にも適用されます。
+'''
+details.ko = '''
+- 값과 규칙은 `HasTexture::setWrap`와 같습니다. Fbo는 여러 컬러 텍스처를 번갈아 사용할 수 있으며, 이 설정은 그 모두와 나중에 할당되는 텍스처에도 적용됩니다.
+'''
+related = ["TextureWrap", "HasTexture::setWrap", "Fbo"]
+
+["Fbo::setWrapU"]
+description.en = "Sets the U wrap mode on every texture the Fbo uses."
+description.ja = "Fbo が使うすべてのテクスチャの U 方向のラップモードを設定する。"
+description.ko = "Fbo가 사용하는 모든 텍스처의 U 방향 랩 모드를 설정한다."
+details.en = '''
+- Same values and rules as `HasTexture::setWrapU`. An Fbo can rotate through several color textures; this applies the setting to all of them, and to versions allocated later.
+'''
+details.ja = '''
+- 値と規則は `HasTexture::setWrapU` と同じです。Fbo は複数のカラーテクスチャを切り替えて使うことがあり、この設定はそのすべてと、あとで確保される分にも適用されます。
+'''
+details.ko = '''
+- 값과 규칙은 `HasTexture::setWrapU`와 같습니다. Fbo는 여러 컬러 텍스처를 번갈아 사용할 수 있으며, 이 설정은 그 모두와 나중에 할당되는 텍스처에도 적용됩니다.
+'''
+related = ["TextureWrap", "HasTexture::setWrapU", "Fbo"]
+
+["Fbo::setWrapV"]
+description.en = "Sets the V wrap mode on every texture the Fbo uses."
+description.ja = "Fbo が使うすべてのテクスチャの V 方向のラップモードを設定する。"
+description.ko = "Fbo가 사용하는 모든 텍스처의 V 방향 랩 모드를 설정한다."
+details.en = '''
+- Same values and rules as `HasTexture::setWrapV`. An Fbo can rotate through several color textures; this applies the setting to all of them, and to versions allocated later.
+'''
+details.ja = '''
+- 値と規則は `HasTexture::setWrapV` と同じです。Fbo は複数のカラーテクスチャを切り替えて使うことがあり、この設定はそのすべてと、あとで確保される分にも適用されます。
+'''
+details.ko = '''
+- 값과 규칙은 `HasTexture::setWrapV`와 같습니다. Fbo는 여러 컬러 텍스처를 번갈아 사용할 수 있으며, 이 설정은 그 모두와 나중에 할당되는 텍스처에도 적용됩니다.
+'''
+related = ["TextureWrap", "HasTexture::setWrapV", "Fbo"]
+
 ["Fbo::allocate"]
 category = "graphics_fbo"
 keywords = ["alloc", "create", "init", "reserve", "size"]

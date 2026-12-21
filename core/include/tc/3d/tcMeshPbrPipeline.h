@@ -189,9 +189,17 @@ public:
             pd.primitive_type = SG_PRIMITIVETYPE_LINES;
             pbrRecipes_[mode][1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
         }
+        pd.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_ONE;
+        pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+        premultRecipes_[0].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+        pd.primitive_type = SG_PRIMITIVETYPE_LINES;
+        premultRecipes_[1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
     }
 
-    PipelineSelection getPipeline(bool lines = false, AlphaMode mode = AlphaMode::Opaque) {
+    PipelineSelection getPipeline(bool lines = false, AlphaMode mode = AlphaMode::Opaque,
+                                  bool premultiplied = false) {
+        if (premultiplied && mode == AlphaMode::Blend)
+            return premultRecipes_[lines ? 1 : 0].select(currentTarget());
         return pbrRecipes_[static_cast<int>(mode)][lines ? 1 : 0].select(currentTarget());
     }
 
@@ -207,7 +215,18 @@ public:
         auto& sh = wctx.shadow;
         const auto shadowGeneration = sh.storage;
 
-        const auto selection = getPipeline(isLineMesh(mesh.getMode()), wctx.currentMaterial->getAlphaMode());
+        const Texture* baseColorTexture = baseColorTextureOverride
+            ? baseColorTextureOverride : wctx.currentMaterial->getBaseColorTexture();
+        // A missing/pending explicit image overrides the material map with
+        // identity, just as an unbound texture does. Never capture zero handles.
+        if (baseColorTexture && (!baseColorTexture->isAllocated() ||
+            sg_query_view_state(baseColorTexture->getView()) != SG_RESOURCESTATE_VALID ||
+            sg_query_sampler_state(baseColorTexture->getSampler()) != SG_RESOURCESTATE_VALID)) {
+            baseColorTexture = nullptr;
+        }
+        const bool premultiplied = baseColorTexture && baseColorTexture->isPremultipliedAlpha() &&
+            currentTarget().currentBlendMode == BlendMode::Alpha;
+        const auto selection = getPipeline(isLineMesh(mesh.getMode()), wctx.currentMaterial->getAlphaMode(), premultiplied);
         sg_pipeline pip = selection.raw;
         if (!pip.id) return;
 
@@ -300,15 +319,6 @@ public:
                 bind.samplers[smpSlot]  = fallbackSampler_;
             }
         };
-        const Texture* baseColorTexture = baseColorTextureOverride
-            ? baseColorTextureOverride : pbrMat.getBaseColorTexture();
-        // A missing/pending explicit image overrides the material map with
-        // identity, just as an unbound texture does. Never capture zero handles.
-        if (baseColorTexture && (!baseColorTexture->isAllocated() ||
-            sg_query_view_state(baseColorTexture->getView()) != SG_RESOURCESTATE_VALID ||
-            sg_query_sampler_state(baseColorTexture->getSampler()) != SG_RESOURCESTATE_VALID)) {
-            baseColorTexture = nullptr;
-        }
         bindMatTex(VIEW_tc_pbr_baseColorTex,          SMP_tc_pbr_baseColorTexSmp,          baseColorTexture);
         bindMatTex(VIEW_tc_pbr_metallicRoughnessTex,  SMP_tc_pbr_metallicRoughnessTexSmp,  pbrMat.getMetallicRoughnessTexture());
         bindMatTex(VIEW_tc_pbr_emissiveTex,           SMP_tc_pbr_emissiveTexSmp,           pbrMat.getEmissiveTexture());
@@ -344,6 +354,8 @@ public:
         const Color& bc = pbrMat.getBaseColor();
         fsp.alphaParams[0] = pbrMat.getAlphaMode() == AlphaMode::Cutout ? 1.0f : 0.0f;
         fsp.alphaParams[1] = pbrMat.getAlphaCutoff();
+        fsp.alphaParams[2] = premultiplied ? 1.0f : 0.0f;
+        fsp.alphaParams[3] = premultiplied && pbrMat.getAlphaMode() == AlphaMode::Blend ? 1.0f : 0.0f;
         fsp.baseColor[0] = bc.r;
         fsp.baseColor[1] = bc.g;
         fsp.baseColor[2] = bc.b;
@@ -928,6 +940,7 @@ private:
     // --- PBR pipeline state ---
     sg_shader shader_{};
     PipelineRecipe pbrRecipes_[3][2];
+    PipelineRecipe premultRecipes_[2];
     bool shaderReady_{false};
     bool initialized_{false};
 

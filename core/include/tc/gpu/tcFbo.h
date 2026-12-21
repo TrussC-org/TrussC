@@ -467,6 +467,33 @@ public:
     Texture& getTexture() override { diagnoseActiveSampling_(); return curColorTex_(); }
     const Texture& getTexture() const override { diagnoseActiveSampling_(); return curColorTex_(); }
 
+    // Sampler state belongs to the Fbo, including snapshots already in the
+    // pool. New versions inherit these settings from colorTexture_.
+    void setMinFilter(TextureFilter filter) override {
+        colorTexture_.setMinFilter(filter);
+        for (auto& version : versionPool_) version.tex.setMinFilter(filter);
+    }
+    void setMagFilter(TextureFilter filter) override {
+        colorTexture_.setMagFilter(filter);
+        for (auto& version : versionPool_) version.tex.setMagFilter(filter);
+    }
+    void setFilter(TextureFilter filter) override {
+        colorTexture_.setFilter(filter);
+        for (auto& version : versionPool_) version.tex.setFilter(filter);
+    }
+    void setWrapU(TextureWrap wrap) override {
+        colorTexture_.setWrapU(wrap);
+        for (auto& version : versionPool_) version.tex.setWrapU(wrap);
+    }
+    void setWrapV(TextureWrap wrap) override {
+        colorTexture_.setWrapV(wrap);
+        for (auto& version : versionPool_) version.tex.setWrapV(wrap);
+    }
+    void setWrap(TextureWrap wrap) override {
+        colorTexture_.setWrap(wrap);
+        for (auto& version : versionPool_) version.tex.setWrap(wrap);
+    }
+
     // Native GL storage needs a V flip; canonical storage uses ordinary Texture drawing.
     // This applies equally to every version-pool texture.
     void draw(float x, float y) const override {

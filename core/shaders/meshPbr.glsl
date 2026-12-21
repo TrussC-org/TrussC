@@ -57,7 +57,7 @@ void main() {
 //   lightColorIntensity[i]: rgb=light color, a=intensity scalar
 //   lightAttenuation[i]:    x=constant, y=linear, z=quadratic, w=unused
 layout(binding=1) uniform fs_params {
-    vec4 alphaParams; // x=cutout enabled, y=cutoff
+    vec4 alphaParams; // x=cutout enabled, y=cutoff, z=premult input, w=premult output
     vec4 baseColor;   // rgb=albedo, a=alpha
     vec4 pbrParams;   // x=metallic, y=roughness, z=ao, w=emissiveStrength
     vec4 emissive;    // rgb=emissive color
@@ -616,6 +616,8 @@ void main() {
     // Apply PBR texture maps (each multiplies the corresponding scalar)
     if (texFlags.x > 0.5) {
         vec4 bc = texture(sampler2D(baseColorTex, baseColorTexSmp), v_uv);
+        // Lighting operates on straight albedo; Fbo texels store RGB * alpha.
+        if (alphaParams.z > 0.5) bc.rgb = bc.a > 0.0 ? bc.rgb / bc.a : vec3(0.0);
         albedo *= bc.rgb;
         alpha  *= bc.a;
     }
@@ -701,6 +703,7 @@ void main() {
     color = tonemapACES(color);
     color = pow(color, vec3(1.0 / 2.2));
 
+    if (alphaParams.w > 0.5) color *= alpha;
     frag_color = vec4(color, alpha);
 }
 @end
