@@ -3,6 +3,7 @@
 #include "../../common/tcWindowTest.h"
 #include "../../common/tcDisplayTest.h"
 #include <cstdio>
+#include <random>
 
 namespace {
 using namespace tc;
@@ -12,6 +13,121 @@ void check(const char* label, bool ok) {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", label);
     if (!ok) ++failures;
 }
+void referenceDownscaleImage(const unsigned char* src, int srcW, int srcH, int channels,
+                    std::vector<unsigned char>& dst, int dstW, int dstH) {
+    if (dstW <= 0 || dstH <= 0 || channels <= 0) throw std::runtime_error("invalid image dimensions");
+    dst.resize(size_t(dstW) * dstH * channels);
+    for (int y = 0; y < dstH; ++y) {
+        int sy0 = int(size_t(y) * srcH / dstH);
+        int sy1 = std::max(int(size_t(y + 1) * srcH / dstH), sy0 + 1);
+        for (int x = 0; x < dstW; ++x) {
+            int sx0 = int(size_t(x) * srcW / dstW);
+            int sx1 = std::max(int(size_t(x + 1) * srcW / dstW), sx0 + 1);
+            uint64_t acc[4] = {0, 0, 0, 0};
+            for (int sy = sy0; sy < sy1; ++sy) {
+                const unsigned char* p = src + (size_t(sy) * srcW + sx0) * channels;
+                for (int sx = sx0; sx < sx1; ++sx, p += channels)
+                    for (int c = 0; c < channels; ++c) acc[c] += p[c];
+            }
+            uint64_t n = uint64_t(sy1 - sy0) * (sx1 - sx0);
+            unsigned char* o = &dst[(size_t(y) * dstW + x) * channels];
+            for (int c = 0; c < channels; ++c) o[c] = (unsigned char)(acc[c] / n);
+        }
+    }
+}
+
+void downscaleChecks() {
+    std::mt19937 random(2017);
+    bool exact = true;
+    int cases = 0;
+    auto compare = [&](int width, int height, int channels, int outWidth, int outHeight, int pattern) {
+        std::vector<unsigned char> source(size_t(width) * height * channels);
+        for (auto& value : source) value = pattern < 0 ? static_cast<unsigned char>(random())
+                                                      : static_cast<unsigned char>(pattern);
+        std::vector<unsigned char> expected, actual;
+        referenceDownscaleImage(source.data(), width, height, channels, expected, outWidth, outHeight);
+        mcp::internal::downscaleImage(source.data(), width, height, channels, actual, outWidth, outHeight);
+        if (expected != actual) {
+            std::printf("box mismatch: %dx%d/%d -> %dx%d pattern=%d\n",
+                        width, height, channels, outWidth, outHeight, pattern);
+            exact = false;
+        }
+        ++cases;
+    };
+    for (int i = 0; i < 600; ++i) {
+        const int width = 1 + random() % 4000;
+        const int height = i % 5 == 0 ? 1 : 1 + random() % (i % 11 == 0 ? 4000 : 129);
+        const double ratio = i % 7 == 0 ? 1.0 : i % 7 == 1 ? 20.0 : 1.0 + (random() % 19001) / 1000.0;
+        compare(width, height, 1 + i % 4, std::max(1, int(width / ratio)),
+                std::max(1, int(height / ratio)), -1);
+    }
+    for (int channels = 1; channels <= 4; ++channels) {
+        for (int pattern : {-1, 0, 1, 127, 254, 255}) {
+            compare(1, 1, channels, 1, 1, pattern);
+            compare(1, 4000, channels, 1, 201, pattern);
+            compare(4000, 1, channels, 4000, 1, pattern);
+            compare(4000, 1, channels, 201, 1, pattern);
+            compare(257, 257, channels, 1, 1, pattern); // division fallback
+            compare(64, 64, channels, 1, 1, pattern); // reciprocal bound
+            compare(65, 65, channels, 1, 1, pattern); // just beyond bound
+            compare(19, 11, channels, 38, 22, pattern); // existing upscaling boundaries
+        }
+    }
+    // All quotient boundaries and their neighbors for every reciprocal divisor.
+    bool quotientsExact = true;
+    for (uint64_t n = 1; n <= 4096; ++n) {
+        const uint64_t multiplier = ((uint64_t(1) << 32) + n - 1) / n;
+        for (uint64_t quotient = 0; quotient <= 255; ++quotient) {
+            const uint64_t value = quotient * n;
+            for (uint64_t sum : {value, value > 0 ? value - 1 : 0, std::min(value + 1, 255 * n)})
+                quotientsExact = quotientsExact && ((sum * multiplier) >> 32) == sum / n;
+        }
+    }
+    check("box reciprocal is exact at every byte quotient boundary for n <= 4096", quotientsExact);
+    std::printf("box reference comparisons: %d cases, seed 2017\n", cases);
+    check("optimized box filter is byte-identical to old filter", exact);
+    bool invalid = true;
+    for (const auto dimensions : {std::array<int, 3>{0, 1, 4}, {1, 0, 4}, {1, 1, 0}, {-1, 1, 4}}) {
+        std::vector<unsigned char> output;
+        try {
+            const unsigned char pixel[4] = {};
+            mcp::internal::downscaleImage(pixel, 1, 1, dimensions[2], output, dimensions[0], dimensions[1]);
+            invalid = false;
+        } catch (const std::runtime_error&) {}
+    }
+    check("invalid destination dimensions/channels retain runtime_error", invalid);
+}
+
+void downscaleBenchmark() {
+    std::mt19937 random(2017);
+    for (const auto dimensions : {std::array<int, 3>{1924, 1125, 1723}, {1924, 1125, 1280},
+                                 {1924, 1125, 963}, {1600, 900, 960}}) {
+        const int width = dimensions[0], height = dimensions[1], outWidth = dimensions[2];
+        const int outHeight = std::max(1, int(std::lround(double(height) * outWidth / width)));
+        std::vector<unsigned char> source(size_t(width) * height * 4), expected, actual;
+        for (auto& value : source) value = static_cast<unsigned char>(random());
+        std::vector<double> before, after;
+        auto measure = [&](auto filter, std::vector<unsigned char>& output) {
+            const auto start = Clock::now();
+            filter(source.data(), width, height, 4, output, outWidth, outHeight);
+            return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        };
+        measure(referenceDownscaleImage, expected);
+        measure(mcp::internal::downscaleImage, actual);
+        for (int sample = 0; sample < 30; ++sample) {
+            // Alternate order to reduce cache/order bias; no timing assertion.
+            if (sample % 2 == 0) before.push_back(measure(referenceDownscaleImage, expected));
+            after.push_back(measure(mcp::internal::downscaleImage, actual));
+            if (sample % 2 != 0) before.push_back(measure(referenceDownscaleImage, expected));
+        }
+        std::sort(before.begin(), before.end()); std::sort(after.begin(), after.end());
+        const double oldMs = (before[14] + before[15]) / 2, newMs = (after[14] + after[15]) / 2;
+        std::printf("box benchmark %dx%d -> %dx%d RGBA median of 30: old=%.3f ms new=%.3f ms speedup=%.2fx\n",
+                    width, height, outWidth, outHeight, oldMs, newMs, oldMs / newMs);
+        check("benchmark output matches old box filter", expected == actual);
+    }
+}
+
 #ifndef __EMSCRIPTEN__
 using Future = std::future<mcp::internal::ReplyThunk>;
 bool ready(Future& future) { return future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
@@ -266,6 +382,7 @@ void activeTickChecks() {
     }
 }
 void unitChecks() {
+    downscaleChecks();
     getMainThreadId();
     configureMcp();
     activeTickChecks();
@@ -978,6 +1095,10 @@ struct CaptureApp : App {
 }
 TC_CORE_TEST_MAIN(int argc, char** argv) {
 #ifndef __EMSCRIPTEN__
+    if (argc > 1 && std::string(argv[1]) == "--benchmark-box") {
+        downscaleBenchmark();
+        return failures ? 1 : 0;
+    }
     if (argc > 1 && (std::string(argv[1]) == "--rate" || std::string(argv[1]) == "--rate-continuous")) {
         continuousRate = std::string(argv[1]) == "--rate-continuous";
         WindowSettings settings;

@@ -59,3 +59,13 @@ reported separately and bounded for these scenes.
 (1280, 960, 320), reporting median native capture start and complete reply
 latency (including PNG encoding and decoding). No timing threshold affects
 the verdict. Run base and head on the same display/renderer for comparison.
+
+`--unit` also compares the CPU box downscale with the original implementation
+using seed 2017: 600 random dimensions (widths 1–4000, ratios 1–20, channels
+1–4), single-row sources, constant pixels, identity/upscale boundaries, and
+boxes at and beyond the reciprocal bound. Quotient-boundary checks cover all
+reciprocal divisors through 4096.
+
+`--benchmark-box` prints old/new CPU box-filter medians for 30 samples at
+1924x1125 → 1723, 1280 and 963 pixels wide, and 1600x900 → 960. Build with
+`-O2` for comparison; timings are informational and never decide test success.
