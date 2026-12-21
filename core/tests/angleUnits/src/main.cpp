@@ -59,12 +59,12 @@ Path legacyEllipse(const Vec3& center, float radiusX, float radiusY,
 
 void testArcs() {
     Path integerCircle, explicitCircle;
-    integerCircle.arc(Vec2(0, 0), 50, 25, 0, 3); // Must compile without ambiguity.
+    integerCircle.arc(Vec2(0, 0), 50, 25, 0, 1); // Must compile without ambiguity (int literals, as in #2032).
     explicitCircle.arc(Vec2(0, 0), 50.0f, 25.0f, 0.0f, true);
     check("integer arc selects the circle overload", samePath(integerCircle, explicitCircle));
     Path circleXY, circleVec3;
-    circleXY.arc(0, 0, 50, 25, 0, 3);
-    circleVec3.arc(Vec3{0, 0, 0}, 50, 25, 0, 3);
+    circleXY.arc(0, 0, 50, 25, 0, 1);
+    circleVec3.arc(Vec3{0, 0, 0}, 50, 25, 0, 1);
     check("all circle center forms agree", samePath(integerCircle, circleXY) && samePath(integerCircle, circleVec3));
     for (bool clockwise : {true, false}) {
         for (auto span : {Vec2{0, TAU * 0.75f}, Vec2{TAU / 8, -TAU / 4}, Vec2{1, 1}}) {
