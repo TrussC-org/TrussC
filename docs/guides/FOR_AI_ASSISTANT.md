@@ -3915,6 +3915,12 @@ bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,we
 SaveResult Fbo::save(const fs::path & path) const  // Saves framebuffer contents to an image file.
 FboScope Fbo::scoped() [+1]  // Calls `Fbo::begin()` now and `Fbo::end()` automatically at scope exit, also on an early return.
 void Fbo::setDebugName(const std::string & name)  // Sets the Fbo's inspection name.
+void Fbo::setFilter(TextureFilter filter)  // Sets both filters on every texture the Fbo uses.
+void Fbo::setMagFilter(TextureFilter filter)  // Sets the magnification filter on every texture the Fbo uses.
+void Fbo::setMinFilter(TextureFilter filter)  // Sets the minification filter on every texture the Fbo uses.
+void Fbo::setWrap(TextureWrap wrap)  // Sets both wrap modes on every texture the Fbo uses.
+void Fbo::setWrapU(TextureWrap wrap)  // Sets the U wrap mode on every texture the Fbo uses.
+void Fbo::setWrapV(TextureWrap wrap)  // Sets the V wrap mode on every texture the Fbo uses.
 ```
 
 ### FileDialogResult — Contains the result of a file selection dialog.

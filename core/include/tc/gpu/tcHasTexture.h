@@ -57,15 +57,15 @@ public:
 
     // === Texture setting delegation ===
 
-    void setMinFilter(TextureFilter filter) {
+    virtual void setMinFilter(TextureFilter filter) {
         getTexture().setMinFilter(filter);
     }
 
-    void setMagFilter(TextureFilter filter) {
+    virtual void setMagFilter(TextureFilter filter) {
         getTexture().setMagFilter(filter);
     }
 
-    void setFilter(TextureFilter filter) {
+    virtual void setFilter(TextureFilter filter) {
         getTexture().setFilter(filter);
     }
 
@@ -77,15 +77,15 @@ public:
         return getTexture().getMagFilter();
     }
 
-    void setWrapU(TextureWrap wrap) {
+    virtual void setWrapU(TextureWrap wrap) {
         getTexture().setWrapU(wrap);
     }
 
-    void setWrapV(TextureWrap wrap) {
+    virtual void setWrapV(TextureWrap wrap) {
         getTexture().setWrapV(wrap);
     }
 
-    void setWrap(TextureWrap wrap) {
+    virtual void setWrap(TextureWrap wrap) {
         getTexture().setWrap(wrap);
     }
 
