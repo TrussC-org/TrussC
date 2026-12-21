@@ -62,8 +62,8 @@ UPSTREAM = {
     "dr_wav": {"skip": "bundled in miniaudio.h; updated together with miniaudio"},
     "dr_mp3": {"skip": "bundled in miniaudio.h; updated together with miniaudio"},
     "dr_flac": {"skip": "bundled in miniaudio.h; updated together with miniaudio"},
-    # docs/architecture/SECURITY_NOTES.md: tcxTls tracks the mbedTLS 3.6 LTS branch.
-    "mbedTLS": {"series": "3.6"},
+    # docs/architecture/SECURITY_NOTES.md: tcxTls tracks the mbedTLS 4.1 LTS branch.
+    "mbedTLS": {"series": "4.1"},
     # addons/tcxLua/README.md: sol2 does not support Lua 5.5 yet.
     "Lua": {"series": "5.4"},
     # tcxBox2d is frozen on v2; tcxBox2d3 tracks v3 separately.
@@ -86,7 +86,10 @@ OSV = {
     "LZ4": {"tag": "v{version}"}, "Highway": {}, "earcut.hpp": {},
     "sokol-shdc (sokol-tools-bin)": {},
     "Dear ImGui": {"tag": "v{version}"},
-    "mbedTLS": {"tag": "v{version}"},
+    "mbedTLS": {"tag": "v{version}", "bundled_commits": {
+        # Same TF-PSA-Crypto content as the v4.1.2 git submodule; the release
+        # tarball includes generated sources but has no submodule metadata.
+        "4.1.2": {"TF-PSA-Crypto": "6315e1554bc28fddeb1d8ef7646fc06a5da6aa8e"}}},
     "libcurl": {"tag": "curl-{version_underscored}"},
     "libremidi": {"tag": "v{version}"}, "Box2D": {"tag": "v{version}"},
     "Box2D v3": {"tag": "v{version}"},
@@ -157,6 +160,19 @@ def check_osv(rows):
             continue
         pending.append(row)
         queries.append({"commit": commit})
+        if "bundled_commits" in cfg:
+            bundled = cfg["bundled_commits"].get(row["version"])
+            if not bundled:
+                results.append((dict(row, name="TF-PSA-Crypto"), "error",
+                                "no bundled release commit recorded for OSV"))
+                continue
+            for name, sha in bundled.items():
+                child = dict(row, name=name, version=None, commit=sha)
+                if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                    results.append((child, "error", "invalid bundled release commit for OSV"))
+                    continue
+                pending.append(child)
+                queries.append({"commit": sha})
     if not queries:
         return results
     try:

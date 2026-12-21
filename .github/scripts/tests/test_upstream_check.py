@@ -54,9 +54,9 @@ FIXTURE_LIST = """# License
 
 ### Addons
 
-| Library | Version | Pinned / vendored in | Upstream | License | Author/Organization | Addon |
-|---------|---------|----------------------|----------|---------|---------------------|-------|
-| **mbedTLS** | 3.6.7 | `addons/tcxTls/CMakeLists.txt` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 or GPL-2.0-or-later (dual-licensed) | Arm Limited | tcxTls |
+| Library | Version | Pinned / vendored in | Upstream | License | Author/Organization | Addon | SHA-256 |
+|---------|---------|----------------------|----------|---------|---------------------|-------|---------|
+| **mbedTLS** | 4.1.2 | `addons/tcxTls/CMakeLists.txt` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 or GPL-2.0-or-later (dual-licensed) | Arm Limited | tcxTls | `392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126` |
 | **libcurl** | 8.12.1 (Windows, when no system libcurl is found) | `addons/tcxCurl/CMakeLists.txt` | https://github.com/curl/curl | curl License (MIT-style) | Daniel Stenberg and contributors | tcxCurl |
 | **tinyobjloader** | commit `966edce` (branch `release`, + 2 TrussC patches) | `addons/tcxObj/src/tiny_obj_loader.h` | https://github.com/tinyobjloader/tinyobjloader | MIT | Syoyo Fujita and contributors | tcxObj |
 | **HAP** | commit `d847f6bbd3be88575dd4ef33a877243780e3be76` (2024-07-25) | `addons/tcxHap/CMakeLists.txt` | https://github.com/Vidvox/hap | BSD 2-Clause | Tom Butterworth, Vidvox LLC | tcxHap |
@@ -94,7 +94,9 @@ class UpstreamTests(unittest.TestCase):
         self.assertFalse(by_name["branchlib"]["not_recorded"])
         self.assertEqual(by_name["sokol-shdc (sokol-tools-bin)"]["hashes"],
                          {"linux": "f1a5b91e55696d4e4f615b5d1cf524ac2636fc9a052dac6d568d448e2af86b39"})
-        self.assertEqual(by_name["mbedTLS"]["version"], "3.6.7")
+        self.assertEqual(by_name["mbedTLS"]["version"], "4.1.2")
+        self.assertEqual(by_name["mbedTLS"]["hashes"], {"archive":
+                         "392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126"})
         self.assertEqual(by_name["mbedTLS"]["slug"], "mbed-tls/mbedtls")
         self.assertEqual(by_name["libcurl"]["version"], "8.12.1")
         self.assertEqual(by_name["tinyobjloader"]["commit"], "966edce")
@@ -263,6 +265,29 @@ class UpstreamTests(unittest.TestCase):
         with patch.object(check.urllib.request, "urlopen", side_effect=TimeoutError):
             results = check.check_osv([row("libcurl")])
         self.assertEqual(results[0][1], "error")
+
+    def test_mbedtls_lts_and_bundled_crypto_osv(self):
+        self.assertEqual(check.UPSTREAM["mbedTLS"]["series"], "4.1")
+        current = row("mbedTLS", version="4.1.2", commit=None)
+        responses = [io.BytesIO(json.dumps({"sha": "a" * 40}).encode()),
+                     io.BytesIO(b'{"results": [{}, {}]}')]
+        with patch.object(check.urllib.request, "urlopen", side_effect=responses) as call:
+            results = check.check_osv([current])
+        self.assertTrue(call.call_args_list[0].args[0].full_url.endswith("/commits/v4.1.2"))
+        payload = json.loads(call.call_args_list[1].args[0].data)
+        self.assertEqual(payload, {"queries": [{"commit": "a" * 40},
+                         {"commit": "6315e1554bc28fddeb1d8ef7646fc06a5da6aa8e"}]})
+        self.assertEqual([(r["name"], state) for r, state, _ in results],
+                         [("mbedTLS", "checked"), ("TF-PSA-Crypto", "checked")])
+        for version, cfg in [("4.1.3", check.OSV["mbedTLS"]),
+                             ("4.1.2", dict(check.OSV["mbedTLS"], bundled_commits={
+                                 "4.1.2": {"TF-PSA-Crypto": "bad"}}))]:
+            with patch.dict(check.OSV, {"mbedTLS": cfg}), patch.object(
+                    check.urllib.request, "urlopen", return_value=io.BytesIO(b'{"results": [{}]}')):
+                results = check.check_osv([dict(current, version=version, commit="a" * 40)])
+            self.assertTrue(any(r["name"] == "TF-PSA-Crypto" and state == "error"
+                                for r, state, _ in results))
+            self.assertIn("incomplete", "\n".join(check.osv_report(results)))
 
     def test_osv_fingerprint_tracks_advisories_and_version(self):
         current = row("earcut.hpp", version=None, commit="a" * 40)

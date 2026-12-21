@@ -10,9 +10,9 @@
 // The TLS peer is this process's own: an mbedTLS server on 127.0.0.1 with a
 // key and a self-signed certificate made at startup, so nothing leaves the
 // machine and no key is committed. The client uses setVerifyNone(). The
-// server speaks TLS 1.2 only and uses its own random generator, so it does
-// not share mbedTLS's global PSA state with the client's receive thread
-// (this mbedTLS build has no MBEDTLS_THREADING_C).
+// Lifetime scenarios use TLS 1.2; --tls13-tickets exercises TLS 1.3 tickets
+// followed by application data, including wss://. Both sides use the shared,
+// thread-safe PSA RNG.
 //
 // Guards the invariants (#254):
 //   - connect() after the peer ended the connection reconnects, whether the
@@ -89,14 +89,13 @@
 #include <tcxWebSocket.h>
 #include "tcxTls.h"
 
-#include <mbedtls/ctr_drbg.h>
-#include <mbedtls/ecp.h>
-#include <mbedtls/entropy.h>
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/ssl.h>
+#include <mbedtls/ssl_ticket.h>
 #include <mbedtls/x509_crt.h>
 #include "../../src/tcTlsCaInternal.h"
+#include "../../src/tcTlsCryptoInternal.h"
 #include <psa/crypto.h>
 
 #include <atomic>
@@ -324,39 +323,54 @@ static int countEntries(const char* path) {
 
 // One key, one self-signed certificate, one server config for every peer
 struct TlsServer {
-    mbedtls_entropy_context entropy;
-    mbedtls_ctr_drbg_context drbg;
     mbedtls_pk_context key;
     mbedtls_x509_crt cert;
     mbedtls_ssl_config conf;
+    mbedtls_ssl_ticket_context tickets;
+    atomic<int> ticketsWritten{0};
 
     TlsServer() {
-        mbedtls_entropy_init(&entropy);
-        mbedtls_ctr_drbg_init(&drbg);
         mbedtls_pk_init(&key);
         mbedtls_x509_crt_init(&cert);
         mbedtls_ssl_config_init(&conf);
+        mbedtls_ssl_ticket_init(&tickets);
     }
     ~TlsServer() {
         mbedtls_ssl_config_free(&conf);
+        mbedtls_ssl_ticket_free(&tickets);
         mbedtls_x509_crt_free(&cert);
         mbedtls_pk_free(&key);
-        mbedtls_ctr_drbg_free(&drbg);
-        mbedtls_entropy_free(&entropy);
     }
     TlsServer(const TlsServer&) = delete;
     TlsServer& operator=(const TlsServer&) = delete;
 
-    bool setup() {
-        const char* pers = "tcxTls-tests";
-        if (mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
-                                  reinterpret_cast<const unsigned char*>(pers),
-                                  strlen(pers)) != 0) return false;
+    static int writeTicket(void* ctx, const mbedtls_ssl_session* session,
+                           unsigned char* start, const unsigned char* end,
+                           size_t* length, uint32_t* lifetime) {
+        auto& server = *static_cast<TlsServer*>(ctx);
+        int ret = mbedtls_ssl_ticket_write(&server.tickets, session, start, end, length, lifetime);
+        if (ret == 0 && *length > 0) ++server.ticketsWritten;
+        return ret;
+    }
 
-        // EC P-256 key: quick to generate
-        if (mbedtls_pk_setup(&key, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
-            mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(key),
-                                mbedtls_ctr_drbg_random, &drbg) != 0) return false;
+    static int parseTicket(void* ctx, mbedtls_ssl_session* session,
+                           unsigned char* buf, size_t length) {
+        return mbedtls_ssl_ticket_parse(&static_cast<TlsServer*>(ctx)->tickets, session, buf, length);
+    }
+
+    bool setup(bool tls13Tickets = false) {
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attributes, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
+        psa_set_key_bits(&attributes, 256);
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT | PSA_KEY_USAGE_SIGN_HASH);
+        psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+        mbedtls_svc_key_id_t generatedKey = MBEDTLS_SVC_KEY_ID_INIT;
+        const auto status = psa_generate_key(&attributes, &generatedKey);
+        psa_reset_key_attributes(&attributes);
+        if (status != PSA_SUCCESS) return false;
+        const int copied = mbedtls_pk_copy_from_psa(generatedKey, &key);
+        psa_destroy_key(generatedKey);
+        if (copied != 0) return false;
 
         // Self-signed certificate for it
         mbedtls_x509write_cert crt;
@@ -373,8 +387,7 @@ struct TlsServer {
             mbedtls_x509write_crt_set_serial_raw(&crt, serial, sizeof(serial)) == 0 &&
             mbedtls_x509write_crt_set_validity(&crt, "20240101000000", "20991231235959") == 0) {
             // Written at the end of the buffer
-            len = mbedtls_x509write_crt_der(&crt, der, sizeof(der),
-                                            mbedtls_ctr_drbg_random, &drbg);
+            len = mbedtls_x509write_crt_der(&crt, der, sizeof(der));
         }
         mbedtls_x509write_crt_free(&crt);
         if (len <= 0) return false;
@@ -383,8 +396,16 @@ struct TlsServer {
         if (mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_SERVER,
                                         MBEDTLS_SSL_TRANSPORT_STREAM,
                                         MBEDTLS_SSL_PRESET_DEFAULT) != 0) return false;
-        mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &drbg);
-        mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_2);
+        if (tls13Tickets) {
+            mbedtls_ssl_conf_min_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_3);
+            mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_3);
+            if (mbedtls_ssl_ticket_setup(&tickets, PSA_ALG_GCM, PSA_KEY_TYPE_AES, 256, 3600) != 0)
+                return false;
+            mbedtls_ssl_conf_session_tickets_cb(&conf, writeTicket, parseTicket, this);
+            mbedtls_ssl_conf_new_session_tickets(&conf, 2);
+        } else {
+            mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_2);
+        }
         return mbedtls_ssl_conf_own_cert(&conf, &cert, &key) == 0;
     }
 };
@@ -551,6 +572,112 @@ struct TlsPeer {
         reset();
     }
 };
+
+// Each server finishes sending two NewSessionTickets before it writes any
+// application data. Counting successful ticket callbacks and checking the
+// negotiated version prevents a silent TLS 1.2 / ticket-free false positive.
+// Reverting the client's ticket handling makes these receive checks fail:
+// the first ticket is reported as a fatal read error before the payload.
+static void testTls13Tickets() {
+    g_phase = "TLS 1.3 session tickets";
+    Client winsock;
+    TlsServer server;
+    const bool configured = server.setup(true);
+    check("TLS 1.3 tickets: server configuration", configured);
+    if (!configured) return;
+    int port = 0;
+    rawsocket_t listener = listenLoopback(port);
+    check("TLS 1.3 tickets: loopback listener", listener != kNoSocket);
+    if (listener == kNoSocket) return;
+
+    const string payload = "application data after two session tickets";
+    for (bool threads : {true, false}) {
+        const string name = threads ? "TLS 1.3 tickets, threaded" : "TLS 1.3 tickets, polled";
+        Client client;
+        client.setVerifyNone();
+        client.setUseThread(threads);
+        atomic<int> errors{0}, lastError{0};
+        mutex receivedMutex;
+        string received;
+        EventListener err = client.onError.listen([&](TcpErrorEventArgs& args) {
+            lastError = args.errorCode;
+            ++errors;
+        });
+        EventListener recv = client.onReceive.listen([&](TcpReceiveEventArgs& args) {
+            lock_guard<mutex> lock(receivedMutex);
+            received.append(args.data.begin(), args.data.end());
+        });
+        const int ticketsBefore = server.ticketsWritten;
+        atomic<bool> stop{false}, serverOk{false};
+        thread peerThread([&] {
+            TlsPeer peer;
+            serverOk = peer.accept(listener, server.conf, 5000) &&
+                       string(mbedtls_ssl_get_version(&peer.ssl)) == "TLSv1.3" &&
+                       server.ticketsWritten == ticketsBefore + 2 && peer.write(payload);
+            waitFor(6000, [&] { return stop.load(); });
+        });
+        const bool started = client.connect("127.0.0.1", port);
+        const bool delivered = waitFor(5000, [&] {
+            if (!threads) client.processNetwork();
+            lock_guard<mutex> lock(receivedMutex);
+            return received == payload;
+        });
+        check((name + ": application data received").c_str(), started && delivered);
+        check((name + ": TLS 1.3 stays connected without errors").c_str(),
+              client.isConnected() && client.getTlsVersion() == "TLSv1.3" && errors == 0);
+        client.disconnect();
+        stop = true;
+        peerThread.join();
+        check((name + ": peer sent two tickets before data").c_str(), serverOk);
+        if (errors) printf("  %s: TLS error code %d\n", name.c_str(), lastError.load());
+    }
+
+    // tcxWebSocket's own FakeServer is plaintext-only. Exercise its real wss
+    // transport here, using the TLS-capable peer shared with the TLS tests.
+    {
+        tcx::websocket::Client ws;
+        ws.setTlsVerifyNone();
+        atomic<int> opens{0}, errors{0}, lastError{0};
+        mutex receivedMutex;
+        string received;
+        EventListener open = ws.onOpen.listen([&] { ++opens; });
+        EventListener err = ws.onError.listen([&](TcpErrorEventArgs& args) {
+            lastError = args.errorCode;
+            ++errors;
+        });
+        EventListener msg = ws.onMessage.listen([&](tcx::websocket::EventArgs& args) {
+            lock_guard<mutex> lock(receivedMutex);
+            received += args.message;
+        });
+        const int ticketsBefore = server.ticketsWritten;
+        atomic<bool> stop{false}, serverOk{false};
+        thread peerThread([&] {
+            TlsPeer peer;
+            string frame;
+            frame.push_back(static_cast<char>(0x81)); // FIN, text, unmasked server frame
+            frame.push_back(static_cast<char>(payload.size()));
+            frame += payload;
+            serverOk = peer.accept(listener, server.conf, 5000) &&
+                       string(mbedtls_ssl_get_version(&peer.ssl)) == "TLSv1.3" &&
+                       server.ticketsWritten == ticketsBefore + 2 &&
+                       peer.write("HTTP/1.1 101 Switching Protocols\r\n\r\n") && peer.write(frame);
+            waitFor(6000, [&] { return stop.load(); });
+        });
+        const bool started = ws.connect("wss://127.0.0.1:" + to_string(port) + "/");
+        const bool delivered = waitFor(5000, [&] {
+            lock_guard<mutex> lock(receivedMutex);
+            return opens == 1 && received == payload;
+        });
+        check("wss TLS 1.3 tickets: upgrade and message received", started && delivered);
+        check("wss TLS 1.3 tickets: stays open without errors", ws.isConnected() && errors == 0);
+        ws.disconnect();
+        stop = true;
+        peerThread.join();
+        check("wss TLS 1.3 tickets: peer sent two tickets before upgrade/data", serverOk);
+        if (errors) printf("  wss TLS error code %d\n", lastError.load());
+    }
+    TC_CLOSE(listener);
+}
 
 // -----------------------------------------------------------------------------
 // Scenario
@@ -1715,17 +1842,36 @@ int main(int argc, char** argv) {
     signal(SIGBUS, onFatalSignal);
     signal(SIGABRT, onFatalSignal);
 #endif
-    // mbedTLS starts its PSA subsystem lazily in the first TLS 1.3-capable
-    // handshake, on the client's receive thread. Start it here instead, before
-    // any thread exists: this build has no MBEDTLS_THREADING_C.
-    if (psa_crypto_init() != PSA_SUCCESS) {
-        check("psa_crypto_init()", false);
-        bail();
+    // Exercise concurrent first-use initialization and the shared PSA RNG
+    // without opening sockets or creating a window.
+    vector<thread> cryptoWorkers;
+    atomic<bool> cryptoOk{true};
+    for (int i = 0; i < 8; ++i) {
+        cryptoWorkers.emplace_back([&] {
+            Client client;
+            unsigned char bytes[32];
+            if (tcx::tls::tls_internal::initializeCrypto() != PSA_SUCCESS ||
+                psa_generate_random(bytes, sizeof(bytes)) != PSA_SUCCESS ||
+                !client.setCACertificate(tcx::tls::tls_internal::bundledCaPem())) {
+                cryptoOk = false;
+            }
+        });
     }
+    for (auto& worker : cryptoWorkers) worker.join();
+    check("concurrent Client initialization, PSA RNG and CA parsing", cryptoOk);
     testDefaultCaUnion();
-    if (g_fail || (argc == 2 && string(argv[1]) == "--default-ca-union")) {
+    {
+        TlsServer ticketServer;
+        check("TLS 1.3 ticket key and server configuration (offline)", ticketServer.setup(true));
+    }
+    if (g_fail || (argc == 2 && (string(argv[1]) == "--default-ca-union" || string(argv[1]) == "--offline"))) {
         return g_fail ? 1 : 0;
     }
+    if (!completesWithin(30000, testTls13Tickets)) {
+        check("TLS 1.3 ticket regressions finished within 30 s", false);
+        bail();
+    }
+    if (g_fail || (argc == 2 && string(argv[1]) == "--tls13-tickets")) return g_fail ? 1 : 0;
 #ifdef __linux__
     // Include persistent sanitizer/runtime helpers in the thread baseline.
     std::thread([] {}).join();

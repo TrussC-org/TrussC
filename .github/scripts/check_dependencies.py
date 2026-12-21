@@ -224,7 +224,7 @@ def github_slug(url):
 
 
 def normalize_tag(tag):
-    """`v3.6.7` -> `3.6.7`, `curl-8_12_1` -> `8.12.1`, `1.2.1` stays."""
+    """`v4.1.2` -> `4.1.2`, `curl-8_12_1` -> `8.12.1`, `1.2.1` stays."""
     t = re.sub(r"^[A-Za-z][A-Za-z-]*?[-_]?(?=\d)", "", tag.strip())
     if "." not in t and "_" in t:
         t = t.replace("_", ".")
@@ -315,10 +315,15 @@ def parse_fetch_declares(text):
     for _, body, line in parse_cmake_commands(text, {"fetchcontent_declare"}):
         args = {}
         keywords = [v.upper() for v in body]
-        for k in ("GIT_REPOSITORY", "GIT_TAG", "URL", "URL_HASH"):
+        for k in ("GIT_REPOSITORY", "GIT_TAG", "URL", "URL_HASH", "GIT_SUBMODULES_RECURSE"):
             if k in keywords:
                 j = keywords.index(k)
                 args[k] = body[j + 1] if j + 1 < len(body) else ""
+        if "GIT_SUBMODULES" in keywords:
+            start = keywords.index("GIT_SUBMODULES") + 1
+            end = next((i for i in range(start, len(body))
+                        if keywords[i].startswith("GIT_") or keywords[i] in {"URL", "URL_HASH"}), len(body))
+            args["GIT_SUBMODULES"] = body[start:end]
         out.append((body[0], args, line))
     return out
 
@@ -530,7 +535,7 @@ def check(root, rows):
 def selftest(root, rows):
     """The check must catch a changed version and a removed row."""
     problems = []
-    assert normalize_tag("v3.6.7") == "3.6.7"
+    assert normalize_tag("v4.1.2") == "4.1.2"
     assert normalize_tag("curl-8_12_1") == "8.12.1"
     assert normalize_tag("1.2.1") == "1.2.1"
     assert tag_from_url("https://github.com/celtera/libremidi/archive/refs/tags/v5.4.3.tar.gz") == "v5.4.3"

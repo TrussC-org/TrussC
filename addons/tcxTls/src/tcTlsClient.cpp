@@ -5,13 +5,12 @@
 #include "tcTlsClient.h"
 #include <mutex>
 #include "tcTlsCaInternal.h"
+#include "tcTlsCryptoInternal.h"
 #include "tc/network/tcSocketInternal.h"
 #include "tc/utils/tcLog.h"
 #include "tc/events/tcCoreEvents.h"
 
 #include <mbedtls/ssl.h>
-#include <mbedtls/entropy.h>
-#include <mbedtls/ctr_drbg.h>
 #include <mbedtls/x509_crt.h>
 #include <mbedtls/error.h>
 #include <mbedtls/net_sockets.h>
@@ -36,6 +35,19 @@ namespace tcx::tls {
 
 using tls_internal::countCerts;
 
+// These statuses preserve the TLS context and require another call with the
+// same arguments. Early data is server-only (this transport is a client),
+// but keep its notification non-fatal as well. A server must consume early
+// data with mbedtls_ssl_read_early_data() before resuming its handshake.
+static bool tlsNeedsRetry(int ret) {
+    return ret == MBEDTLS_ERR_SSL_WANT_READ ||
+           ret == MBEDTLS_ERR_SSL_WANT_WRITE ||
+           ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET ||
+           ret == MBEDTLS_ERR_SSL_RECEIVED_EARLY_DATA ||
+           ret == MBEDTLS_ERR_SSL_ASYNC_IN_PROGRESS ||
+           ret == MBEDTLS_ERR_SSL_CRYPTO_IN_PROGRESS;
+}
+
 // Upper bound on CA PEM file size. Real-world OS trust stores are well
 // under 1 MB (typically ~250 KB; the embedded Mozilla bundle is ~360 KB).
 // 16 MB is generous and guards against runaway reads if the path is
@@ -49,32 +61,27 @@ inline constexpr std::streamsize kMaxCaPemBytes = 16 * 1024 * 1024;
 // TLS Context Structure (PIMPL)
 // =============================================================================
 struct Client::TlsContext {
+    psa_status_t cryptoStatus;
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config conf;
     mbedtls_x509_crt cacert;
-    mbedtls_ctr_drbg_context ctr_drbg;
-    mbedtls_entropy_context entropy;
 
     TlsContext() {
+        cryptoStatus = tls_internal::initializeCrypto();
         mbedtls_ssl_init(&ssl);
         mbedtls_ssl_config_init(&conf);
         mbedtls_x509_crt_init(&cacert);
-        mbedtls_ctr_drbg_init(&ctr_drbg);
-        mbedtls_entropy_init(&entropy);
     }
 
     ~TlsContext() {
         mbedtls_ssl_free(&ssl);
         mbedtls_ssl_config_free(&conf);
         mbedtls_x509_crt_free(&cacert);
-        mbedtls_ctr_drbg_free(&ctr_drbg);
-        mbedtls_entropy_free(&entropy);
     }
 };
 
 // The TCP run retains this object. No TLS operation resolves a handle's State.
 struct Client::TlsTransport : TcpClient::Transport {
-    TlsTransport();
     std::unique_ptr<TlsContext> ctx_ = std::make_unique<TlsContext>();
     std::string hostname_;
     bool verifyNone_ = false;
@@ -153,25 +160,10 @@ static int mbedtls_net_recv_callback(void* ctx, unsigned char* buf, size_t len) 
 }
 
 // =============================================================================
-// Constructor / Destructor
-// =============================================================================
-Client::TlsTransport::TlsTransport() {
-
-    // Initialize random number generator
-    const char* pers = "trussc_tls_client";
-    int ret = mbedtls_ctr_drbg_seed(&ctx_->ctr_drbg, mbedtls_entropy_func,
-                                     &ctx_->entropy,
-                                     reinterpret_cast<const unsigned char*>(pers),
-                                     strlen(pers));
-    if (ret != 0) {
-        logError() << "TlsClient: Failed to seed random generator: " << ret;
-    }
-}
-
-// =============================================================================
 // TLS Configuration
 // =============================================================================
 bool Client::TlsTransport::setCACertificate(const std::string& pemData) {
+    if (ctx_->cryptoStatus != PSA_SUCCESS) return false;
     int ret = mbedtls_x509_crt_parse(&ctx_->cacert,
                                       reinterpret_cast<const unsigned char*>(pemData.c_str()),
                                       pemData.size() + 1);
@@ -301,6 +293,10 @@ void Client::TlsTransport::ensureDefaultCAsLoaded() {
 // Connection Management
 // =============================================================================
 bool Client::TlsTransport::connectSocket(State& st, const std::string& host, int port) {
+    if (ctx_->cryptoStatus != PSA_SUCCESS) {
+        st.notifyError("TLS crypto initialization failed", ctx_->cryptoStatus, false);
+        return false;
+    }
     resetSslContext();
     ++tlsReceiveGeneration_;
     handshakePending_ = false;
@@ -346,8 +342,6 @@ bool Client::TlsTransport::setupHandshake(State& st, const AliveToken& alive) {
         mbedtls_ssl_conf_ca_chain(&ctx_->conf, &ctx_->cacert, nullptr);
     }
 
-    mbedtls_ssl_conf_rng(&ctx_->conf, mbedtls_ctr_drbg_random, &ctx_->ctr_drbg);
-
     // Setup SSL context
     ret = mbedtls_ssl_setup(&ctx_->ssl, &ctx_->conf);
     if (ret != 0) {
@@ -386,7 +380,7 @@ Client::TlsTransport::HandshakeStep Client::TlsTransport::performHandshake(State
     }
     if (ret == 0) {
         return HandshakeStep::Done;
-    } else if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
+    } else if (tlsNeedsRetry(ret)) {
         return HandshakeStep::InProgress;
     } else {
         char errBuf[256];
@@ -538,7 +532,11 @@ bool Client::TlsTransport::processNetworkStep(State& st, const AliveToken& alive
                 return false;
             }
             break;
-        } else if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
+        } else if (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {
+            // 4.x always signals TLS 1.3 tickets. Application data may
+            // already be buffered, so retry without waiting for the socket.
+            continue;
+        } else if (tlsNeedsRetry(ret)) {
             break;
         } else {
             // Error. As above: one caused by a local disconnect() is its to report
@@ -584,9 +582,14 @@ void Client::TlsTransport::teardown(State& st) {
 int Client::TlsTransport::writeSendStep(State& st, const void* data, size_t size, bool& forWrite, int& error) {
     std::scoped_lock lock(st.socketMutex_, tlsMutex_);
     if (!st.connected_ || st.socket_ == INVALID_SOCKET) return -2;
-    int ret = mbedtls_ssl_write(&ctx_->ssl, static_cast<const unsigned char*>(data), size);
-    if (ret == MBEDTLS_ERR_SSL_WANT_READ || ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
-        forWrite = ret == MBEDTLS_ERR_SSL_WANT_WRITE;
+    int ret;
+    do {
+        ret = mbedtls_ssl_write(&ctx_->ssl, static_cast<const unsigned char*>(data), size);
+    } while (ret == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET && st.running_);
+    if (tlsNeedsRetry(ret)) {
+        // CPU/async progress can resume on the next send step; only WANT_READ
+        // needs to wait for incoming bytes. Keep the queued buffer unchanged.
+        forWrite = ret != MBEDTLS_ERR_SSL_WANT_READ;
         return -1;
     }
     if (ret < 0) { error = ret; return -2; }
