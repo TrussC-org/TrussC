@@ -90,7 +90,8 @@ function emit(e) {
     // call them qualified as std::. Everything else is a trussc:: free function.
     // Keep Lua compatibility spellings without calling deprecated C++ wrappers.
     const viewportAlias = { getWidth: 'getViewportWidth', getHeight: 'getViewportHeight', getSize: 'getViewportSize' };
-    const callName = e.provider === 'std' ? `std::${e.name}` : `trussc::${viewportAlias[e.name] || e.name}`;
+    const jsonCompat = e.name === 'saveJson';
+    const callName = e.provider === 'std' ? `std::${e.name}` : `trussc::${(jsonCompat ? 'saveJsonFile' : viewportAlias[e.name]) || e.name}`;
     const lambdas = [];
     for (const sig of (e.signatures || [])) {
         if (sig.lua_skip) continue;               // TC_LUA_SKIP on this overload only
@@ -101,7 +102,11 @@ function emit(e) {
         if (!vs) continue;                        // unbindable arg in this overload
         const refRet = /&\s*$/.test(sig.ret || '');   // preserve reference (non-copyable) returns
         for (const v of vs) {
-            const body = `return ${callName}(${v.call});`;
+            // Preserve Lua's data-first compatibility call with the new C++ writer.
+            const args = v.call.split(', ');
+            if (jsonCompat) [args[0], args[1]] = [args[1], args[0]];
+            const callArgs = args.join(', ');
+            const body = `return ${callName}(${callArgs});`;
             lambdas.push(refRet
                 ? `[](${v.decl}) -> decltype(auto) { ${body} }`
                 : `[](${v.decl}) { ${body} }`);

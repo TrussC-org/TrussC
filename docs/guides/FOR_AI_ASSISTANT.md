@@ -2546,7 +2546,12 @@ That is the whole procedure — no linker flags, no per-addon steps. In particul
   ```
 - Window readback (screenshots, MCP captures and window recording) has four alpha levels (0, 85, 170, 255) on the RGB10A2 main window on macOS/iOS/Windows, with no effect on the opaque on-screen view; Linux GLCORE and secondary desktop windows store 8-bit alpha (Linux EGL may omit alpha), and exact alpha requires drawing into an Fbo and using `Fbo::readPixels()` or `Fbo::save()`.
 - Record video: `startRecording(path)` / `stopRecording()`
-- JSON read/write: `loadJson(path)` / `saveJson(j, path)` / `parseJson(str)` / `toJsonString(j)` (the type `Json` = nlohmann/json)
+- JSON read/write: `loadJson(path)` / `saveJsonFile(path, j)` / `parseJson(str)` / `toJsonString(j)` (the type `Json` = nlohmann/json). The data-first `saveJson` is deprecated until removal in v1.0.0. Use:
+  ```cpp
+  void tcApp::setup() {
+      saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+  }
+  ```
 - XML read/write: `Xml` (pugixml wrapper)
 - Save/restore settings: JSON + reflection (`TC_REFLECT`)
 - HTTP request: addon **tcxCurl** / OSC: addon **tcxOsc** / serial: `Serial`
@@ -2563,7 +2568,7 @@ That is the whole procedure — no linker flags, no per-addon steps. In particul
 
 All file-path parameters take `fs::path` (`std::filesystem::path`) — string literals and `std::string` convert implicitly, so just write `img.load("photo.png")` as always. `getDataPath()` also returns `fs::path`; join paths with `/` (`getDataPath("save") / "shot.png"`), not string concatenation. `setDataPathRoot()` accepts absolute roots on Windows (`C:/data`) too.
 
-The file writers (`saveTextFile`, `appendToFile`, `FileWriter::open`, `saveJson`, `Xml::save`, `Pixels::save` / `Image::save`, `setLogFile`) resolve a relative path against `getDataPath()`, use an absolute path as given, and create a missing parent folder (as `saveScreenshot()` and the recorders do). When the folder cannot be created or the file cannot be opened, they return false and log the reason. `saveTextFile`, `appendToFile`, `saveJson` and `Pixels::save` also check writing and closing the file, logging an error and returning false on failure. `saveJson` serializes first and writes in binary mode (LF on every platform); `Pixels::save` encodes in memory first. A serialization or encoding error leaves an existing file untouched. These saves write in place: a crash, power loss or full disk during writing can leave the file truncated. Apps needing crash-safe saves must handle them themselves, for example by writing a new file and renaming it.
+The file writers (`saveTextFile`, `appendToFile`, `FileWriter::open`, `saveJsonFile`, `Xml::save`, `Pixels::save` / `Image::save`, `setLogFile`) resolve a relative path against `getDataPath()`, use an absolute path as given, and create a missing parent folder (as `saveScreenshot()` and the recorders do). When the folder cannot be created or the file cannot be opened, they return false and log the reason. `saveTextFile`, `appendToFile`, `saveJsonFile` and `Pixels::save` also check writing and closing the file, logging an error and returning false on failure. `saveJsonFile` serializes first and writes in binary mode (LF on every platform); `Pixels::save` encodes in memory first. A serialization or encoding error leaves an existing file untouched. These saves write to a temporary file and then replace the destination; serialize saves to the same path because they share the temporary filename. There is no API that guarantees durability after power loss.
 
 Non-ASCII paths (Japanese filenames, `新しいフォルダー (2)`, spaces) work on every platform. Strings are UTF-8 everywhere in TrussC; on Windows that holds for paths because apps built through TrussC's CMake (`trussc_app()`, i.e. every generated project) embed an application manifest that sets the process code page to UTF-8. This needs Windows 10 version 1903 or later. On older Windows, or in an executable built with your own CMake setup, `fs::path(std::string)` decodes in the system code page (CP932 / CP1252) instead: convert with `utf8ToPath(str)`, or build paths from `u8"..."` / `L"..."` literals, `loadDialog()` results or `directory_iterator` entries.
 
@@ -3156,7 +3161,8 @@ std::string loadTextFile(const fs::path & path)  // Loads an entire file into a 
 Xml loadXml(const fs::path & path)  // Loads an XML file into an Xml object.
 std::string pathToUtf8(const fs::path & p)  // Converts a filesystem path to a UTF-8 string.
 bool removeFile(const fs::path & path)  // Removes a file or an empty directory.
-SaveResult saveJson(const Json & j, const fs::path & path, int indent = 2)  // Serializes a Json value and saves it to a file.
+SaveResult saveJson(const Json & j, const fs::path & path, int indent = 2) ⚠️deprecated  // Deprecated data-first JSON file writer; use saveJsonFile.
+SaveResult saveJsonFile(const fs::path & path, const Json & j, int indent = 2) [+1]  // Serializes a Json value and saves it to a file.
 SaveResult saveTextFile(const fs::path & path, const std::string & content)  // Saves a string as a file.
 void setDataPathRoot(const fs::path & path)  // Set the root for relative data paths.
 void setDataPathToResources() [macos,ios]  // Sets the data root to the macOS app bundle’s Resources data folder.

@@ -204,7 +204,7 @@ void tcApp::setup() {
 }
 
 void tcApp::exit() {
-    saveJson(settings, getUserDataPath("settings.json"));
+    saveJsonFile(getUserDataPath("settings.json"), settings);
 }
 ```
 
@@ -235,7 +235,7 @@ void tcApp::keyPressed(int key) {
 }
 ```
 
-The next `saveJson()` creates the folder again. Files the app still has open can block the delete on Windows; `ec` reports it.
+The next `saveJsonFile()` creates the folder again. Files the app still has open can block the delete on Windows; `ec` reports it.
 
 If the app sets another folder with `setUserDataPathRoot()`, `getUserDataPath()` returns that folder, so the reset deletes it and that is the folder to delete by hand. `remove_all` deletes everything in the folder, so give the app a folder of its own, never a shared one such as Documents:
 

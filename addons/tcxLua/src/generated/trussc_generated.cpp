@@ -735,8 +735,12 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     lua->set_function("saveFileDialogAsync", [](const std::string & title, const std::string & message, const fs::path & sourcePath, std::function<void (const FileDialogResult &)> callback) { return trussc::saveFileDialogAsync(title, message, sourcePath, callback); });
 #endif
     lua->set_function("saveJson", sol::overload(
-        [](const trussc::Json & j, const fs::path & path) { return trussc::saveJson(j, path); },
-        [](const trussc::Json & j, const fs::path & path, int indent) { return trussc::saveJson(j, path, indent); }
+        [](const trussc::Json & j, const fs::path & path) { return trussc::saveJsonFile(path, j); },
+        [](const trussc::Json & j, const fs::path & path, int indent) { return trussc::saveJsonFile(path, j, indent); }
+    ));
+    lua->set_function("saveJsonFile", sol::overload(
+        [](const fs::path & path, const trussc::Json & j) { return trussc::saveJsonFile(path, j); },
+        [](const fs::path & path, const trussc::Json & j, int indent) { return trussc::saveJsonFile(path, j, indent); }
     ));
     lua->set_function("saveScreenshot", [](const std::filesystem::path & path) { return trussc::saveScreenshot(path); });
     lua->set_function("saveScreenshotAsync", [](const fs::path & path) { return trussc::saveScreenshotAsync(path); });

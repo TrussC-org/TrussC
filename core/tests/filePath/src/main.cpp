@@ -319,7 +319,7 @@ TC_CORE_TEST_MAIN() {
         j["名前"] = "トラス";
         j["value"] = 42;
         createDirectory("設定");   // the save helpers create it too (#356)
-        check("saveJson: Japanese path", saveJson(j, "設定/データ.json").ok());
+        check("saveJsonFile: Japanese path", saveJsonFile("設定/データ.json", j).ok());
         Json k = loadJson("設定/データ.json");
         check("loadJson: values round-trip",
               k.value("value", 0) == 42 && k.value("名前", string()) == "トラス");

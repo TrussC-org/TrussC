@@ -70,7 +70,7 @@ void tcApp::testJson() {
 
     // Save to file
     string path = "/tmp/trussc_test.json";
-    if (saveJson(j, path)) {
+    if (saveJsonFile(path, j)) {
         addMessage("Saved to: " + path);
     }
 

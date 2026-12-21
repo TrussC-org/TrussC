@@ -6,7 +6,7 @@
 // macOS / Linux / Windows).
 //
 // Guards the invariants, for each of setLogFile, FileWriter::open,
-// saveTextFile, appendToFile, saveJson, Xml::save and Pixels::save:
+// saveTextFile, appendToFile, saveJsonFile, Xml::save and Pixels::save:
 //   - a relative path resolves against getDataPath(), not the working
 //     directory (the CWD is moved elsewhere for the whole run);
 //   - a missing parent folder is created;
@@ -107,10 +107,10 @@ TC_CORE_TEST_MAIN() {
             w.write("hello");
             return true;
         }},
-        {"saveJson", ".json", [](const fs::path& p) {
+        {"saveJsonFile", ".json", [](const fs::path& p) {
             Json j;
             j["v"] = 1;
-            return saveJson(j, p).ok();
+            return saveJsonFile(p, j).ok();
         }},
         {"Xml::save", ".xml", [](const fs::path& p) {
             Xml xml;

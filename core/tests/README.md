@@ -398,7 +398,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   or empty documents report failure. Headless, in `allCoreTests`.
 - `dataPathWrites/` — the core file writers share one path rule (#356):
   `setLogFile`, `FileWriter::open` (also in append mode), `saveTextFile`,
-  `appendToFile`, `saveJson`, `Xml::save` and `Pixels::save` resolve a
+  `appendToFile`, `saveJsonFile`, `Xml::save` and `Pixels::save` resolve a
   relative path against `getDataPath()` (not the working directory, which the
   test moves elsewhere), use an absolute path as given, create a missing
   parent folder, and log an Error and return false when that folder cannot be
@@ -431,11 +431,11 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   windows and reads each back: both shapes are present and nothing leaks into
   the main window. The default run is a skip; `allCoreTests fboWindowContext
   --gpu-check` needs a display (Linux/Xvfb, macOS Debug).
-- `fileSave/` — the save helpers report write errors (#274): `saveJson`
+- `fileSave/` — the save helpers report write errors (#274): `saveJsonFile`
   serializes before it opens the file, so a string that is not valid UTF-8
   returns false, logs an error and leaves the saved `{"a":1}` loadable, and it
   writes `dump()`'s bytes as they are (no CR). On Linux, `saveTextFile`,
-  `appendToFile`, `saveJson` and `Pixels::save` to `/dev/full` return false
+  `appendToFile`, `saveJsonFile` and `Pixels::save` to `/dev/full` return false
   and log an error; the normal saves (PNG / JPEG / BMP included) still return
   true with the expected bytes.
 - `audioHealth/` — audio health diagnostics (#302) on miniaudio's null

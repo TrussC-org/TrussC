@@ -46,7 +46,7 @@ void tcApp::setup() {
             -- Save to file
             -- local path = "/tmp/trussc_test.json"
             local path = "trussc_test.json"
-            if saveJson(j, path):ok() then
+            if saveJsonFile(path, j):ok() then
                 addMessage("Saved to: " .. path)
             end
 

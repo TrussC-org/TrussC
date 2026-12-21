@@ -304,7 +304,7 @@ void QuadWarp::save(const std::string& path) {
     }
     json["quadwarp"]["dst"] = dstArr;
 
-    if (!tc::saveJson(json, path)) {
+    if (!tc::saveJsonFile(path, json)) {
         tc::logError("QuadWarp") << "Cannot save to " << path;
         return;
     }

@@ -3,11 +3,11 @@
 //
 // Headless, registered in allCoreTests; exit code = pass/fail.
 //
-// - saveJson serializes before it opens the file: after {"a":1} is saved, a
-//   saveJson with a string that is not valid UTF-8 returns false, logs an
+// - saveJsonFile serializes before it opens the file: after {"a":1} is saved, a
+//   saveJsonFile with a string that is not valid UTF-8 returns false, logs an
 //   error, and loadJson still returns a == 1.
-// - saveJson writes the bytes of dump() as they are (binary mode: LF only).
-// - saveTextFile, appendToFile, saveJson and Pixels::save check the write and
+// - saveJsonFile writes the bytes of dump() as they are (binary mode: LF only).
+// - saveTextFile, appendToFile, saveJsonFile and Pixels::save check the write and
 //   the close: on Linux, writing to /dev/full returns false and logs an error.
 // - The successful paths still return true and write the expected bytes
 //   (Pixels::save writes PNG / BMP signatures; overwriting a file works).
@@ -26,6 +26,8 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <type_traits>
+#include <utility>
 
 #if defined(__APPLE__) && !TARGET_OS_IPHONE
 #include <ImageIO/ImageIO.h>
@@ -35,6 +37,21 @@ using namespace std;
 using namespace tc;
 
 namespace {
+
+template<class Path, class Value, class = void>
+struct CanSaveJsonFile : std::false_type {};
+
+template<class Path, class Value>
+struct CanSaveJsonFile<Path, Value, std::void_t<decltype(
+    saveJsonFile(std::declval<Path>(), std::declval<Value>()))>> : std::true_type {};
+
+static_assert(CanSaveJsonFile<const fs::path&, const Json&>::value);
+static_assert(CanSaveJsonFile<const char*, const Json&>::value);
+static_assert(CanSaveJsonFile<const std::string&, const Json&>::value);
+static_assert(!CanSaveJsonFile<const Json&, const fs::path&>::value,
+              "JSON must not be accepted as the file path");
+static_assert(!CanSaveJsonFile<const Json&, const Json&>::value,
+              "Even string JSON must not be accepted as the file path");
 
 static int g_fail = 0;
 static void check(const string& name, bool ok, const string& detail = "") {
@@ -56,13 +73,13 @@ static fs::path makeTestDir() {
 
 static void checkJsonKeepsFileOnSerializeError(const fs::path& dir) {
     fs::path file = dir / "settings.json";
-    check("saveJson {\"a\":1} returns true", saveJson(Json{{"a", 1}}, file).ok());
+    check("saveJsonFile {\"a\":1} returns true", saveJsonFile(file, Json{{"a", 1}}).ok());
 
     Json bad;
     bad["name"] = string("\x82\xa0");   // CP932 bytes, not valid UTF-8
     int before = g_errors;
-    check("saveJson with invalid UTF-8 returns false", !saveJson(bad, file));
-    check("saveJson with invalid UTF-8 logs an error", g_errors > before);
+    check("saveJsonFile with invalid UTF-8 returns false", !saveJsonFile(file, bad));
+    check("saveJsonFile with invalid UTF-8 logs an error", g_errors > before);
 
     Json back = loadJson(file);
     check("loadJson after the failed save still returns a == 1",
@@ -70,14 +87,19 @@ static void checkJsonKeepsFileOnSerializeError(const fs::path& dir) {
 
     // Overwrite works, and the bytes on disk are dump()'s (LF, no CR)
     Json j2{{"b", Json::array({1, 2})}};
-    check("saveJson overwrite returns true", saveJson(j2, file).ok());
+    check("saveJsonFile overwrite returns true", saveJsonFile(file, j2).ok());
     string onDisk = loadTextFile(file);
-    check("saveJson writes dump(2) byte for byte", onDisk == j2.dump(2));
-    check("saveJson writes no CR", onDisk.find('\r') == string::npos);
+    check("saveJsonFile writes dump(2) byte for byte", onDisk == j2.dump(2));
+    check("saveJsonFile writes no CR", onDisk.find('\r') == string::npos);
+
+    check("saveJsonFile object round-trips", loadJson(file) == j2);
+    Json stringValue = "a string value, not a filename";
+    check("saveJsonFile string returns true", saveJsonFile(file, stringValue).ok());
+    check("saveJsonFile string round-trips", loadJson(file) == stringValue);
 
     // Compact (indent < 0)
-    check("saveJson compact returns true", saveJson(j2, file, -1).ok());
-    check("saveJson compact writes dump()", loadTextFile(file) == j2.dump());
+    check("saveJsonFile compact returns true", saveJsonFile(file, j2, -1).ok());
+    check("saveJsonFile compact writes dump()", loadTextFile(file) == j2.dump());
 }
 
 static void checkSuccessPaths(const fs::path& dir) {
@@ -211,7 +233,7 @@ static void checkDevFull() {
           !saveTextFile("/dev/full", string(1 << 20, 'x')));
     check("saveTextFile to /dev/full (1 byte) returns false", !saveTextFile("/dev/full", "x"));
     check("appendToFile to /dev/full returns false", !appendToFile("/dev/full", "x"));
-    check("saveJson to /dev/full returns false", !saveJson(Json{{"a", 1}}, "/dev/full"));
+    check("saveJsonFile to /dev/full returns false", !saveJsonFile("/dev/full", Json{{"a", 1}}));
     Pixels px;
     px.allocate(64, 64, 4);
     check("Pixels::save to /dev/full returns false", !px.save("/dev/full"));

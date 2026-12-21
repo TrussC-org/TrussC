@@ -93,7 +93,7 @@ TC_CORE_TEST_MAIN() {
     Xml xml;
     xml.addRoot("saved");
     check(px.save("nested/image.PNG").ok(), "Pixels uses shared save entry");
-    check(saveJson(Json{{"value", 3}}, "nested/state.json").ok(), "JSON uses shared save entry");
+    check(saveJsonFile("nested/state.json", Json{{"value", 3}}).ok(), "JSON uses shared save entry");
     check(xml.save("nested/state.xml").ok(), "XML uses shared save entry");
     check(!fs::exists(dir / "nested/image.PNG.tmp") &&
           !fs::exists(dir / "nested/state.json.tmp") &&
@@ -120,7 +120,7 @@ TC_CORE_TEST_MAIN() {
         fs::create_symlink("/dev/full", fs::path(file).concat(".tmp"));
         SaveResult result;
         if (std::string(name) == "image.PNG") result = px.save(file);
-        else if (std::string(name) == "state.json") result = saveJson(Json{{"value", 4}}, file);
+        else if (std::string(name) == "state.json") result = saveJsonFile(file, Json{{"value", 4}});
         else result = xml.save(file);
         check(result.error == SaveError::NoSpace && loadTextFile(file) == previous &&
               !fs::exists(fs::path(file).concat(".tmp")), "each small-file saver preserves output on ENOSPC");

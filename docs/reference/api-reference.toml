@@ -451,7 +451,7 @@ void cleanup() override;
 
 // tcApp.cpp
 void tcApp::exit() {
-    saveJson(settings, "settings.json");   // settings: a Json member; keep this save brief
+    saveJsonFile("settings.json", settings);   // settings: a Json member; keep this save brief
 }
 void tcApp::cleanup() {
     // free audio state here: audio callbacks are already detached
@@ -14627,20 +14627,20 @@ description.ja = "nlohmann::json の値型の別名を表す。"
 description.ko = "nlohmann::json 값 타입의 별칭이다."
 details.en = '''
 - When parsing untrusted JSON yourself, limit nesting depth with the `Json::parse` callback, or avoid recursing over the result.
-- Defined as `using Json = nlohmann::json;` and used by `loadJson`, `saveJson`, `parseJson`, and `toJsonString`. Its full API is the nlohmann/json API.
+- Defined as `using Json = nlohmann::json;` and used by `loadJson`, `saveJsonFile`, `parseJson`, and `toJsonString`. Its full API is the nlohmann/json API.
 - A default-constructed `Json()` holds JSON `null`, not an empty object or array; check it with `is_null()`.
 '''
 details.ja = '''
 - 信頼できない JSON を自分で解析する場合は、`Json::parse` のコールバックでネストの深さを制限するか、結果の再帰処理を避けてください。
-- `using Json = nlohmann::json;` と定義され、`loadJson`、`saveJson`、`parseJson`、`toJsonString` が使用します。利用できる API の全体は nlohmann/json の API を参照してください。
+- `using Json = nlohmann::json;` と定義され、`loadJson`、`saveJsonFile`、`parseJson`、`toJsonString` が使用します。利用できる API の全体は nlohmann/json の API を参照してください。
 - 既定構築した `Json()` は空のオブジェクトや配列ではなく、JSON の `null` を保持します。`is_null()` で確認できます。
 '''
 details.ko = '''
 - 신뢰할 수 없는 JSON을 직접 파싱할 때는 `Json::parse` 콜백으로 중첩 깊이를 제한하거나 결과를 재귀적으로 처리하지 않도록 합니다.
-- `using Json = nlohmann::json;`으로 정의되며, `loadJson`, `saveJson`, `parseJson`, `toJsonString`에서 사용합니다. 전체 API는 nlohmann/json API를 참조하세요.
+- `using Json = nlohmann::json;`으로 정의되며, `loadJson`, `saveJsonFile`, `parseJson`, `toJsonString`에서 사용합니다. 전체 API는 nlohmann/json API를 참조하세요.
 - 기본 생성한 `Json()`은 빈 객체나 배열이 아닌 JSON `null`을 보유합니다. `is_null()`로 확인할 수 있습니다.
 '''
-related = ["parseJson", "toJsonString", "reflectToJson", "reflectFromJson", "loadJson", "saveJson", "Xml"]
+related = ["parseJson", "toJsonString", "reflectToJson", "reflectFromJson", "loadJson", "saveJsonFile", "Xml"]
 
 ["KEY_BACKSPACE"]
 keywords = ["delete back", "erase"]
@@ -53921,22 +53921,22 @@ details.ko = '''
 - 이 함수와 `getTempPath`는 기본 루트를 처음 사용할 때 캐시하고 프로세스 전체에서 공유합니다. 루트 상태는 여러 스레드의 호출에 대해 동기화됩니다.
 - `path`가 상대 경로이거나 비어 있으면 처음 사용할 때 루트 디렉터리를 생성하지만 `path`에 포함된 하위 디렉터리는 생성하지 않습니다. 생성 오류는 로그에 기록하며 경로 자체는 반환합니다. 절대 경로는 루트 초기화와 생성을 건너뜁니다.
 '''
-related = ["setUserDataPathRoot", "getTempPath", "getDataPath", "saveJson"]
+related = ["setUserDataPathRoot", "getTempPath", "getDataPath", "saveJsonFile"]
 platform_note.en = '''
 - On desktop platforms, default folders are separate from the application; whether they survive an uninstall depends on the uninstaller. On iOS and Android the folder survives app updates but is removed by an uninstall.
-- On macOS and iOS, `saveJson` and `FileWriter` refuse paths that resolve inside the app bundle and report an error directing you to `getUserDataPath`. The path getter itself does not create a root inside the bundle.
+- On macOS and iOS, `saveJsonFile` and `FileWriter` refuse paths that resolve inside the app bundle and report an error directing you to `getUserDataPath`. The path getter itself does not create a root inside the bundle.
 - During Apple-platform development, the first relative write into a data folder outside the bundle logs one notice.
 - macOS may request permission on first access to protected locations such as Desktop, Documents, Downloads, and removable or network volumes. Grant the required permission during setup for unattended installations.
 '''
 platform_note.ja = '''
 - デスクトップの既定のフォルダはアプリとは別の場所にありますが、アンインストール後も残るかどうかはアンインストーラーによります。iOS と Android ではアプリ更新後も残りますが、アンインストールすると削除されます。
-- macOS と iOS では、アプリバンドル内に解決されるパスへの書き込みを `saveJson` と `FileWriter` が拒否し、`getUserDataPath` を案内するエラーを出します。パスを返す関数自体も、バンドル内のルートは作成しません。
+- macOS と iOS では、アプリバンドル内に解決されるパスへの書き込みを `saveJsonFile` と `FileWriter` が拒否し、`getUserDataPath` を案内するエラーを出します。パスを返す関数自体も、バンドル内のルートは作成しません。
 - Apple プラットフォームでの開発中は、バンドル外のデータフォルダへ相対パスで書き込む最初の 1 回に notice を記録します。
 - macOS では、デスクトップ、書類、ダウンロード、リムーバブルまたはネットワークボリュームなどの保護された場所への初回アクセス時に、許可を求められる場合があります。無人で稼働する設置では、必要な許可を設置時に済ませてください。
 '''
 platform_note.ko = '''
 - 데스크톱의 기본 폴더는 앱과 별도의 위치에 있지만 앱 제거 후에도 남는지는 제거 프로그램에 따라 달라집니다. iOS와 Android에서는 앱 업데이트 후에도 남지만 앱을 제거하면 삭제됩니다.
-- macOS와 iOS에서는 앱 번들 안으로 해석되는 경로에 대한 쓰기를 `saveJson`과 `FileWriter`가 거부하고 `getUserDataPath`를 안내하는 오류를 출력합니다. 경로를 반환하는 함수 자체도 번들 안에 루트를 생성하지 않습니다.
+- macOS와 iOS에서는 앱 번들 안으로 해석되는 경로에 대한 쓰기를 `saveJsonFile`과 `FileWriter`가 거부하고 `getUserDataPath`를 안내하는 오류를 출력합니다. 경로를 반환하는 함수 자체도 번들 안에 루트를 생성하지 않습니다.
 - Apple 플랫폼에서 개발 중에는 번들 밖의 데이터 폴더에 상대 경로로 쓰는 첫 번째 작업에서 notice를 기록합니다.
 - macOS에서는 데스크톱, 문서, 다운로드, 이동식 또는 네트워크 볼륨 등의 보호된 위치에 처음 접근할 때 권한을 요청할 수 있습니다. 무인으로 운영하는 설치에서는 설치 시 필요한 권한을 허용하세요.
 '''
@@ -57697,7 +57697,7 @@ void tcApp::setup() {
 }
 ```
 '''
-related = ["Json", "saveJson", "parseJson", "loadTextFile", "LoadResult"]
+related = ["Json", "saveJsonFile", "parseJson", "loadTextFile", "LoadResult"]
 snippet = '''
 void tcApp::setup() {
     Json settings;
@@ -59908,36 +59908,82 @@ void tcApp::keyPressed(int) {
 
 ["saveJson"]
 category = "file"
+keywords = ["write", "deprecated"]
+description.en = "Deprecated data-first JSON file writer; use saveJsonFile."
+description.ja = "非推奨のデータ先行 JSON 保存関数。saveJsonFile を使う。"
+description.ko = "폐기 예정인 데이터 우선 JSON 저장 함수다. saveJsonFile을 사용한다."
+details.en = "Keeps the data-first argument order until removal in v1.0.0. Replace it with `saveJsonFile(path, j, indent)`."
+details.ja = "v1.0.0 で削除するまでデータ先行の引数順を維持する。`saveJsonFile(path, j, indent)` に置き換える。"
+details.ko = "v1.0.0에서 제거할 때까지 데이터 우선 인자 순서를 유지한다. `saveJsonFile(path, j, indent)`로 바꾼다."
+related = ["saveJsonFile"]
+snippet = '''
+void tcApp::setup() {
+    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+}
+'''
+
+["saveJsonFile"]
+category = "file"
 keywords = ["write", "store", "serialize"]
 description.en = "Serializes a Json value and saves it to a file."
 description.ja = "Json 値を文字列に変換してファイルへ保存する。"
 description.ko = "Json 값을 직렬화하여 파일에 저장한다."
 details.en = '''
-- Call `saveJson(j, path, indent = 2)` with the JSON value first. Nonnegative `indent` sets the number of spaces per indentation level; any negative value produces compact output.
-- Relative paths resolve through `getDataPath()`, absolute paths are used directly, and missing parent folders are created. Paths inside the app bundle on macOS and iOS return `SaveError::AccessDenied`; use `getUserDataPath()` for writable application data.
-- Returns `SaveResult`, which can be checked with `if (result)` or `result.ok()`. Serialization exceptions derived from `exception` are logged as Errors and returned as `SaveError::WriteFailed`.
-- Writes to `<file>.tmp`, checks the write, flush, and close, then renames the temporary file to replace the destination. Failures preserve the previous destination and attempt to remove a temporary file that was opened; failures are logged as Errors.
-- The temporary filename is fixed, so simultaneous saves to the same destination share it. Atomic replacement does not guarantee durability after power loss.
+- Takes an `fs::path` first, then the JSON value. `indent` defaults to 2; nonnegative values set spaces per level, and negative values produce compact output.
+- Relative paths resolve through `getDataPath()`, absolute paths are used directly, and missing parent folders are created. On macOS and iOS, app-bundle paths return `SaveError::AccessDenied`; use a writable user-data path:
+```cpp
+void tcApp::setup() {
+    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+}
+```
+- Returns `SaveResult`. Check `if (result)` or `result.ok()`. Serialization failures are logged as Errors and return `SaveError::WriteFailed` before opening the file.
+- Writes to `<file>.tmp`, checks writing, flushing and closing, then renames it over the destination. Failures preserve the previous destination and attempt to remove the opened temporary file.
+- Saves to the same destination must run sequentially because they share the temporary filename. There is no API that guarantees durability after power loss.
+```cpp
+void tcApp::setup() {
+    saveJsonFile("state.json", Json{{"count", 1}}); saveJsonFile("state.json", Json{{"count", 2}});
+}
+```
 '''
 details.ja = '''
-- JSON 値を先に指定して `saveJson(j, path, indent = 2)` と呼び出します。`indent` が 0 以上なら階層ごとの字下げのスペース数を指定し、負値ならコンパクトに出力します。
-- 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使用します。存在しない親フォルダは作成します。macOS と iOS のアプリバンドル内への書き込みは `SaveError::AccessDenied` を返すため、書き込み可能なアプリのデータには `getUserDataPath()` を使用してください。
-- `SaveResult` を返し、`if (result)` または `result.ok()` で確認できます。文字列への変換中に `exception` 派生の例外が発生すると、Error をログに出力して `SaveError::WriteFailed` を返します。
-- `<file>.tmp` に書き込み、書き込み、フラッシュ、クローズを確認してから、一時ファイルをリネームして保存先を置き換えます。失敗時は以前の保存先を保持し、一時ファイルを開いていた場合は削除を試みます。失敗は Error としてログに出力します。
-- 一時ファイル名は固定のため、同じ保存先への同時保存では同じ一時ファイルを使用します。アトミックな置き換えは、電源断後のデータの永続性を保証しません。
+- 最初に `fs::path`、次に JSON 値を渡す。`indent` の既定値は 2。0 以上は階層ごとのスペース数、負値はコンパクトな出力を指定する。
+- 相対パスは `getDataPath()` で解決し、絶対パスはそのまま使う。存在しない親フォルダは作成する。macOS と iOS のアプリバンドル内では `SaveError::AccessDenied` を返すため、書き込み可能なユーザーデータのパスを使う。
+```cpp
+void tcApp::setup() {
+    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+}
+```
+- `SaveResult` を返す。`if (result)` または `result.ok()` で確認する。文字列への変換に失敗すると、ファイルを開く前に Error を記録して `SaveError::WriteFailed` を返す。
+- `<file>.tmp` に書き込み、書き込み、フラッシュ、クローズを確認してから保存先へリネームする。失敗時は以前の保存先を保持し、開いた一時ファイルの削除を試みる。
+- 一時ファイル名を共有するため、同じ保存先への保存は順番に実行する。電源断後の永続性を保証する API はない。
+```cpp
+void tcApp::setup() {
+    saveJsonFile("state.json", Json{{"count", 1}}); saveJsonFile("state.json", Json{{"count", 2}});
+}
+```
 '''
 details.ko = '''
-- JSON 값을 먼저 지정하여 `saveJson(j, path, indent = 2)`로 호출합니다. `indent`가 0 이상이면 단계별 들여쓰기의 공백 수를 지정하며, 음수이면 압축된 형태로 출력합니다.
-- 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용합니다. 존재하지 않는 상위 폴더는 생성합니다. macOS와 iOS의 앱 번들 내부에 쓰려 하면 `SaveError::AccessDenied`를 반환하므로, 쓰기 가능한 앱 데이터에는 `getUserDataPath()`를 사용하세요.
-- `SaveResult`를 반환하며, `if (result)` 또는 `result.ok()`로 확인할 수 있습니다. 직렬화 중 `exception`에서 파생된 예외가 발생하면 Error 로그를 출력하고 `SaveError::WriteFailed`를 반환합니다.
-- `<file>.tmp`에 기록하고 쓰기, 플러시, 닫기를 확인한 뒤 임시 파일의 이름을 변경하여 저장 대상을 교체합니다. 실패하면 이전 저장 대상을 유지하고, 임시 파일을 열었다면 삭제를 시도합니다. 실패는 Error 로그로 출력합니다.
-- 임시 파일 이름이 고정되어 있으므로 같은 대상에 동시에 저장하면 같은 임시 파일을 사용합니다. 원자적 교체는 전원 차단 후 데이터의 영속성을 보장하지 않습니다.
+- 먼저 `fs::path`, 다음에 JSON 값을 전달한다. `indent` 기본값은 2다. 0 이상은 단계별 공백 수를, 음수는 압축된 출력을 지정한다.
+- 상대 경로는 `getDataPath()`로 해석하고 절대 경로는 그대로 사용한다. 없는 상위 폴더는 생성한다. macOS와 iOS의 앱 번들 내부에서는 `SaveError::AccessDenied`를 반환하므로 쓰기 가능한 사용자 데이터 경로를 사용한다.
+```cpp
+void tcApp::setup() {
+    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+}
+```
+- `SaveResult`를 반환한다. `if (result)` 또는 `result.ok()`로 확인한다. 직렬화에 실패하면 파일을 열기 전에 Error를 기록하고 `SaveError::WriteFailed`를 반환한다.
+- `<file>.tmp`에 기록하고 쓰기, 플러시, 닫기를 확인한 뒤 저장 대상으로 이름을 바꾼다. 실패하면 이전 저장 대상을 유지하고 열었던 임시 파일의 삭제를 시도한다.
+- 임시 파일명을 공유하므로 같은 대상에 저장할 때는 순서대로 실행한다. 전원 차단 후 영속성을 보장하는 API는 없다.
+```cpp
+void tcApp::setup() {
+    saveJsonFile("state.json", Json{{"count", 1}}); saveJsonFile("state.json", Json{{"count", 2}});
+}
+```
 '''
-related = ["Json", "loadJson", "toJsonString", "saveTextFile"]
+related = ["Json", "loadJson", "toJsonString", "saveTextFile", "saveJson"]
 snippet = '''
 void tcApp::setup() {
     Json settings = {{"enabled", true}, {"count", 3}};
-    auto result = saveJson(settings, getUserDataPath("settings.json"));
+    auto result = saveJsonFile(getUserDataPath("settings.json"), settings);
     if (!result) logError() << result.message;
 }
 '''
@@ -60124,7 +60170,7 @@ details.ko = '''
 - 보고되는 실패는 Error로 로그에 남기고 실패한 `SaveResult`를 반환합니다. 임시 파일을 열었다면 실패 시 삭제를 시도합니다. 같은 경로에 저장하는 작업들은 고정된 임시 파일명을 공유합니다.
 - 원자적 교체는 전원 차단 시 영속성을 보장하지 않습니다. 기존 파일에 직접 추가하려면 `appendToFile()`을 사용합니다.
 '''
-related = ["loadTextFile", "appendToFile", "saveJson", "SaveResult", "getUserDataPath", "getDataPath"]
+related = ["loadTextFile", "appendToFile", "saveJsonFile", "SaveResult", "getUserDataPath", "getDataPath"]
 snippet = '''
 void tcApp::setup() {
     auto result = saveTextFile(getUserDataPath("notes.txt"), "Hello\n");
@@ -60831,17 +60877,17 @@ description.ko = "사용자 데이터의 루트 디렉터리를 변경한다."
 details.en = '''
 - Set the root returned by `getUserDataPath`, for example to separate installations, app instances, or tests. Relative roots are resolved against the executable directory, as with `setDataPathRoot`; absolute roots are used directly.
 - The setter does not create the directory; creation occurs when `getUserDataPath` next resolves a relative or empty path. See `getUserDataPath` for shared initialization and threading rules.
-- On macOS and iOS, a root inside the app bundle is not created and `saveJson` and `FileWriter` still refuse writes there.
+- On macOS and iOS, a root inside the app bundle is not created and `saveJsonFile` and `FileWriter` still refuse writes there.
 '''
 details.ja = '''
 - 設置、アプリの複数起動、テストなどを分けるために、`getUserDataPath` が返すルートを設定します。`setDataPathRoot` と同様に、相対ルートは実行ファイルのディレクトリを基準に解決し、絶対ルートは直接使います。
 - この設定関数ではディレクトリを作成しません。次に `getUserDataPath` が相対パスまたは空のパスを解決するときに作成します。共通の初期化とスレッドの扱いは `getUserDataPath` を参照してください。
-- macOS と iOS では、アプリバンドル内のルートは作成せず、`saveJson` と `FileWriter` もその場所への書き込みを拒否します。
+- macOS と iOS では、アプリバンドル内のルートは作成せず、`saveJsonFile` と `FileWriter` もその場所への書き込みを拒否します。
 '''
 details.ko = '''
 - 설치, 앱의 여러 인스턴스, 테스트 등을 구분하기 위해 `getUserDataPath`가 반환하는 루트를 설정합니다. `setDataPathRoot`와 마찬가지로 상대 루트는 실행 파일 디렉터리를 기준으로 해석하고 절대 루트는 직접 사용합니다.
 - 이 설정 함수는 디렉터리를 생성하지 않습니다. 다음에 `getUserDataPath`가 상대 경로나 빈 경로를 해석할 때 생성합니다. 공통 초기화와 스레드 처리 규칙은 `getUserDataPath`를 참조하세요.
-- macOS와 iOS에서는 앱 번들 안의 루트를 생성하지 않으며 `saveJson`과 `FileWriter`도 해당 위치의 쓰기를 거부합니다.
+- macOS와 iOS에서는 앱 번들 안의 루트를 생성하지 않으며 `saveJsonFile`과 `FileWriter`도 해당 위치의 쓰기를 거부합니다.
 '''
 related = ["getUserDataPath", "setDataPathRoot"]
 
@@ -63334,7 +63380,7 @@ details.ko = '''
 - `indent`가 0 이상이면 단계별 들여쓰기의 공백 수를 지정하며, 음수이면 압축된 형태로 출력합니다.
 - 문자열의 잘못된 UTF-8 오류를 포함하여 직렬화 중 발생한 예외는 호출한 쪽으로 전파합니다.
 '''
-related = ["Json", "parseJson", "saveJson"]
+related = ["Json", "parseJson", "saveJsonFile"]
 snippet = '''
 void tcApp::setup() {
     Json settings = {{"enabled", true}, {"count", 3}};
@@ -73860,7 +73906,7 @@ void tcApp::setup() {
     runtime().setLogoutTimeout(5.0f);   // allow 5 seconds for the ending at logout (default 3)
 }
 void tcApp::exit() {
-    saveJson(settings, "settings.json");   // keep this short: it may run during a logout
+    saveJsonFile("settings.json", settings);   // keep this short: it may run during a logout
 }
 '''
 related = ["App::exit", "Runtime", "Runtime::events", "exitApp"]
