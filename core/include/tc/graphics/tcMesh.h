@@ -931,49 +931,22 @@ public:
             return;
         }
 
-        Color defColor = getColor();
+        const auto list = internal::meshListIndices(mode_, vertices_.size(), indices_);
         sgl_begin_lines();
-
-        if (hasIndices()) {
-            // When using indices, draw edges for each triangle
-            for (size_t i = 0; i + 2 < indices_.size(); i += 3) {
-                unsigned int i0 = indices_[i];
-                unsigned int i1 = indices_[i + 1];
-                unsigned int i2 = indices_[i + 2];
-
-                if (i0 < vertices_.size() && i1 < vertices_.size() && i2 < vertices_.size()) {
-                    sgl_c4f(defColor.r, defColor.g, defColor.b, defColor.a);
-
-                    // Edge 0-1
-                    sgl_v3f(vertices_[i0].x, vertices_[i0].y, vertices_[i0].z);
-                    sgl_v3f(vertices_[i1].x, vertices_[i1].y, vertices_[i1].z);
-
-                    // Edge 1-2
-                    sgl_v3f(vertices_[i1].x, vertices_[i1].y, vertices_[i1].z);
-                    sgl_v3f(vertices_[i2].x, vertices_[i2].y, vertices_[i2].z);
-
-                    // Edge 2-0
-                    sgl_v3f(vertices_[i2].x, vertices_[i2].y, vertices_[i2].z);
-                    sgl_v3f(vertices_[i0].x, vertices_[i0].y, vertices_[i0].z);
-                }
-            }
-        } else {
-            // Without indices, process 3 vertices at a time as triangles
-            for (size_t i = 0; i + 2 < vertices_.size(); i += 3) {
-                sgl_c4f(defColor.r, defColor.g, defColor.b, defColor.a);
-
-                // Edge 0-1
-                sgl_v3f(vertices_[i].x, vertices_[i].y, vertices_[i].z);
-                sgl_v3f(vertices_[i+1].x, vertices_[i+1].y, vertices_[i+1].z);
-
-                // Edge 1-2
-                sgl_v3f(vertices_[i+1].x, vertices_[i+1].y, vertices_[i+1].z);
-                sgl_v3f(vertices_[i+2].x, vertices_[i+2].y, vertices_[i+2].z);
-
-                // Edge 2-0
-                sgl_v3f(vertices_[i+2].x, vertices_[i+2].y, vertices_[i+2].z);
-                sgl_v3f(vertices_[i].x, vertices_[i].y, vertices_[i].z);
-            }
+        auto emit = [&](unsigned int index) {
+            const Color color = drawVertexColor(index);
+            const Vec3& vertex = vertices_[index];
+            sgl_c4f(color.r, color.g, color.b, color.a);
+            sgl_v3f(vertex.x, vertex.y, vertex.z);
+        };
+        for (size_t i = 0; i + 2 < list.size(); i += 3) {
+            const unsigned int i0 = list[i];
+            const unsigned int i1 = list[i + 1];
+            const unsigned int i2 = list[i + 2];
+            if (i0 >= vertices_.size() || i1 >= vertices_.size() || i2 >= vertices_.size()) continue;
+            emit(i0); emit(i1);
+            emit(i1); emit(i2);
+            emit(i2); emit(i0);
         }
 
         sgl_end();
@@ -1225,8 +1198,15 @@ public:
         if (invalidIndices_) {
             static OnceGate invalidIndexWarned{60.0};
             if (invalidIndexWarned.isFirstTime()) {
-                logWarning("Mesh") << "Index out of range; falling back to CPU lighting; "
-                                      "each primitive referencing an out-of-range vertex is skipped entirely";
+                const auto badIndex = std::find_if(indices_.begin(), indices_.end(),
+                    [&](unsigned int index) { return index >= vertices_.size(); });
+                // The cached check can be stale after unmarked edits; don't dereference end().
+                logWarning("Mesh") << "Index out of range: "
+                    << (badIndex != indices_.end() ? std::to_string(*badIndex) : std::string("?"))
+                    << " (" << vertices_.size() << " vertices). Drawing with CPU lighting: "
+                    << "Material textures, normal map, IBL, shadows, projector/IES and the spot cone "
+                    << "are not applied. Each primitive referencing an out-of-range vertex is skipped entirely. "
+                    << "Fix the indices to get the GPU path back.";
             }
             releaseGpuBuffers();
             return;

@@ -231,15 +231,27 @@ public:
         check("line shading responds to normals", lit != render(line));
 
         int warnings = 0;
+        std::string fallbackWarning;
         auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
-            if (e.level == LogLevel::Warning && e.message.find("Index out of range") != std::string::npos) ++warnings;
+            if (e.level == LogLevel::Warning && e.message.find("Index out of range") != std::string::npos) {
+                ++warnings;
+                fallbackWarning = e.message;
+            }
         });
         Mesh invalid = makeMesh(PrimitiveMode::Triangles);
         render(invalid); // An invalid edit must also discard previously valid GPU buffers.
-        invalid.addIndices({0, 1, 2, 0, 1, 4});
+        invalid.addIndices({0, 1, 2, 0, 1, 9999});
         auto fallback = render(invalid);
         render(invalid);
         check("invalid index warns once and falls back", warnings == 1 && invalid.getGpuVertexBuffer().id == 0 && ink(fallback));
+        check("fallback warning includes bad index and vertex count",
+              fallbackWarning.find("9999 (4 vertices)") != std::string::npos);
+        for (const char* feature : {"Material textures", "normal map", "IBL", "shadows",
+                                    "projector/IES", "spot cone"}) {
+            check("fallback warning names lost feature", fallbackWarning.find(feature) != std::string::npos);
+        }
+        check("fallback warning explains recovery",
+              fallbackWarning.find("Fix the indices to get the GPU path back") != std::string::npos);
         invalid.clearIndices();
         render(invalid);
         check("corrected indices recover GPU upload", invalid.getGpuIndexBuffer().id != 0);
