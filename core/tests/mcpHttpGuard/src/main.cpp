@@ -87,6 +87,147 @@ static void checkExposureLog(const LogEventArgs& e) {
               ? to_string(tools.size()) + " tools" : names));
 }
 
+// Exercise actual worker occupancy after complete HTTP requests, not just open sockets.
+static void testKeepAliveWorkers(int port) {
+    check("keep-alive test uses eight default workers", mcp::getAdmissionLimits().workers == 8);
+    for (const int idleCount : {7, 8}) {
+        vector<unique_ptr<httplib::Client>> idle;
+        bool ready = true;
+        for (int i = 0; i < idleCount; ++i) {
+            auto client = make_unique<httplib::Client>("127.0.0.1", port);
+            client->set_connection_timeout(2);
+            client->set_read_timeout(2);
+            client->set_keep_alive(true);
+            const auto response = client->Get("/");
+            ready = ready && response && response->status == 200 && client->is_socket_open();
+            idle.push_back(std::move(client));
+        }
+        // Refresh every connection so all workers start with a fresh idle wait.
+        for (const auto& client : idle) {
+            const auto response = client->Get("/");
+            ready = ready && response && response->status == 200;
+        }
+        check(to_string(idleCount) + " idle keep-alive connections established", ready &&
+              mcp::internal::admittedConnections() == static_cast<size_t>(idleCount));
+        httplib::Client next("127.0.0.1", port);
+        next.set_connection_timeout(2);
+        // Bound (test completion): allow CI scheduling slack, but distinguish a spare
+        // worker (<750 ms) from expiry of a full pool (<1500 ms, formerly 5 s).
+        const int budgetMs = idleCount == 7 ? 750 : 1500;
+        next.set_read_timeout(budgetMs / 1000, (budgetMs % 1000) * 1000);
+        const auto start = chrono::steady_clock::now();
+        const auto response = next.Get("/");
+        const auto elapsed = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start);
+        check(to_string(idleCount) + " idle connections -> new request within " + to_string(budgetMs) + " ms",
+              response && response->status == 200 && elapsed < chrono::milliseconds(budgetMs),
+              to_string(elapsed.count()) + " ms");
+        printf("keep-alive %d idle: %lld ms\n", idleCount, static_cast<long long>(elapsed.count()));
+        idle.clear();
+        const auto deadline = chrono::steady_clock::now() + chrono::seconds(3);
+        while (mcp::internal::admittedConnections() && chrono::steady_clock::now() < deadline)
+            this_thread::sleep_for(chrono::milliseconds(1));
+        check("idle clients release admission", mcp::internal::admittedConnections() == 0);
+    }
+    httplib::Client persistent("127.0.0.1", port);
+    persistent.set_keep_alive(true);
+    persistent.set_read_timeout(2);
+    const auto first = persistent.Get("/");
+    string address;
+    int originalPort = 0;
+    if (persistent.is_socket_open())
+        httplib::detail::get_local_ip_and_port(persistent.socket(), address, originalPort);
+    bool reused = first && first->status == 200 && originalPort > 0;
+    for (int i = 0; i < 4; ++i) {
+        this_thread::sleep_for(chrono::milliseconds(100));
+        const auto response = persistent.Get("/");
+        int currentPort = 0;
+        if (persistent.is_socket_open())
+            httplib::detail::get_local_ip_and_port(persistent.socket(), address, currentPort);
+        reused = reused && response && response->status == 200 && currentPort == originalPort;
+    }
+    check("polling within one second reuses the same TCP connection", reused);
+}
+
+// Large replies take httplib's separate header/body writes on an already-used socket.
+static void testKeepAliveLargeReplies(int port, const string& token, int kib) {
+    httplib::Client client("127.0.0.1", port);
+    // Isolate server reply latency from the client's own separate request header/body writes.
+    client.set_tcp_nodelay(true);
+    client.set_keep_alive(true);
+    client.set_connection_timeout(2);
+    client.set_read_timeout(2);
+    client.set_bearer_token_auth(token);
+    const string request = json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
+        {"params", {{"name", "keep_alive_large_reply_" + to_string(kib)}, {"arguments", json::object()}}}}.dump();
+    const auto warmup = client.Post("/mcp", request, "application/json");
+    string address;
+    int originalPort = 0;
+    const auto originalSocket = client.socket();
+    if (client.is_socket_open())
+        httplib::detail::get_local_ip_and_port(originalSocket, address, originalPort);
+    const string text(kib * 1024, 'x');
+    auto complete = [&](const httplib::Result& response) {
+        return response && response->status == 200 && response->body.size() > 16 * 1024 &&
+            response->body.find(text) != string::npos;
+    };
+    bool valid = complete(warmup) && originalSocket != INVALID_SOCKET && originalPort > 0;
+    const auto start = chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) {
+#ifdef __linux__
+        // Request delayed ACKs instead of relying on Linux loopback quick-ACK heuristics.
+        const bool delayedAck = httplib::set_socket_opt(client.socket(), IPPROTO_TCP, TCP_QUICKACK, 0);
+        valid = delayedAck && valid;
+#endif
+        const auto response = client.Post("/mcp", request, "application/json");
+        int currentPort = 0;
+        if (client.is_socket_open())
+            httplib::detail::get_local_ip_and_port(client.socket(), address, currentPort);
+        valid = complete(response) && client.socket() == originalSocket &&
+            currentPort == originalPort && valid;
+    }
+    const auto elapsed = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start);
+    printf("keep-alive 20 sequential %d KiB replies: %lld ms\n", kib, static_cast<long long>(elapsed.count()));
+    check("20 complete large replies reuse one TCP connection", valid);
+    // Bound (test completion): CI slack over normal loopback work, below 20 delayed ACKs of 20–40 ms.
+    check("20 large keep-alive replies finish within 400 ms", elapsed < chrono::milliseconds(400),
+          to_string(elapsed.count()) + " ms");
+}
+
+// Check numeric peer families through the production socket path. IPv6 may be
+// disabled by the host; the IPv4 pool checks above remain required everywhere.
+static void testLoopbackPeerTimeouts() {
+    for (const string host : {"127.0.0.1", "::1", "::ffff:127.0.0.1"}) {
+        mcp::startHttpServer(0, host, "loopback-timeout-test");
+        if (!mcp::internal::getHttpServer()) {
+            if (host == "127.0.0.1") check("IPv4 loopback listener starts", false);
+            else printf("SKIP loopback timeout for %s: listener unavailable\n", host.c_str());
+            continue;
+        }
+        {
+            httplib::Client client(host, mcp::getHttpPort());
+            client.set_keep_alive(true);
+            client.set_read_timeout(2);
+#if defined(__linux__)
+            // Exercise the whole 127/8 range, rather than only 127.0.0.1.
+            // Only Linux routes all of 127/8 by default; macOS configures 127.0.0.1 alone.
+            if (host == "127.0.0.1") client.set_interface("127.0.0.2");
+#endif
+            const auto response = client.Get("/");
+            const auto sock = client.socket();
+            check(host + " loopback connection established", response && response->status == 200 && sock != INVALID_SOCKET);
+            if (response && sock != INVALID_SOCKET) {
+                // Bound (test completion): EOF must arrive after the 1 s idle expiry,
+                // with scheduling slack, rather than the configured 5 s timeout.
+                const int readable = httplib::detail::select_read(sock, 1, 500000);
+                char byte = 0;
+                check(host + " idle loopback socket closes within 1.5 s",
+                      readable > 0 && recv(sock, &byte, 1, 0) == 0);
+            }
+        }
+        mcp::stopHttpServer();
+    }
+}
+
 // A port that is already in use. The first server listens on a port the OS
 // picked; mcp::startHttpServer() on that same port must fail to bind and log
 // exactly one "Failed to bind" error, and the first server must keep
@@ -941,6 +1082,11 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
          to_string(chrono::steady_clock::now().time_since_epoch().count()) + ".log");
     check("log file opened", setLogFile(logPath).ok());
 
+    // 24 KiB also exercises a body below loopback's large MSS, where Nagle can hold the whole body.
+    for (const int kib : {64, 24}) {
+        mcp::tool("keep_alive_large_reply_" + to_string(kib), "Keep-alive large response regression")
+            .bind([kib]() -> json { return string(kib * 1024, 'x'); });
+    }
     mcp::startHttpServer(0, "127.0.0.1", kToken);
     mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
     check("startup logs run on the calling thread", startupOnCaller.load());
@@ -1105,6 +1251,8 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
             check("200 responses preserve keep-alive", status(first) == 200 && status(second) == 200 &&
                   originalSocket != INVALID_SOCKET && persistent.socket() == originalSocket);
         }
+        for (const int kib : {64, 24}) testKeepAliveLargeReplies(port, kToken, kib);
+        testKeepAliveWorkers(port);
         testCompleteRefusals(port);
         testIncompleteRefusal(port);
         done = true;
@@ -1131,6 +1279,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     testPortInUse();
     testDefaultHost();
     testPortLogOutputs();
+    testLoopbackPeerTimeouts();
 
     printf("\n%s (%d failure%s)\n", g_fail ? "FAILED" : "OK", g_fail, g_fail == 1 ? "" : "s");
     return g_fail ? 1 : 0;
