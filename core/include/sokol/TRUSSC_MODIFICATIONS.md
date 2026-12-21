@@ -1786,8 +1786,8 @@ Android configuration stubs. The window layer remains a permanent fork;
 
 ## sokol_filedialog.h (#1661)
 
-Vendored byte for byte from floooh/sokol commit
-`b5b5fcb3ba8ab45157d283f0b7255d0065c11086` (zlib/libpng license).
+**sokol_filedialog.h upstream:** floooh/sokol commit `b5b5fcb3ba8ab45157d283f0b7255d0065c11086`,
+vendored byte for byte (zlib/libpng license).
 Only `platform/web/tcFileDialog_web.cpp` compiles its implementation. Native
 platforms continue to use the existing platform dialogs. The header has no
 TrussC modifications.
