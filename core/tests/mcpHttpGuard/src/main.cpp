@@ -148,6 +148,51 @@ static void testKeepAliveWorkers(int port) {
     check("polling within one second reuses the same TCP connection", reused);
 }
 
+// Large replies take httplib's separate header/body writes on an already-used socket.
+static void testKeepAliveLargeReplies(int port, const string& token, int kib) {
+    httplib::Client client("127.0.0.1", port);
+    // Isolate server reply latency from the client's own separate request header/body writes.
+    client.set_tcp_nodelay(true);
+    client.set_keep_alive(true);
+    client.set_connection_timeout(2);
+    client.set_read_timeout(2);
+    client.set_bearer_token_auth(token);
+    const string request = json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
+        {"params", {{"name", "keep_alive_large_reply_" + to_string(kib)}, {"arguments", json::object()}}}}.dump();
+    const auto warmup = client.Post("/mcp", request, "application/json");
+    string address;
+    int originalPort = 0;
+    const auto originalSocket = client.socket();
+    if (client.is_socket_open())
+        httplib::detail::get_local_ip_and_port(originalSocket, address, originalPort);
+    const string text(kib * 1024, 'x');
+    auto complete = [&](const httplib::Result& response) {
+        return response && response->status == 200 && response->body.size() > 16 * 1024 &&
+            response->body.find(text) != string::npos;
+    };
+    bool valid = complete(warmup) && originalSocket != INVALID_SOCKET && originalPort > 0;
+    const auto start = chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) {
+#ifdef __linux__
+        // Request delayed ACKs instead of relying on Linux loopback quick-ACK heuristics.
+        const bool delayedAck = httplib::set_socket_opt(client.socket(), IPPROTO_TCP, TCP_QUICKACK, 0);
+        valid = delayedAck && valid;
+#endif
+        const auto response = client.Post("/mcp", request, "application/json");
+        int currentPort = 0;
+        if (client.is_socket_open())
+            httplib::detail::get_local_ip_and_port(client.socket(), address, currentPort);
+        valid = complete(response) && client.socket() == originalSocket &&
+            currentPort == originalPort && valid;
+    }
+    const auto elapsed = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start);
+    printf("keep-alive 20 sequential %d KiB replies: %lld ms\n", kib, static_cast<long long>(elapsed.count()));
+    check("20 complete large replies reuse one TCP connection", valid);
+    // Bound (test completion): CI slack over normal loopback work, below 20 delayed ACKs of 20–40 ms.
+    check("20 large keep-alive replies finish within 400 ms", elapsed < chrono::milliseconds(400),
+          to_string(elapsed.count()) + " ms");
+}
+
 // Check numeric peer families through the production socket path. IPv6 may be
 // disabled by the host; the IPv4 pool checks above remain required everywhere.
 static void testLoopbackPeerTimeouts() {
@@ -1036,6 +1081,11 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
          to_string(chrono::steady_clock::now().time_since_epoch().count()) + ".log");
     check("log file opened", setLogFile(logPath).ok());
 
+    // 24 KiB also exercises a body below loopback's large MSS, where Nagle can hold the whole body.
+    for (const int kib : {64, 24}) {
+        mcp::tool("keep_alive_large_reply_" + to_string(kib), "Keep-alive large response regression")
+            .bind([kib]() -> json { return string(kib * 1024, 'x'); });
+    }
     mcp::startHttpServer(0, "127.0.0.1", kToken);
     mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
     check("startup logs run on the calling thread", startupOnCaller.load());
@@ -1200,6 +1250,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
             check("200 responses preserve keep-alive", status(first) == 200 && status(second) == 200 &&
                   originalSocket != INVALID_SOCKET && persistent.socket() == originalSocket);
         }
+        for (const int kib : {64, 24}) testKeepAliveLargeReplies(port, kToken, kib);
         testKeepAliveWorkers(port);
         testCompleteRefusals(port);
         testIncompleteRefusal(port);

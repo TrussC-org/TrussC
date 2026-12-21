@@ -959,6 +959,8 @@ void startHttpServerImpl(int port, const std::string& host,
     svr->set_read_timeout(5);
     svr->set_write_timeout(5);
     svr->set_keep_alive_timeout(5);
+    // Avoid Nagle/delayed-ACK stalls between response headers and large bodies on reused connections.
+    svr->set_tcp_nodelay(true);
     svr->set_keep_alive_max_count(100);
     svr->set_idle_interval(0, 10000);
     svr->set_pre_routing_handler([limits](const httplib::Request& req, httplib::Response& res) {
