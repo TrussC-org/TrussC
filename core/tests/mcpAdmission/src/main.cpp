@@ -20,7 +20,7 @@ TC_CORE_TEST_MAIN() {
         if (event.message.find("[MCP] headers capacity ") == 0) ++headerWarnings;
     });
     const auto defaults = mcp::getAdmissionLimits();
-    check("ingress defaults", defaults.bodyBytes == 64u * 1024 * 1024 && defaults.outstanding == 32 && defaults.workers == 4);
+    check("ingress defaults", defaults.bodyBytes == 64u * 1024 * 1024 && defaults.outstanding == 32 && defaults.workers == 8);
     auto invalid = defaults;
     invalid.bodyBytes = 0;
     check("zero configuration is rejected", !mcp::setAdmissionLimits(invalid) && mcp::getAdmissionLimits().bodyBytes == defaults.bodyBytes);

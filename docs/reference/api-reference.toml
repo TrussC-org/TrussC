@@ -71172,7 +71172,7 @@ details.en = '''
 - Returns void; refusal or bind failure logs an Error. `TRUSSC_MCP=0` prevents startup and closes an existing listener.
 - The first successful opener chooses the address and token. Call this before `mcp::setToolLevel` to choose them explicitly; later mismatched parameters log an Error and change nothing.
 - Matching parameters reuse the listener; the original requested port or the actual bound port is accepted. A matching explicit call also permits Public custom tools on a health-only listener.
-- Default admission limits are 64 MiB for the payload and decoded body, 32 outstanding connections, and 4 workers. Upstream read/write and keep-alive inactivity timeouts are 5 seconds; each connection serves at most 100 requests.
+- Default admission limits are 64 MiB for the payload and decoded body, 32 outstanding connections, and 8 workers. Read/write inactivity timeouts are 5 seconds. Keep-alive idle waits occupy a worker and expire after 1 second for loopback peers (IPv4 127/8, IPv6 ::1, including IPv4-mapped loopback), or 5 seconds for other peers. Active polling reuses its connection; each connection serves at most 100 requests.
 - Oversized bodies return 413 and excess connections close. MCP-owned rejections log one Warning per admission store and increment counters that persist across HTTP restarts. Headers and trailers each allow at most 128 fields and 64 KiB total. Request lines stop at 8192 bytes and chunk-size/extension lines at 1024 bytes. Framing refusals close the connection immediately.
 - Request JSON nesting defaults to 64 levels. Parse admission failures return HTTP 503 with a reason; configure limits with `mcp::setAdmissionLimits` while the server is stopped.
 - The HTTP APIs `startHttpServer`, `stopHttpServer`, `processHttpQueue`, and `getHttpPort` are available on macOS, Windows, Linux, iOS, and Android; they are not declared for Web.
@@ -71185,7 +71185,7 @@ details.ja = '''
 - 戻り値は void です。起動の拒否やバインドの失敗は Error に記録します。`TRUSSC_MCP=0` は起動を防ぎ、起動済みのリスナーを閉じます。
 - 最初に起動に成功した呼び出しが、アドレスとトークンを決めます。明示的に選ぶ場合は `mcp::setToolLevel` より先に呼んでください。後から異なる値を指定すると、Error を記録して何も変更しません。
 - 設定が一致する呼び出しはリスナーを再利用します。ポートには、最初に要求した値と実際にバインドされた値のどちらも指定できます。一致する明示的な呼び出しは、ヘルス確認専用リスナーで Public のカスタムツールも利用可能にします。
-- 受付上限の既定値は、ペイロードとデコード後の本文が 64 MiB、未完了接続が 32、ワーカーが 4 です。上流の読み取り・書き込み・keep-alive の無通信タイムアウトは 5 秒、接続あたりの要求数は最大 100 です。
+- 受付上限の既定値は、ペイロードとデコード後の本文が 64 MiB、未完了接続が 32、ワーカーが 8 です。読み取り・書き込みの無通信タイムアウトは 5 秒です。keep-alive の待機中もワーカーを使用し、接続元がループバック（IPv4 127/8、IPv6 ::1、IPv4-mapped loopback を含む）なら 1 秒、それ以外なら 5 秒で待機を終了します。頻繁なポーリングでは接続を再利用し、接続あたりの要求数は最大 100 です。
 - 本文の超過には 413 を返し、接続数の超過では接続を閉じます。MCP が行う拒否は受付項目ごとに初回だけ Warning を記録し、HTTP の再起動後も維持するカウンターを増やします。ヘッダーとトレーラーはそれぞれ最大 128 フィールド・合計 64 KiB、要求行は 8192 バイト、チャンクサイズ・拡張行は 1024 バイトです。フレーミングの拒否では接続を直ちに閉じます。
 - 要求 JSON のネスト上限の既定値は 64 レベルです。解析時の受付上限を超えると、理由付きの HTTP 503 を返します。上限はサーバー停止中に `mcp::setAdmissionLimits` で設定してください。
 - HTTP API の `startHttpServer`、`stopHttpServer`、`processHttpQueue`、`getHttpPort` は macOS、Windows、Linux、iOS、Android で使用できます。Web では宣言されません。
@@ -71198,7 +71198,7 @@ details.ko = '''
 - 반환형은 void입니다. 시작 거부나 바인딩 실패는 Error로 기록합니다. `TRUSSC_MCP=0`은 시작을 막고 실행 중인 리스너를 닫습니다.
 - 처음 시작에 성공한 호출이 주소와 토큰을 결정합니다. 명시적으로 선택하려면 `mcp::setToolLevel`보다 먼저 호출하세요. 이후 다른 값을 지정하면 Error를 기록하고 아무것도 변경하지 않습니다.
 - 설정이 일치하는 호출은 리스너를 재사용합니다. 포트는 처음 요청한 값이나 실제 바인딩된 값 모두 허용합니다. 일치하는 명시적 호출은 상태 확인 전용 리스너에서 Public 사용자 도구도 허용합니다.
-- 기본 수락 한도는 페이로드와 디코딩된 본문 64 MiB, 미완료 연결 32개, 워커 4개입니다. 업스트림 읽기·쓰기·keep-alive 비활성 타임아웃은 5초이며 연결당 최대 요청 수는 100개입니다.
+- 기본 수락 한도는 페이로드와 디코딩된 본문 64 MiB, 미완료 연결 32개, 워커 8개입니다. 읽기·쓰기 비활성 타임아웃은 5초입니다. keep-alive 대기 중에도 워커를 사용하며 루프백 피어(IPv4 127/8, IPv6 ::1, IPv4-mapped loopback 포함)는 1초, 다른 피어는 5초 후에 대기를 끝냅니다. 빈번한 폴링은 연결을 재사용하며 연결당 최대 요청 수는 100개입니다.
 - 본문 초과에는 413을 반환하며 연결 수 초과 시 연결을 닫습니다. MCP에서 수행한 거부는 수락 항목별 최초 한 번만 Warning을 기록하고 HTTP 재시작 후에도 유지되는 카운터를 증가시킵니다. 헤더와 트레일러는 각각 최대 128개 필드·총 64 KiB이며 요청 줄은 8192바이트, 청크 크기·확장 줄은 1024바이트입니다. 프레이밍 거부 시 연결을 즉시 닫습니다.
 - 요청 JSON 중첩 한도의 기본값은 64단계입니다. 파싱 수락 한도를 초과하면 이유와 함께 HTTP 503을 반환합니다. 한도는 서버가 중지된 상태에서 `mcp::setAdmissionLimits`로 설정하세요.
 - HTTP API인 `startHttpServer`, `stopHttpServer`, `processHttpQueue`, `getHttpPort`는 macOS, Windows, Linux, iOS 및 Android에서 사용할 수 있습니다. Web에서는 선언되지 않습니다.
@@ -72967,7 +72967,7 @@ description.ja = "MCP 要求の受付と処理の上限を定義する。"
 description.ko = "MCP 요청의 수락 및 처리 한도를 정의한다."
 details.en = '''
 - PNG encoding under real memory exhaustion is a known limitation of stb_image_write (the process may abort inside the encoder).
-- HTTP defaults are a 64 MiB body, 8192-byte request lines, 64 KiB / 128 wire headers, 32 sockets and 4 workers. Body overflow returns 413; header overflow returns 431; excess sockets are closed. The same bounds apply independently to chunked trailers before storage.
+- HTTP defaults are a 64 MiB body, 8192-byte request lines, 64 KiB / 128 wire headers, 32 sockets and 8 workers. Body overflow returns 413; header overflow returns 431; excess sockets are closed. The same bounds apply independently to chunked trailers before storage.
 - Change positive settings with `setAdmissionLimits` while HTTP is stopped and no connections or screenshot slots remain outstanding. Counters and each store's first Warning persist across HTTP restarts.
 - `replyBytes` and `workingBytes` were removed. MCP no longer estimates or reserves memory for tool work, screenshots, image analysis, audio scratch or replies. Replies are serialized once. Allocation failure returns an MCP error.
 - A 3840×2160 screenshot can be saved without changing limits. Local image analysis uses normal Pixels loading; URL/memory image loading retains its encoded-size limit.
@@ -72976,7 +72976,7 @@ details.en = '''
 '''
 details.ja = '''
 - 実際のメモリ枯渇時の PNG エンコードには stb_image_write の既知の制約があり、エンコーダー内でプロセスが異常終了する場合があります。
-- HTTP の既定値は本文 64 MiB、要求行 8192 バイト、wire 上のヘッダー 64 KiB／128 件、ソケット 32 件、ワーカー 4 件です。本文超過は 413、ヘッダー超過は 431 を返し、超過した接続は閉じます。チャンク形式のトレーラーにも同じ上限を別々に適用し、保存前に検査します。
+- HTTP の既定値は本文 64 MiB、要求行 8192 バイト、wire 上のヘッダー 64 KiB／128 件、ソケット 32 件、ワーカー 8 件です。本文超過は 413、ヘッダー超過は 431 を返し、超過した接続は閉じます。チャンク形式のトレーラーにも同じ上限を別々に適用し、保存前に検査します。
 - HTTP が停止し、接続とスクリーンショット枠が残っていない状態で `setAdmissionLimits` に正の値を渡します。カウンターと領域ごとの初回 Warning は HTTP の再起動後も保持します。
 - `replyBytes` と `workingBytes` は削除しました。ツール、スクリーンショット、画像解析、音声の作業領域、応答のためのメモリ見積もりや予約は行いません。応答のシリアライズは一度です。メモリ確保に失敗すると MCP エラーを返します。
 - 上限を変更せずに 3840×2160 のスクリーンショットを保存できます。ローカル画像の解析は通常の Pixels 読み込みを使います。URL／メモリからの画像読み込みのエンコード済みサイズ上限は維持します。
@@ -72985,7 +72985,7 @@ details.ja = '''
 '''
 details.ko = '''
 - 실제 메모리 고갈 시 PNG 인코딩에는 stb_image_write의 알려진 제약이 있으며, 인코더 내부에서 프로세스가 중단될 수 있습니다.
-- HTTP 기본값은 본문 64 MiB, 요청 줄 8192바이트, wire 헤더 64 KiB / 128개, 소켓 32개, 워커 4개입니다. 본문 초과는 413, 헤더 초과는 431을 반환하며 초과 소켓은 닫습니다. 청크 트레일러에도 같은 한도를 별도로 적용하며 저장 전에 검사합니다.
+- HTTP 기본값은 본문 64 MiB, 요청 줄 8192바이트, wire 헤더 64 KiB / 128개, 소켓 32개, 워커 8개입니다. 본문 초과는 413, 헤더 초과는 431을 반환하며 초과 소켓은 닫습니다. 청크 트레일러에도 같은 한도를 별도로 적용하며 저장 전에 검사합니다.
 - HTTP가 중지되고 연결과 스크린샷 슬롯이 남아 있지 않을 때 `setAdmissionLimits`로 양수 값을 설정합니다. 카운터와 영역별 첫 Warning 상태는 HTTP 재시작 후에도 유지됩니다.
 - `replyBytes`와 `workingBytes`를 제거했습니다. 도구 작업, 스크린샷, 이미지 분석, 오디오 작업 공간과 응답의 메모리를 추정하거나 예약하지 않습니다. 응답은 한 번 직렬화하며 실제 할당 실패는 MCP 오류를 반환합니다.
 - 한도를 바꾸지 않고 3840×2160 스크린샷을 저장할 수 있습니다. 로컬 이미지 분석은 일반 Pixels 로드를 사용합니다. URL/메모리 이미지 로드의 인코딩 크기 한도는 유지합니다.
@@ -73077,17 +73077,17 @@ description.en = "Sets the size of the HTTP worker pool."
 description.ja = "HTTP ワーカープールのサイズを指定する。"
 description.ko = "HTTP 워커 풀의 크기를 지정한다."
 details.en = '''
-- Defaults to 4 worker threads; admitted connections wait in the queue when all workers are occupied, and queued connections count toward `outstanding`.
+- Defaults to 8 worker threads; admitted connections wait in the queue when all workers are occupied, and queued connections count toward `outstanding`.
 - Waiting for a main-thread or deferred reply occupies a worker; increasing this value does not make tool handlers run in parallel on the main thread.
 - For configuration and shared admission rules, see `mcp::AdmissionLimits`.
 '''
 details.ja = '''
-- 既定値は 4 ワーカースレッドです。すべてのワーカーが使用中の場合、受付済みの接続はキューで待機します。待機中の接続も `outstanding` に含みます。
+- 既定値は 8 ワーカースレッドです。すべてのワーカーが使用中の場合、受付済みの接続はキューで待機します。待機中の接続も `outstanding` に含みます。
 - メインスレッドの処理や遅延応答を待っている間もワーカーを使用します。この値を増やしても、メインスレッド上のツールハンドラーが並列に実行されることはありません。
 - 設定方法と共通の受付規則は `mcp::AdmissionLimits` を参照してください。
 '''
 details.ko = '''
-- 기본값은 워커 스레드 4개입니다. 모든 워커가 사용 중이면 수락된 연결은 큐에서 대기하며, 대기 중인 연결도 `outstanding`에 포함합니다.
+- 기본값은 워커 스레드 8개입니다. 모든 워커가 사용 중이면 수락된 연결은 큐에서 대기하며, 대기 중인 연결도 `outstanding`에 포함합니다.
 - 메인 스레드 처리나 지연 응답을 기다리는 동안에도 워커를 사용합니다. 이 값을 늘려도 메인 스레드의 도구 핸들러가 병렬로 실행되지는 않습니다.
 - 설정 방법과 공통 수락 규칙은 `mcp::AdmissionLimits`를 참조하세요.
 '''

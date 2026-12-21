@@ -698,6 +698,19 @@ class McpSocketServer final : public httplib::Server {
             remainingBytes -= static_cast<size_t>(received);
         }
     }
+    static bool isLoopbackAddress(const std::string& address) {
+        in_addr ipv4{};
+        if (inet_pton(AF_INET, address.c_str(), &ipv4) == 1)
+            return (ntohl(ipv4.s_addr) >> 24) == 127;
+        in6_addr ipv6{};
+        if (inet_pton(AF_INET6, address.c_str(), &ipv6) != 1) return false;
+        const auto* bytes = reinterpret_cast<const unsigned char*>(&ipv6);
+        for (int i = 0; i < 10; ++i)
+            if (bytes[i] != 0) return false;
+        if (bytes[10] == 0xff && bytes[11] == 0xff) return bytes[12] == 127;
+        return bytes[10] == 0 && bytes[11] == 0 && bytes[12] == 0 &&
+            bytes[13] == 0 && bytes[14] == 0 && bytes[15] == 1;
+    }
     bool process_and_close_socket(socket_t sock) override {
         bool result = false;
         bool refusalClose = false;
@@ -708,8 +721,10 @@ class McpSocketServer final : public httplib::Server {
             int remotePort = 0, localPort = 0;
             httplib::detail::get_remote_ip_and_port(sock, remote, remotePort);
             httplib::detail::get_local_ip_and_port(sock, local, localPort);
+            // Idle loopback clients release their worker sooner; active polling keeps the connection.
+            const auto keepAliveTimeout = isLoopbackAddress(remote) ? 1 : keep_alive_timeout_sec_;
             result = httplib::detail::process_server_socket(
-                svr_sock_, sock, keep_alive_max_count_, keep_alive_timeout_sec_,
+                svr_sock_, sock, keep_alive_max_count_, keepAliveTimeout,
                 read_timeout_sec_, read_timeout_usec_, write_timeout_sec_, write_timeout_usec_,
                 [&](httplib::Stream& stream, bool close, bool& closed) {
                     McpIngressStream ingress(stream);
