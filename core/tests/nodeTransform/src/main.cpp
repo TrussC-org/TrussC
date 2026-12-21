@@ -178,6 +178,60 @@ static void testReparent() {
     check("keepGlobalPosition: descendant cache immediately uses rotation", near2(qLeaf->getGlobalPos(), 50, 60));
 }
 
+static void testKeepGlobalPosition3D() {
+    auto source = make_shared<Node>();
+    source->setPos(20, -30, 70);
+    source->setEuler(0.2f, -0.3f, 0.1f);
+    auto destination = make_shared<Node>();
+    destination->setPos(-50, 60, 200);
+    auto child = make_shared<Node>();
+    child->setPos(11, 23, 37);
+    source->addChild(child);
+    const Vec3 expected = child->getGlobalPos();
+    auto preserved = [&] {
+        const Vec3 actual = child->getGlobalPos();
+        return near2(actual, expected.x, expected.y) && std::abs(actual.z - expected.z) < 1e-3f;
+    };
+    destination->addChild(child, true);
+    check("addChild: translated parent preserves global XYZ", preserved());
+    source->insertChild(0, child, true);
+    check("insertChild: rotated parent preserves global XYZ", preserved());
+    destination->setEuler(-0.4f, 0.5f, 0.2f);
+    destination->setScale(2, 3, 4);
+    destination->addChild(child, true);
+    check("addChild: rotated/scaled parent preserves global XYZ", preserved());
+    source->insertChild(0, child, true);
+    check("insertChild: reparent back preserves global XYZ", preserved());
+}
+
+static void testLocalMousePosition() {
+    Driver drv;
+    auto root = make_shared<Node>();
+    root->setPos(100, 200);
+    root->setRot(QUARTER_TAU);
+    root->setScale(2, 3);
+    auto child = make_shared<Node>();
+    child->setPos(10, 20);
+    root->addChild(child);
+    drv.setRoot(root);
+    auto& context = *tc::internal::currentWindowCtx();
+    const Vec3 current = child->localToGlobal(Vec3(7, 11, 0));
+    const Vec3 previous = child->localToGlobal(Vec3(-3, 5, 0));
+    context.mouseX = current.x; context.mouseY = current.y;
+    context.pmouseX = previous.x; context.pmouseY = previous.y;
+    check("getMousePos: rotated/scaled local position", near2(child->getMousePos(), 7, 11));
+    check("getMousePos: matches scalar getters",
+          near2(child->getMousePos(), child->getMouseX(), child->getMouseY()));
+    check("getPMousePos: rotated/scaled previous position", near2(child->getPMousePos(), -3, 5));
+    check("getPMousePos: matches scalar getters",
+          near2(child->getPMousePos(), child->getPMouseX(), child->getPMouseY()));
+    check("qualified global mouse getters retain window coordinates",
+          near2(tc::getMousePos(), current.x, current.y) &&
+          near2(getGlobalMousePos(), current.x, current.y));
+    child->setPos(12, 24);
+    check("previous position uses the current node transform", near2(child->getPMousePos(), -5, 1));
+}
+
 static void testScaleZero() {
     Driver drv;
     // root > container(400,300) > btn(100,100, 80x40)
@@ -303,6 +357,8 @@ static void testTryInvert() {
 
 TC_CORE_TEST_MAIN() {
     testReparent();
+    testKeepGlobalPosition3D();
+    testLocalMousePosition();
     testScaleZero();
     testTryInvert();
     std::printf("\n%s (%d failure%s)\n", g_fail ? "FAILED" : "ALL PASSED",

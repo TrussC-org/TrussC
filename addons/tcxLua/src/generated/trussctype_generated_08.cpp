@@ -199,10 +199,12 @@ void tcxLuaGenShard_08(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::ScrollBar::getModByTypeName;
         t["getModTypeNames"] = &trussc::ScrollBar::getModTypeNames;
         t["getMods"] = &trussc::ScrollBar::getMods;
+        t["getMousePos"] = &trussc::ScrollBar::getMousePos;
         t["getMouseX"] = &trussc::ScrollBar::getMouseX;
         t["getMouseY"] = &trussc::ScrollBar::getMouseY;
         t["getName"] = &trussc::ScrollBar::getName;
         t["getOffset"] = &trussc::ScrollBar::getOffset;
+        t["getPMousePos"] = &trussc::ScrollBar::getPMousePos;
         t["getPMouseX"] = &trussc::ScrollBar::getPMouseX;
         t["getPMouseY"] = &trussc::ScrollBar::getPMouseY;
         t["getParent"] = &trussc::ScrollBar::getParent;

@@ -150,9 +150,11 @@ void tcxLuaGenShard_03(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::Scene3D::getModByTypeName;
         t["getModTypeNames"] = &trussc::Scene3D::getModTypeNames;
         t["getMods"] = &trussc::Scene3D::getMods;
+        t["getMousePos"] = &trussc::Scene3D::getMousePos;
         t["getMouseX"] = &trussc::Scene3D::getMouseX;
         t["getMouseY"] = &trussc::Scene3D::getMouseY;
         t["getName"] = &trussc::Scene3D::getName;
+        t["getPMousePos"] = &trussc::Scene3D::getPMousePos;
         t["getPMouseX"] = &trussc::Scene3D::getPMouseX;
         t["getPMouseY"] = &trussc::Scene3D::getPMouseY;
         t["getParent"] = &trussc::Scene3D::getParent;
@@ -255,9 +257,11 @@ void tcxLuaGenShard_03(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::ScrollContainer::getModByTypeName;
         t["getModTypeNames"] = &trussc::ScrollContainer::getModTypeNames;
         t["getMods"] = &trussc::ScrollContainer::getMods;
+        t["getMousePos"] = &trussc::ScrollContainer::getMousePos;
         t["getMouseX"] = &trussc::ScrollContainer::getMouseX;
         t["getMouseY"] = &trussc::ScrollContainer::getMouseY;
         t["getName"] = &trussc::ScrollContainer::getName;
+        t["getPMousePos"] = &trussc::ScrollContainer::getPMousePos;
         t["getPMouseX"] = &trussc::ScrollContainer::getPMouseX;
         t["getPMouseY"] = &trussc::ScrollContainer::getPMouseY;
         t["getParent"] = &trussc::ScrollContainer::getParent;

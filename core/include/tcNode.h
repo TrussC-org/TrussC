@@ -199,7 +199,7 @@ public:
         // If preserving global position, recalculate local coordinates relative to new parent
         if (keepGlobalPosition) {
             Vec3 lpos = globalToLocal(gpos);
-            child->setPos(lpos.x, lpos.y, child->getZ());
+            child->setPos(lpos);
         }
 
         // Notify callback
@@ -242,7 +242,7 @@ public:
         // If preserving global position, recalculate local coordinates
         if (keepGlobalPosition) {
             Vec3 lpos = globalToLocal(gpos);
-            child->setPos(lpos.x, lpos.y, child->getZ());
+            child->setPos(lpos);
         }
 
         onChildAdded(child);
@@ -632,25 +632,25 @@ public:
     // Mouse coordinates (in local coordinate system)
     // -------------------------------------------------------------------------
 
-    // Mouse X in this node's local coordinate system
-    float getMouseX() const {
-        return mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY()).x;
+    // Mouse position in this node's local coordinate system
+    Vec2 getMousePos() const {
+        const Vec3 point = mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY());
+        return Vec2(point.x, point.y);
     }
 
-    // Mouse Y in this node's local coordinate system
-    float getMouseY() const {
-        return mousePointFromScreen(trussc::getGlobalMouseX(), trussc::getGlobalMouseY()).y;
+    // Previous frame mouse position, using the current node transform
+    Vec2 getPMousePos() const {
+        const Vec3 point = mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY());
+        return Vec2(point.x, point.y);
     }
 
-    // Previous frame mouse X (in local coordinate system)
-    float getPMouseX() const {
-        return mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY()).x;
-    }
+    // Mouse X/Y in this node's local coordinate system
+    float getMouseX() const { return getMousePos().x; }
+    float getMouseY() const { return getMousePos().y; }
 
-    // Previous frame mouse Y (in local coordinate system)
-    float getPMouseY() const {
-        return mousePointFromScreen(trussc::getGlobalPMouseX(), trussc::getGlobalPMouseY()).y;
-    }
+    // Previous frame mouse X/Y (in local coordinate system)
+    float getPMouseX() const { return getPMousePos().x; }
+    float getPMouseY() const { return getPMousePos().y; }
 
     // -------------------------------------------------------------------------
     // Ray-based Hit Test (for event dispatch)

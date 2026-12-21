@@ -209,9 +209,11 @@ void tcxLuaGenShard_09(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::ViewportNode::getModByTypeName;
         t["getModTypeNames"] = &trussc::ViewportNode::getModTypeNames;
         t["getMods"] = &trussc::ViewportNode::getMods;
+        t["getMousePos"] = &trussc::ViewportNode::getMousePos;
         t["getMouseX"] = &trussc::ViewportNode::getMouseX;
         t["getMouseY"] = &trussc::ViewportNode::getMouseY;
         t["getName"] = &trussc::ViewportNode::getName;
+        t["getPMousePos"] = &trussc::ViewportNode::getPMousePos;
         t["getPMouseX"] = &trussc::ViewportNode::getPMouseX;
         t["getPMouseY"] = &trussc::ViewportNode::getPMouseY;
         t["getParent"] = &trussc::ViewportNode::getParent;

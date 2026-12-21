@@ -154,9 +154,11 @@ void tcxLuaGenShard_13(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::RectNode::getModByTypeName;
         t["getModTypeNames"] = &trussc::RectNode::getModTypeNames;
         t["getMods"] = &trussc::RectNode::getMods;
+        t["getMousePos"] = &trussc::RectNode::getMousePos;
         t["getMouseX"] = &trussc::RectNode::getMouseX;
         t["getMouseY"] = &trussc::RectNode::getMouseY;
         t["getName"] = &trussc::RectNode::getName;
+        t["getPMousePos"] = &trussc::RectNode::getPMousePos;
         t["getPMouseX"] = &trussc::RectNode::getPMouseX;
         t["getPMouseY"] = &trussc::RectNode::getPMouseY;
         t["getParent"] = &trussc::RectNode::getParent;

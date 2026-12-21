@@ -23716,6 +23716,53 @@ details.ko = '''
 '''
 related = ["Node::getModTypeNames", "Node::getModByTypeName", "Node::addMod"]
 
+["Node::getMousePos"]
+category = "scene_graph"
+keywords = ["cursor", "local", "position"]
+description.en = "Returns the mouse position in this node's local space."
+description.ja = "このノードのローカル座標系でマウス位置を返す。"
+description.ko = "이 노드의 로컬 좌표계에서 마우스 위치를 반환한다."
+details.en = '''
+- Returns a `Vec2` matching `getMouseX()` and `getMouseY()`, computed with one receiver-plane conversion. Camera, transform, and fallback rules follow `Node::getMouseX`.
+- Inside `Node` or `App` methods this member hides the global `getMousePos()`. Use `tc::getMousePos()` or `getGlobalMousePos()` for window coordinates, as shown below.
+'''
+details.ja = '''
+- `getMouseX()` と `getMouseY()` と同じローカル座標を `Vec2` で返し、受信ノードの平面への変換を一度だけ行います。カメラ、変換、フォールバックの規則は `Node::getMouseX` を参照してください。
+- `Node` または `App` のメソッド内では、このメンバーがグローバルの `getMousePos()` を隠します。ウィンドウ座標には下の例のように `tc::getMousePos()` または `getGlobalMousePos()` を使います。
+'''
+details.ko = '''
+- `getMouseX()` 및 `getMouseY()`와 같은 로컬 좌표를 `Vec2`로 반환하며 수신 노드 평면으로 한 번만 변환합니다. 카메라, 변환, 대체 동작 규칙은 `Node::getMouseX`를 참조하세요.
+- `Node` 또는 `App` 메서드 안에서는 이 멤버가 전역 `getMousePos()`를 가립니다. 윈도우 좌표에는 아래 예처럼 `tc::getMousePos()` 또는 `getGlobalMousePos()`를 사용하세요.
+'''
+related = ["Node::getMouseX", "Node::getMouseY", "Node::getPMouseX", "Node::getPMouseY", "getGlobalMousePos"]
+snippet = '''
+void tcApp::draw() {
+    drawCircle(getMousePos(), 5.0f); Vec2 windowPos = tc::getMousePos(); (void)windowPos;
+}
+'''
+
+["Node::getPMousePos"]
+category = "scene_graph"
+keywords = ["cursor", "local", "position"]
+description.en = "Returns the previous frame's mouse position in this node's local space."
+description.ja = "前フレームのマウス位置をこのノードのローカル座標系で返す。"
+description.ko = "이전 프레임의 마우스 위치를 이 노드의 로컬 좌표계로 반환한다."
+details.en = '''
+- Returns a `Vec2` matching `getPMouseX()` and `getPMouseY()`, computed with one receiver-plane conversion. Uses the current node transform and camera snapshot, following `Node::getMouseX`.
+'''
+details.ja = '''
+- `getPMouseX()` と `getPMouseY()` と同じ位置を `Vec2` で返し、受信ノードの平面への変換を一度だけ行います。`Node::getMouseX` と同じく現在のノード変換とカメラ情報を使います。
+'''
+details.ko = '''
+- `getPMouseX()` 및 `getPMouseY()`와 같은 위치를 `Vec2`로 반환하며 수신 노드 평면으로 한 번만 변환합니다. `Node::getMouseX`처럼 현재 노드 변환과 카메라 정보를 사용합니다.
+'''
+related = ["Node::getMouseX", "Node::getMouseY", "Node::getPMouseX", "Node::getPMouseY", "getGlobalMousePos"]
+snippet = '''
+void tcApp::draw() {
+    drawCircle(getPMousePos(), 5.0f);
+}
+'''
+
 ["Node::getMouseX"]
 category = "scene_graph"
 keywords = ["cursor", "local"]
@@ -55306,16 +55353,19 @@ description.en = "Returns the mouse position in the current window."
 description.ja = "現在のウィンドウ内のマウス座標を返す。"
 description.ko = "현재 윈도우 내 마우스 좌표를 반환한다."
 details.en = '''
+- Inside `Node` or `App` methods, the local member hides this function. Use the qualified call below or `getGlobalMousePos()` for window coordinates.
 - Returns a `Vec2` containing the current window's stored mouse position, initially `(0, 0)`. It reads the state updated by input events rather than polling the operating system.
 - The origin is the window's upper-left corner, with X increasing rightward and Y downward. Main and secondary coordinates use logical points, or framebuffer pixels when global `WindowSettings::pixelPerfect` is enabled. Drawing transforms and node transforms do not change this result.
 - In App code it uses the App's own window; elsewhere it needs exactly one open window, and otherwise logs an error and returns 0 (see `events`).
 '''
 details.ja = '''
+- `Node` や `App` のメソッド内ではローカル座標のメンバーがこの関数を隠します。ウィンドウ座標には下の例の修飾付き呼び出し、または `getGlobalMousePos()` を使います。
 - 現在のウィンドウが保持するマウス座標を `Vec2` で返し、初期値は `(0, 0)` です。OS に問い合わせるのではなく、入力イベントで更新された状態を読み取ります。
 - 原点はウィンドウの左上で、X は右向き、Y は下向きに増えます。主副窓とも論理ポイントを使い、グローバルな `WindowSettings::pixelPerfect` が有効ならフレームバッファのピクセルを使います。描画やノードの座標変換は、この戻り値に影響しません。
 - App のコードではその App のウィンドウが対象です。それ以外の場所では、開いているウィンドウがちょうど 1 つのときだけ動き、そうでなければエラーを記録して 0 を返します（`events` を参照）。
 '''
 details.ko = '''
+- `Node` 또는 `App` 메서드 안에서는 로컬 좌표 멤버가 이 함수를 가립니다. 윈도우 좌표에는 아래 예의 한정된 호출이나 `getGlobalMousePos()`를 사용하세요.
 - 현재 윈도우에 저장된 마우스 좌표를 `Vec2`로 반환하며, 초기값은 `(0, 0)`입니다. 운영체제에 직접 조회하지 않고 입력 이벤트로 갱신된 상태를 읽습니다.
 - 원점은 창의 왼쪽 위이며, X는 오른쪽으로, Y는 아래쪽으로 증가합니다. 모든 창에서 논리 포인트를 사용하며, 전역 `WindowSettings::pixelPerfect`가 활성화되면 프레임버퍼 픽셀을 사용합니다.
 - App 코드에서는 그 App의 창이 대상입니다. 그 밖의 곳에서는 열린 창이 정확히 하나일 때만 동작하며, 그렇지 않으면 오류를 기록하고 0을 반환합니다(`events` 참조).
@@ -55323,8 +55373,7 @@ details.ko = '''
 related = ["getGlobalMousePos", "getMouseButton", "isMousePressed"]
 snippet = '''
 void tcApp::draw() {
-    Vec2 pos = getMousePos();
-    drawCircle(pos.x, pos.y, 12.0f);
+    drawCircle(tc::getMousePos(), 12.0f);
 }
 '''
 
