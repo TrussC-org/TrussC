@@ -92,7 +92,7 @@ public:
         return true;
     }
 
-    // Save to file (relative paths resolved via getDataPath, like saveJson;
+    // Save to file (relative paths resolved via getDataPath, like saveJsonFile;
     // a missing parent folder is created; a path inside the app bundle is
     // refused, use getUserDataPath())
     SaveResult save(const fs::path& path, const std::string& indent = "  ") const {

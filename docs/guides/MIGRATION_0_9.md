@@ -576,7 +576,7 @@ void tcApp::setup() {
     runtime().setLogoutTimeout(10);   // allow up to 10 s for exit() and cleanup()
 }
 void tcApp::exit() {
-    saveJson(state, "state.json");
+    saveJsonFile("state.json", state);
 }
 ```
 
@@ -902,6 +902,16 @@ Glyphs drawn in a pass are rasterized on the CPU, and each changed atlas page ge
 
 ### Loading and saving
 
+#### JSON saving takes the path first
+
+Use `saveJsonFile(path, json, indent = 2)` in v0.9.2. The data-first `saveJson` remains available until v1.0.0 with a deprecation warning. Replace it with:
+
+```cpp
+void tcApp::setup() {
+    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+}
+```
+
 #### Saving and recording return SaveResult
 
 The save and record functions now tell you what went wrong, instead of returning a plain `bool` or nothing. `SaveResult` has `ok()`, an `error` (`AccessDenied`, `NoSpace`, `WriteFailed`, `Unknown`) and a `message`. It converts to `bool` explicitly, so `if (img.save("out.png"))` keeps working. Code that stores the result in a `bool`, passes it on as a `bool`, or returns it from a function that returns `bool` needs `.ok()`:
@@ -912,13 +922,13 @@ bool saved = img.save("out.png");
 
 // After
 bool saved = img.save("out.png").ok();
-auto result = saveJson(json, "settings.json");
+auto result = saveJsonFile("settings.json", json);
 if (!result) logError() << result.message;
 ```
 
 `bool` → `SaveResult`:
 - `Pixels::save`, `Image::save`, `Fbo::save` and `HasTexture::save` (an override in your own class must return `SaveResult` too)
-- `saveJson`, `saveTextFile`, `appendToFile`, `FileWriter::open`, `Xml::save`
+- `saveJsonFile`, `saveTextFile`, `appendToFile`, `FileWriter::open`, `Xml::save`
 - `setLogFile` (and `Logger::setLogFile`, deprecated `tcSetLogFile`)
 - `AudioRecorder::start`, `VideoWriter::open` / `addFrame` / `addFrameAt` / `writeAudio` / `submitFrame`, `ScreenRecorder::start`, `startRecording`
 
@@ -927,7 +937,7 @@ if (!result) logError() << result.message;
 In Lua, test `result:ok()`; the result object itself is always true.
 
 What else changes:
-- `Pixels` / `Image` / `Fbo::save`, `saveJson`, `saveTextFile` and `Xml::save` write to `<file>.tmp` and then replace the file, so a failed save leaves the previous file as it was.
+- `Pixels` / `Image` / `Fbo::save`, `saveJsonFile`, `saveTextFile` and `Xml::save` write to `<file>.tmp` and then replace the file, so a failed save leaves the previous file as it was.
 - `appendToFile`, `FileWriter`, the log file and the recorders write in place, and check every write.
 - `saveScreenshot()` still returns `bool`, meaning "queued". A failed write later logs one error. On the web it is still a browser download.
 - `AudioRecorder` ends the recording at the first failed write; `getRecordedSeconds()` counts what was actually written.

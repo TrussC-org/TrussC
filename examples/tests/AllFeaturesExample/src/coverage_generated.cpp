@@ -65,7 +65,7 @@ static void cover_file() {
     (void)loadXml(af::val<const fs::path>());
     (void)pathToUtf8(af::val<const fs::path>());
     (void)removeFile(af::val<const fs::path>());
-    (void)saveJson(af::val<const Json>(), af::val<const fs::path>(), af::val<int>());
+    (void)saveJsonFile(af::val<const fs::path>(), af::val<const Json>(), af::val<int>());
     (void)saveTextFile(af::val<const fs::path>(), af::val<const std::string>());
     (void)setDataPathRoot(af::val<const fs::path>());
 #if defined(AF_MACOS) || defined(AF_IOS)

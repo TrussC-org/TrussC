@@ -265,7 +265,7 @@ Names can remain while their behavior or arguments change:
 
 | Change | Lua migration |
 | --- | --- |
-| Save/record functions return `SaveResult` | Use `if result:ok() then` (e.g. `if saveJson(j, path):ok() then`); userdata is truthy even on failure. |
+| Save/record functions return `SaveResult` | Use `if result:ok() then` (e.g. `if saveJsonFile(path, j):ok() then`); userdata is truthy even on failure. |
 | Angles use radians throughout | Convert degrees with `degrees * TAU / 360`, or use a `Deg` variant where available; FOV 45° is `TAU / 8`, and saved `Node.rotation` is radians too. |
 | `VideoGrabber.setup` no longer accepts one argument | Supply width and height (`grabber:setup(width, height)`); no arguments reconnects at the last size. |
 | `TcpServer.start` limits clients | The maximum defaults to 64 and must be positive; unlimited mode (`0`) is no longer supported. |

@@ -491,10 +491,10 @@ int main(int argc, char** argv) {
             json["name"] = "TrussC"
             local xml = Xml.new()
             xml:addRoot("project")
-            assert(saveJson(json, saveTestDir .. "/saved.json"):ok())
+            assert(saveJsonFile(saveTestDir .. "/saved.json", json):ok())
             assert(xml:save(saveTestDir .. "/saved.xml"):ok())
             -- An existing directory cannot be used as an output file.
-            local jsonFailure = saveJson(json, saveTestDir)
+            local jsonFailure = saveJsonFile(saveTestDir, json)
             local xmlFailure = xml:save(saveTestDir)
             assert(not jsonFailure:ok() and not xmlFailure:ok())
             return true

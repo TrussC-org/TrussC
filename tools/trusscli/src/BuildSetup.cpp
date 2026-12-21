@@ -296,7 +296,7 @@ string repinWindowsToolchain(const string& presetsJson, const WindowsToolchainPi
             p["environment"].empty()) {
             p.erase("environment");
         }
-        // Same format as ProjectGenerator writes (saveJson, indent 2)
+        // Same format as ProjectGenerator writes (saveJsonFile, indent 2)
         return data.dump(2);
     }
     return "";

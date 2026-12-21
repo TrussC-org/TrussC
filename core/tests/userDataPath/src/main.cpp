@@ -21,7 +21,7 @@
 //     against the executable directory), and a file saved there through
 //     getUserDataPath() is read back from the same place;
 //   - with a (simulated) app bundle, every core writer (saveTextFile,
-//     appendToFile, FileWriter::open, saveJson, Xml::save, Pixels::save,
+//     appendToFile, FileWriter::open, saveJsonFile, Xml::save, Pixels::save,
 //     Image::save, setLogFile, VideoWriter::open, saveScreenshot (queued),
 //     AudioRecorder::start)
 //     refuses a path that resolves inside it: returns false, logs exactly one
@@ -242,8 +242,8 @@ TC_CORE_TEST_MAIN() {
         check("setUserDataPathRoot(absolute): created on first use", fs::is_directory(root));
         Json j;
         j["v"] = 7;
-        check("saveJson(getUserDataPath(...)) returns true",
-              saveJson(j, getUserDataPath("settings.json")).ok());
+        check("saveJsonFile(getUserDataPath(...)) returns true",
+              saveJsonFile(getUserDataPath("settings.json"), j).ok());
         check("... the file lands in the set root", fs::is_regular_file(root / "settings.json"));
         check("... and loadJson(getUserDataPath(...)) reads it back",
               loadJson(getUserDataPath("settings.json")).value("v", 0) == 7);
@@ -283,10 +283,10 @@ TC_CORE_TEST_MAIN() {
             FileWriter w;
             return w.open(p, true).ok();
         }},
-        {"saveJson", ".json", [](const fs::path& p) {
+        {"saveJsonFile", ".json", [](const fs::path& p) {
             Json j;
             j["v"] = 1;
-            return saveJson(j, p).ok();
+            return saveJsonFile(p, j).ok();
         }},
         {"Xml::save", ".xml", [](const fs::path& p) {
             Xml xml;
