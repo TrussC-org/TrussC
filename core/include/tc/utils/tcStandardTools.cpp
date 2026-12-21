@@ -28,6 +28,8 @@
 #include <cmath>
 #include <charconv>
 #include <cstdlib>
+#include <cstring>
+#include <type_traits>
 #include <filesystem>
 #include <limits>
 #include <optional>
@@ -428,25 +430,86 @@ json resolveDebugObject(trussc::internal::DebugObjectKind kind, const json& sele
 
 } // namespace
 
+namespace {
+struct BoxSpan {
+    int begin, end;
+    uint64_t area[2], reciprocal[2];
+};
+
+template<int Channels, typename Sample>
+void boxRow(const Sample* row, unsigned char* output, const std::vector<BoxSpan>& spans,
+            int heightKind) {
+    for (size_t x = 0; x < spans.size(); ++x) {
+        const auto& span = spans[x];
+        if constexpr (std::is_same_v<Sample, unsigned char>) {
+            if (span.area[heightKind] == 1) {
+                std::memcpy(output + x * Channels, row + size_t(span.begin) * Channels, Channels);
+                continue;
+            }
+        }
+        uint64_t sums[Channels] = {};
+        for (int sx = span.begin; sx < span.end; ++sx)
+            for (int c = 0; c < Channels; ++c)
+                sums[c] += row[size_t(sx) * Channels + c];
+        const uint64_t multiplier = span.reciprocal[heightKind];
+        if (multiplier) {
+            for (int c = 0; c < Channels; ++c)
+                output[x * Channels + c] = static_cast<unsigned char>((sums[c] * multiplier) >> 32);
+        } else {
+            for (int c = 0; c < Channels; ++c)
+                output[x * Channels + c] = static_cast<unsigned char>(sums[c] / span.area[heightKind]);
+        }
+    }
+}
+
+template<typename Sample>
+void boxRowChannels(const Sample* row, unsigned char* output, const std::vector<BoxSpan>& spans,
+                    int heightKind, int channels) {
+    switch (channels) {
+        case 1: boxRow<1>(row, output, spans, heightKind); break;
+        case 2: boxRow<2>(row, output, spans, heightKind); break;
+        case 3: boxRow<3>(row, output, spans, heightKind); break;
+        case 4: boxRow<4>(row, output, spans, heightKind); break;
+    }
+}
+} // namespace
+
 void downscaleImage(const unsigned char* src, int srcW, int srcH, int channels,
                     std::vector<unsigned char>& dst, int dstW, int dstH) {
     if (dstW <= 0 || dstH <= 0 || channels <= 0) throw std::runtime_error("invalid image dimensions");
     dst.resize(size_t(dstW) * dstH * channels);
+    const int shortHeight = std::max(srcH / dstH, 1);
+    std::vector<BoxSpan> spans(dstW);
+    for (int x = 0; x < dstW; ++x) {
+        auto& span = spans[x];
+        span.begin = int(size_t(x) * srcW / dstW);
+        span.end = std::max(int(size_t(x + 1) * srcW / dstW), span.begin + 1);
+        for (int kind = 0; kind < 2; ++kind) {
+            const uint64_t n = uint64_t(span.end - span.begin) * (uint64_t(shortHeight) + kind);
+            span.area[kind] = n;
+            // For n <= 4096 and sum <= 255*n, rounding 2^32/n up adds
+            // less than 1/n to sum/n (255*n*n < 2^32). Thus truncation is
+            // exact, including at multiples of n; the product fits uint64_t.
+            // Larger boxes retain integer division and the original sum range.
+            span.reciprocal[kind] = n <= 4096 ? ((uint64_t(1) << 32) + n - 1) / n : 0;
+        }
+    }
+    const size_t rowSize = size_t(srcW) * channels;
+    std::vector<uint64_t> row;
+    if (srcH > dstH) row.resize(rowSize);
     for (int y = 0; y < dstH; ++y) {
-        int sy0 = int(size_t(y) * srcH / dstH);
-        int sy1 = std::max(int(size_t(y + 1) * srcH / dstH), sy0 + 1);
-        for (int x = 0; x < dstW; ++x) {
-            int sx0 = int(size_t(x) * srcW / dstW);
-            int sx1 = std::max(int(size_t(x + 1) * srcW / dstW), sx0 + 1);
-            uint64_t acc[4] = {0, 0, 0, 0};
+        const int sy0 = int(size_t(y) * srcH / dstH);
+        const int sy1 = std::max(int(size_t(y + 1) * srcH / dstH), sy0 + 1);
+        auto* output = dst.data() + size_t(y) * dstW * channels;
+        if (sy1 - sy0 == 1) {
+            boxRowChannels(src + size_t(sy0) * rowSize, output, spans, 0, channels);
+        } else {
+            std::fill(row.begin(), row.end(), uint64_t(0));
             for (int sy = sy0; sy < sy1; ++sy) {
-                const unsigned char* p = src + (size_t(sy) * srcW + sx0) * channels;
-                for (int sx = sx0; sx < sx1; ++sx, p += channels)
-                    for (int c = 0; c < channels; ++c) acc[c] += p[c];
+                const auto* input = src + size_t(sy) * rowSize;
+                for (size_t i = 0; i < rowSize; ++i) row[i] += input[i];
             }
-            uint64_t n = uint64_t(sy1 - sy0) * (sx1 - sx0);
-            unsigned char* o = &dst[(size_t(y) * dstW + x) * channels];
-            for (int c = 0; c < channels; ++c) o[c] = (unsigned char)(acc[c] / n);
+            boxRowChannels(row.data(), output, spans, sy1 - sy0 - shortHeight, channels);
         }
     }
 }
