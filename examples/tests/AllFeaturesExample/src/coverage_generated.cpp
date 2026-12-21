@@ -3125,15 +3125,9 @@ struct Cover_Path : af::Scope<Path> {
         (void)af::val<Path>().addVertex(af::val<const Vec3>());
         (void)af::val<Path>().addVertices(af::val<const std::vector<Vec2>>());
         (void)af::val<Path>().addVertices(af::val<const std::vector<Vec3>>());
-        (void)af::val<Path>().arc(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
-        (void)af::val<Path>().arc(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
-        (void)af::val<Path>().arc(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<Path>().arc(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
         (void)af::val<Path>().arc(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
         (void)af::val<Path>().arc(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
-        (void)af::val<Path>().arcDeg(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
-        (void)af::val<Path>().arcDeg(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
-        (void)af::val<Path>().arcDeg(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<Path>().bezierTo(af::val<const Vec3>(), af::val<const Vec3>(), af::val<const Vec3>(), af::val<int>());
         (void)af::val<Path>().bezierTo(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<Path>().bezierTo(af::val<const Vec2>(), af::val<const Vec2>(), af::val<const Vec2>(), af::val<int>());
@@ -3146,6 +3140,12 @@ struct Cover_Path : af::Scope<Path> {
         (void)af::val<const Path>().draw();
         (void)af::val<const Path>().drawFill();
         (void)af::val<const Path>().drawStroke();
+        (void)af::val<Path>().ellipseArc(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
+        (void)af::val<Path>().ellipseArc(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+        (void)af::val<Path>().ellipseArc(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+        (void)af::val<Path>().ellipseArcDeg(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
+        (void)af::val<Path>().ellipseArcDeg(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+        (void)af::val<Path>().ellipseArcDeg(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<const Path>().empty();
         (void)af::val<const Path>().getBounds();
         (void)af::val<const Path>().getNumSubpaths();

@@ -34,21 +34,65 @@ bool samePath(const Path& a, const Path& b) {
     return true;
 }
 
+// Frozen pre-#2032 elliptical sampler: compare every vertex after the rename.
+Path legacyEllipse(const Vec3& center, float radiusX, float radiusY,
+                   float angleBegin, float angleEnd, bool clockwise, int circleResolution) {
+    Path expected;
+    float diff = angleEnd - angleBegin;
+
+    // Adjust segment count based on angle size
+    int segments = std::max(2, (int)(std::abs(diff) / TAU * circleResolution));
+
+    for (int i = 0; i <= segments; i++) {
+        float t = (float)i / segments;
+        float angle = clockwise ? (angleBegin + diff * t) : (angleBegin - diff * t);
+
+        Vec3 p;
+        p.x = center.x + std::cos(angle) * radiusX;
+        p.y = center.y + std::sin(angle) * radiusY;
+        p.z = center.z;
+
+        expected.lineTo(p);
+    }
+    return expected;
+}
+
 void testArcs() {
+    Path integerCircle, explicitCircle;
+    integerCircle.arc(Vec2(0, 0), 50, 25, 0, 1); // Must compile without ambiguity (int literals, as in #2032).
+    explicitCircle.arc(Vec2(0, 0), 50.0f, 25.0f, 0.0f, true);
+    check("integer arc selects the circle overload", samePath(integerCircle, explicitCircle));
+    Path circleXY, circleVec3;
+    circleXY.arc(0, 0, 50, 25, 0, 1);
+    circleVec3.arc(Vec3{0, 0, 0}, 50, 25, 0, 1);
+    check("all circle center forms agree", samePath(integerCircle, circleXY) && samePath(integerCircle, circleVec3));
+    for (bool clockwise : {true, false}) {
+        for (auto span : {Vec2{0, TAU * 0.75f}, Vec2{TAU / 8, -TAU / 4}, Vec2{1, 1}}) {
+            Path renamed;
+            renamed.ellipseArc(Vec3{3, 4, 5}, 20, 10, span.x, span.y, clockwise, 32);
+            check("renamed ellipse retains every legacy vertex",
+                  samePath(renamed, legacyEllipse(Vec3{3, 4, 5}, 20, 10, span.x, span.y, clockwise, 32)));
+        }
+    }
+    Path defaultEllipse;
+    defaultEllipse.ellipseArc(Vec2{3, 4}, 20, 10, 0, TAU);
+    check("default ellipse resolution retains legacy vertices",
+          samePath(defaultEllipse, legacyEllipse(Vec3{3, 4, 0}, 20, 10, 0, TAU, true, 20)));
+
     for (bool clockwise : {true, false}) {
         Path radians, degrees;
-        radians.arc(Vec3{3, 4, 5}, 20, 10, 0.0f, 3 * TAU / 4, clockwise, 32);
-        degrees.arcDeg(Vec3{3, 4, 5}, 20, 10, 0.0f, 270.0f, clockwise, 32);
+        radians.ellipseArc(Vec3{3, 4, 5}, 20, 10, 0.0f, 3 * TAU / 4, clockwise, 32);
+        degrees.ellipseArcDeg(Vec3{3, 4, 5}, 20, 10, 0.0f, 270.0f, clockwise, 32);
         check("Vec3 elliptical radian/Deg vertices match in both directions", samePath(radians, degrees));
         const auto& end = radians.getVertices().back();
         check("elliptical endpoint has the expected angle and height",
               approxEq(end.x, 3) && approxEq(end.y, clockwise ? -6 : 14) && approxEq(end.z, 5));
     }
     Path radXY, degXY, radVec, degVec;
-    radXY.arc(3.0f, 4.0f, 20.0f, 10.0f, TAU / 8, TAU / 4, 32);
-    degXY.arcDeg(3, 4, 20, 10, 45, 90, 32);
-    radVec.arc(Vec2{3, 4}, 20.0f, 10.0f, TAU / 8, TAU / 4, 32);
-    degVec.arcDeg(Vec2{3, 4}, 20, 10, 45, 90, 32);
+    radXY.ellipseArc(3.0f, 4.0f, 20.0f, 10.0f, TAU / 8, TAU / 4, 32);
+    degXY.ellipseArcDeg(3, 4, 20, 10, 45, 90, 32);
+    radVec.ellipseArc(Vec2{3, 4}, 20.0f, 10.0f, TAU / 8, TAU / 4, 32);
+    degVec.ellipseArcDeg(Vec2{3, 4}, 20, 10, 45, 90, 32);
     check("XY elliptical radians/Deg match", samePath(radXY, degXY));
     check("Vec2 elliptical radians/Deg match", samePath(radVec, degVec));
     check("elliptical overloads agree", samePath(radXY, radVec));

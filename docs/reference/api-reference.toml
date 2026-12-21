@@ -25417,57 +25417,95 @@ details.ko = '''
 ["Path::arc"]
 category = "types_path"
 keywords = ["circle", "round", "sweep", "angle"]
-description.en = "Appends a circular or elliptical arc."
-description.ja = "円弧または楕円弧を追加する。"
-description.ko = "원호 또는 타원호를 추가한다."
+description.en = "Appends a circular arc."
+description.ja = "円弧を追加する。"
+description.ko = "원호를 추가한다."
 details.en = '''
-- Takes a center and either one circular radius or two elliptical radii, `radiusX` and `radiusY`. Angles are in radians, with `TAU` representing one full turn; generated points retain the center's Z coordinate, or use zero for two-dimensional centers.
+- Takes a center and one radius. Angles are in radians, with `TAU` representing one full turn; generated points retain the center's Z coordinate, or use zero for two-dimensional centers.
 - Appends both endpoints and the intermediate samples to the current subpath without closing it. An existing last vertex connects to the first arc sample.
-- With the default `clockwise = true`, angles run from `angleBegin` to `angleEnd`; with `false`, they run to `angleBegin - (angleEnd - angleBegin)`. Increasing angles appear clockwise when Y increases downward. All circular overloads accept this flag; only the `Vec3` elliptical overload accepts it.
+- With the default `clockwise = true`, angles run from `angleBegin` to `angleEnd`; with `false`, they run to `angleBegin - (angleEnd - angleBegin)`. Increasing angles appear clockwise when Y increases downward. All overloads accept this flag.
 - Circular arcs use the current `setCurveTolerance` or `setCurveResolution` settings when vertices are generated, accounting for model-view scale but not perspective projection. A nonpositive radius or zero angle span appends nothing.
+'''
+details.ja = '''
+- 中心と、円の半径 1 個を受け取ります。角度はラジアンで、`TAU` が 1 回転です。生成する頂点の Z 座標は中心と同じで、2 次元の中心では 0 になります。
+- 両端点と途中の頂点を現在のサブパスに追加し、サブパスは閉じません。既存の最後の頂点から円弧の最初の頂点へ線がつながります。
+- 既定の `clockwise = true` では `angleBegin` から `angleEnd` まで進み、`false` では `angleBegin - (angleEnd - angleBegin)` まで進みます。Y が下向きに増える座標では、角度の増加が時計回りに見えます。全オーバーロードがこのフラグを受け取ります。
+- 円弧は頂点を生成した時点の `setCurveTolerance` または `setCurveResolution` の設定を使います。モデルビューのスケールを考慮しますが、透視投影は考慮しません。半径が 0 以下、または角度差が 0 の場合は追加しません。
+'''
+details.ko = '''
+- 중심과 원의 반지름 하나를 받습니다. 각도는 라디안이며 `TAU`가 한 바퀴를 나타냅니다. 생성되는 정점의 Z 좌표는 중심과 같으며, 2차원 중심은 0을 사용합니다.
+- 양 끝점과 중간 정점을 현재 서브패스에 추가하며 서브패스를 닫지 않습니다. 기존 마지막 정점에서 원호의 첫 정점으로 선이 이어집니다.
+- 기본값인 `clockwise = true`에서는 `angleBegin`부터 `angleEnd`까지 진행하고, `false`에서는 `angleBegin - (angleEnd - angleBegin)`까지 진행합니다. Y가 아래로 증가하는 좌표에서는 각도가 증가할 때 시계 방향으로 보입니다. 모든 오버로드가 이 플래그를 받습니다.
+- 원호는 정점을 생성할 때의 `setCurveTolerance` 또는 `setCurveResolution` 설정을 사용합니다. 모델뷰 배율을 반영하지만 원근 투영은 반영하지 않습니다. 반지름이 0 이하이거나 각도 차이가 0이면 추가하지 않습니다.
+'''
+related = ["drawArc", "appendArc", "Path::lineTo", "Path::ellipseArc"]
+snippet = '''
+void tcApp::draw() { Path path;
+    path.arc(Vec2{120, 120}, 60, 0, TAU * 0.75f); path.drawStroke();
+}
+'''
+
+["Path::ellipseArc"]
+category = "types_path"
+keywords = ["ellipse", "sweep", "angle"]
+description.en = "Appends an elliptical arc."
+description.ja = "楕円弧を追加する。"
+description.ko = "타원호를 추가한다."
+details.en = '''
+- Since v0.9.2, use `ellipseArc` instead of the former two-radius `arc`, and `ellipseArcDeg` instead of `arcDeg`. Parameter order and vertices are unchanged.
+- Takes a center and two elliptical radii, `radiusX` and `radiusY`. Angles are in radians, with `TAU` representing one full turn; generated points retain the center's Z coordinate, or use zero for two-dimensional centers.
+- Appends both endpoints and the intermediate samples to the current subpath without closing it. An existing last vertex connects to the first arc sample.
+- With the default `clockwise = true`, angles run from `angleBegin` to `angleEnd`; with `false`, they run to `angleBegin - (angleEnd - angleBegin)`. Increasing angles appear clockwise when Y increases downward. Only the `Vec3` overload accepts this flag.
 - Elliptical arcs use `circleResolution = 20` by default and ignore the current curve settings. The segment count is `max(2, int(abs(angleEnd - angleBegin) / TAU * circleResolution))`, and one more vertex than this count is appended, including for a zero angle span.
 '''
 details.ja = '''
-- 中心と、円の半径 1 個または楕円の半径 `radiusX`、`radiusY` を受け取ります。角度はラジアンで、`TAU` が 1 回転です。生成する頂点の Z 座標は中心と同じで、2 次元の中心では 0 になります。
+- v0.9.2 から、半径 2 個の旧 `arc` は `ellipseArc`、`arcDeg` は `ellipseArcDeg` を使います。引数の順序と頂点列は同じです。
+- 中心と、楕円の半径 `radiusX`、`radiusY` を受け取ります。角度はラジアンで、`TAU` が 1 回転です。生成する頂点の Z 座標は中心と同じで、2 次元の中心では 0 になります。
 - 両端点と途中の頂点を現在のサブパスに追加し、サブパスは閉じません。既存の最後の頂点から円弧の最初の頂点へ線がつながります。
-- 既定の `clockwise = true` では `angleBegin` から `angleEnd` まで進み、`false` では `angleBegin - (angleEnd - angleBegin)` まで進みます。Y が下向きに増える座標では、角度の増加が時計回りに見えます。円弧の全オーバーロードと、中心が `Vec3` の楕円弧だけがこのフラグを受け取ります。
-- 円弧は頂点を生成した時点の `setCurveTolerance` または `setCurveResolution` の設定を使います。モデルビューのスケールを考慮しますが、透視投影は考慮しません。半径が 0 以下、または角度差が 0 の場合は追加しません。
+- 既定の `clockwise = true` では `angleBegin` から `angleEnd` まで進み、`false` では `angleBegin - (angleEnd - angleBegin)` まで進みます。Y が下向きに増える座標では、角度の増加が時計回りに見えます。中心が `Vec3` のオーバーロードだけがこのフラグを受け取ります。
 - 楕円弧は既定で `circleResolution = 20` を使い、現在の曲線設定は使いません。分割数は `max(2, int(abs(angleEnd - angleBegin) / TAU * circleResolution))` で、角度差が 0 の場合も分割数より 1 個多い頂点を追加します。
 '''
 details.ko = '''
-- 중심과 원의 반지름 하나 또는 타원의 두 반지름 `radiusX`, `radiusY`를 받습니다. 각도는 라디안이며 `TAU`가 한 바퀴를 나타냅니다. 생성되는 정점의 Z 좌표는 중심과 같으며, 2차원 중심은 0을 사용합니다.
+- v0.9.2부터 반지름 두 개를 받던 `arc`는 `ellipseArc`, `arcDeg`는 `ellipseArcDeg`를 사용합니다. 인수 순서와 정점 목록은 같습니다.
+- 중심과 타원의 두 반지름 `radiusX`, `radiusY`를 받습니다. 각도는 라디안이며 `TAU`가 한 바퀴를 나타냅니다. 생성되는 정점의 Z 좌표는 중심과 같으며, 2차원 중심은 0을 사용합니다.
 - 양 끝점과 중간 정점을 현재 서브패스에 추가하며 서브패스를 닫지 않습니다. 기존 마지막 정점에서 원호의 첫 정점으로 선이 이어집니다.
-- 기본값인 `clockwise = true`에서는 `angleBegin`부터 `angleEnd`까지 진행하고, `false`에서는 `angleBegin - (angleEnd - angleBegin)`까지 진행합니다. Y가 아래로 증가하는 좌표에서는 각도가 증가할 때 시계 방향으로 보입니다. 모든 원호 오버로드와 중심이 `Vec3`인 타원호 오버로드만 이 플래그를 받습니다.
-- 원호는 정점을 생성할 때의 `setCurveTolerance` 또는 `setCurveResolution` 설정을 사용합니다. 모델뷰 배율을 반영하지만 원근 투영은 반영하지 않습니다. 반지름이 0 이하이거나 각도 차이가 0이면 추가하지 않습니다.
+- 기본값인 `clockwise = true`에서는 `angleBegin`부터 `angleEnd`까지 진행하고, `false`에서는 `angleBegin - (angleEnd - angleBegin)`까지 진행합니다. Y가 아래로 증가하는 좌표에서는 각도가 증가할 때 시계 방향으로 보입니다. 중심이 `Vec3`인 오버로드만 이 플래그를 받습니다.
 - 타원호는 기본적으로 `circleResolution = 20`을 사용하며 현재 곡선 설정을 사용하지 않습니다. 분할 수는 `max(2, int(abs(angleEnd - angleBegin) / TAU * circleResolution))`이며, 각도 차이가 0인 경우에도 분할 수보다 하나 많은 정점을 추가합니다.
 '''
 related = ["drawArc", "appendArc", "Path::lineTo"]
 snippet = '''
-void tcApp::draw() {
-    Path path;
-    path.arc(Vec2{120, 120}, 60, 0, TAU * 0.75f);
-    path.drawStroke();
+void tcApp::draw() { Path path;
+    path.ellipseArc(Vec2{120, 120}, 60, 30, 0, TAU * 0.75f, 32); path.drawStroke();
 }
 '''
 
-["Path::arcDeg"]
+["Path::ellipseArcDeg"]
 category = "types_path"
 description.en = "Appends an elliptical arc using angles in degrees."
 description.ja = "度数法の角度で楕円弧を追加する。"
 description.ko = "도 단위의 각도로 타원호를 추가한다."
 details.en = '''
-- Accepts a center as `(x, y)`, `Vec2`, or `Vec3`, two radii, and start and end angles in degrees; `360` represents one full turn. Converts the angles to radians and calls the elliptical `Path::arc` overload.
-- Uses `circleResolution = 20` by default. Only the `Vec3` overload accepts `clockwise`, which defaults to `true`; sampling and direction behavior follow `Path::arc`.
+- Since v0.9.2, use `ellipseArc` instead of the former two-radius `arc`, and `ellipseArcDeg` instead of `arcDeg`. Parameter order and vertices are unchanged.
+- Accepts a center as `(x, y)`, `Vec2`, or `Vec3`, two radii, and start and end angles in degrees; `360` represents one full turn. Converts the angles to radians and calls the elliptical `Path::ellipseArc` overload.
+- Uses `circleResolution = 20` by default. Only the `Vec3` overload accepts `clockwise`, which defaults to `true`; sampling and direction behavior follow `Path::ellipseArc`.
 '''
 details.ja = '''
-- 中心を `(x, y)`、`Vec2`、`Vec3` のいずれかで指定し、半径 2 個と開始角度・終了角度を度数法で指定します。`360` が 1 回転です。角度をラジアンに変換して楕円弧の `Path::arc` を呼び出します。
-- 既定値は `circleResolution = 20` です。`Vec3` 版だけが `clockwise` を受け取り、既定値は `true` です。頂点の分割方法と進行方向は `Path::arc` を参照してください。
+- v0.9.2 から、半径 2 個の旧 `arc` は `ellipseArc`、`arcDeg` は `ellipseArcDeg` を使います。引数の順序と頂点列は同じです。
+- 中心を `(x, y)`、`Vec2`、`Vec3` のいずれかで指定し、半径 2 個と開始角度・終了角度を度数法で指定します。`360` が 1 回転です。角度をラジアンに変換して楕円弧の `Path::ellipseArc` を呼び出します。
+- 既定値は `circleResolution = 20` です。`Vec3` 版だけが `clockwise` を受け取り、既定値は `true` です。頂点の分割方法と進行方向は `Path::ellipseArc` を参照してください。
 '''
 details.ko = '''
-- 중심을 `(x, y)`, `Vec2`, `Vec3` 중 하나로 지정하고 두 반지름과 시작 및 끝 각도를 도 단위로 지정합니다. `360`이 한 바퀴를 나타냅니다. 각도를 라디안으로 변환하여 타원호용 `Path::arc`를 호출합니다.
-- 기본값은 `circleResolution = 20`입니다. `Vec3` 오버로드만 `clockwise`를 받으며 기본값은 `true`입니다. 정점 분할 방식과 진행 방향은 `Path::arc`를 참조하세요.
+- v0.9.2부터 반지름 두 개를 받던 `arc`는 `ellipseArc`, `arcDeg`는 `ellipseArcDeg`를 사용합니다. 인수 순서와 정점 목록은 같습니다.
+- 중심을 `(x, y)`, `Vec2`, `Vec3` 중 하나로 지정하고 두 반지름과 시작 및 끝 각도를 도 단위로 지정합니다. `360`이 한 바퀴를 나타냅니다. 각도를 라디안으로 변환하여 타원호용 `Path::ellipseArc`를 호출합니다.
+- 기본값은 `circleResolution = 20`입니다. `Vec3` 오버로드만 `clockwise`를 받으며 기본값은 `true`입니다. 정점 분할 방식과 진행 방향은 `Path::ellipseArc`를 참조하세요.
 '''
-related = ["Path::arc"]
+related = ["Path::ellipseArc"]
+
+snippet = '''
+void tcApp::draw() { Path path;
+    path.ellipseArcDeg(Vec2{120, 120}, 60, 30, 0, 270, 32); path.drawStroke();
+}
+'''
 
 ["Path::bezierTo"]
 category = "types_path"
@@ -58323,7 +58361,7 @@ void tcApp::draw() {
     drawRect(20, 20, 100, 60);  // 1px outline
 
     Path ring;
-    ring.arc(200, 50, 30, 30, 0, TAU);
+    ring.ellipseArc(200, 50, 30, 30, 0, TAU);
     ring.close();
     setStrokeWeight(5.0f);
     ring.drawStroke();          // 5px outline

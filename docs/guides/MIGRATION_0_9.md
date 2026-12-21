@@ -19,6 +19,18 @@ trusscli pack --release
 
 Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a warning when `pack.json` is absent. When both files exist, `pack.json` takes precedence and a warning asks you to delete or merge `dist.json`. `--init` never overwrites either file; rename `dist.json` before using it.
 
+## From v0.9.1 to v0.9.2
+
+### Path elliptical arcs
+
+Rename two-radius `arc` calls to `ellipseArc`, and `arcDeg` calls to `ellipseArcDeg`. Parameter order and generated vertices stay the same. `arc` now takes one radius for a circle.
+
+```cpp
+void tcApp::draw() { Path p;
+    p.ellipseArc(Vec2{120, 120}, 60, 30, 0, TAU); p.drawStroke();
+}
+```
+
 ## From v0.8 to v0.9
 
 For apps and addons written for v0.8, these are the source and behavior changes in v0.9.0.
@@ -718,7 +730,7 @@ The last functions that took degrees now take radians. The names stay the same, 
 | `setupScreenPerspective(45)` | `setupScreenPerspective(TAU / 8)` (default) | `setupScreenPerspectiveDeg(45)` |
 | `setupScreenFov(fov)` | `setupScreenFov(fov)` | `setupScreenFovDeg(fov)` |
 | `setDefaultScreenFov(fov)` / `getDefaultScreenFov()` | same names | `setDefaultScreenFovDeg()` / `getDefaultScreenFovDeg()` |
-| elliptical `path.arc(c, rx, ry, 0, 270)` | `path.arc(c, rx, ry, 0, TAU * 0.75f)` | `path.arcDeg(c, rx, ry, 0, 270)` |
+| elliptical `path.arc(c, rx, ry, 0, 270)` | `path.ellipseArc(c, rx, ry, 0, TAU * 0.75f)` | `path.ellipseArcDeg(c, rx, ry, 0, 270)` |
 | Node reflected `rotation` (JSON, MCP, inspector) | `rotation` in radians | `rotationDeg` (derived, not saved) |
 
 - The screen FOV functions accept `0` (orthographic) or `0 < fov < TAU / 2` (`0 < fov < 180` for the `Deg` names). Any other value, such as `60` left over from the degree version, is ignored and the view stays as it was. The first ignored call logs a warning; later ones are silent.

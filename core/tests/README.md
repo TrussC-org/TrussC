@@ -1141,7 +1141,8 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   only `rotation` is saved, both keys round-trip, `rotation` wins when both
   are written, and the MCP tools read and write both.
 - `angleUnits/` — every angle API is radians, with `Deg` companions (#236):
-  elliptical `Path::arc()` in radians matches `arcDeg()` for all overloads;
+  elliptical `Path::ellipseArc()` in radians matches `ellipseArcDeg()` for all overloads;
+  #2032 also checks legacy ellipse vertex lists and unambiguous integer circle calls;
   `setDefaultScreenFov()` / `getDefaultScreenFovDeg()` convert; invalid FOVs
   (60 radians, negative, TAU/2 or greater, infinity, NaN) warn once and leave
   the projection unchanged. Zero is valid and selects orthographic projection.
