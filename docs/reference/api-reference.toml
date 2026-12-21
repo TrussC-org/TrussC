@@ -19921,19 +19921,28 @@ description.en = "Draws the mesh's triangle edges."
 description.ja = "メッシュの三角形の辺を描画する。"
 description.ko = "메시의 삼각형 모서리를 그린다."
 details.en = '''
-- For triangle modes, draws three edges per triangle using the current drawing color, without vertex colors or lighting; an empty vertex array produces no drawing.
-- Processes indices, or vertices when there are no indices, in separate groups of three even for `TriangleStrip` and `TriangleFan`; it does not expand their strip or fan topology.
+- For triangle modes, draws three edges per triangle without lighting. Uses each endpoint's vertex color when colors are present (missing entries use white), otherwise the current drawing color. An empty vertex array produces no drawing.
+- Expands `TriangleStrip` and `TriangleFan` into triangles before drawing their edges. Uses indices when present, otherwise vertex order.
 - Ignores incomplete trailing groups and skips any indexed group containing an out-of-range index. For non-triangle modes, calls `draw()` instead.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.drawWireframe(); }
+```
 '''
 details.ja = '''
-- 三角形モードでは、現在の描画色で各三角形の 3 辺を描き、頂点カラーやライティングは使いません。頂点配列が空の場合は描画しません。
-- インデックス、またはインデックスがない場合の頂点を、`TriangleStrip` と `TriangleFan` でも独立した 3 個ずつの組として処理します。ストリップやファンの接続関係は展開しません。
+- 三角形モードでは、ライティングなしで各三角形の 3 辺を描きます。色配列があれば各端点の頂点色（不足分は白）、なければ現在の描画色を使います。頂点配列が空の場合は描画しません。
+- `TriangleStrip` と `TriangleFan` を三角形に展開して辺を描きます。インデックスがあればその順序を使い、なければ頂点順を使います。
 - 末尾の不完全な組を無視し、範囲外のインデックスを含む組は全体を飛ばします。三角形以外のモードでは、代わりに `draw()` を呼びます。
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.drawWireframe(); }
+```
 '''
 details.ko = '''
-- 삼각형 모드에서는 현재 그리기 색상으로 삼각형마다 세 모서리를 그리며 정점 색상이나 조명은 사용하지 않습니다. 정점 배열이 비어 있으면 그리지 않습니다.
-- 인덱스 또는 인덱스가 없을 때의 정점을 `TriangleStrip`과 `TriangleFan`에서도 독립된 세 개씩의 그룹으로 처리합니다. 스트립이나 팬의 연결 관계는 펼치지 않습니다.
+- 삼각형 모드에서는 조명 없이 삼각형마다 세 모서리를 그립니다. 색상 배열이 있으면 각 끝점의 정점 색상(부족한 항목은 흰색)을, 없으면 현재 그리기 색상을 사용합니다. 정점 배열이 비어 있으면 그리지 않습니다.
+- `TriangleStrip`과 `TriangleFan`을 삼각형으로 펼친 뒤 모서리를 그립니다. 인덱스가 있으면 인덱스 순서를, 없으면 정점 순서를 사용합니다.
 - 끝의 불완전한 그룹은 무시하고 범위를 벗어난 인덱스가 포함된 그룹은 전체를 건너뜁니다. 삼각형 이외의 모드에서는 대신 `draw()`를 호출합니다.
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.drawWireframe(); }
+```
 '''
 snippet = '''
 void tcApp::draw() {
@@ -20631,7 +20640,7 @@ void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 - Uploads an index list converted for the primitive mode; see `Mesh::getGpuIndexBuffer` for topology and draw-count rules.
 - Returns immediately when the vertex buffer exists and its recorded revision matches `getDataRevision()`, so repeated calls without changes avoid packing and uploading. Mesh data mutators and non-const data getters advance the revision, including clearing and rebuilding the same number of vertices.
 - If a mutable data reference is retained across uploads, call `markGpuDirty()` after later writes through that reference; obtaining the reference advances the revision, but subsequent writes do not. PBR and point uploads track their uploaded revisions separately.
-- An empty vertex array returns without clearing existing buffers or counts. An out-of-range source index warns through `OnceGate{60.0}` and releases all mesh GPU buffers. PBR then uses CPU lighting and skips each whole primitive referencing an out-of-range vertex; an empty converted index list also releases the buffers.
+- An empty vertex array returns without clearing existing buffers or counts. An out-of-range source index warns through `OnceGate{60.0}` and releases all mesh GPU buffers. PBR then uses CPU lighting and skips each whole primitive referencing an out-of-range vertex; an empty converted index list also releases the buffers. The warning includes the bad index and vertex count, and states that CPU lighting omits Material textures, normal map, IBL, shadows, projector/IES and the spot cone. Fix the indices to restore GPU PBR.
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
@@ -20647,7 +20656,10 @@ void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 - プリミティブモードに応じて変換したインデックスリストをアップロードします。接続形式と描画数の扱いは `Mesh::getGpuIndexBuffer` を参照してください。
 - 頂点バッファが存在し、記録済みのリビジョンが `getDataRevision()` と一致する場合は即座に戻るため、変更のない繰り返し呼び出しではデータの詰め直しとアップロードを省略します。メッシュのデータ変更関数と非 const のデータゲッターはリビジョンを進め、クリア後に同じ数の頂点を追加し直した場合も同様です。
 - 変更可能なデータ参照をアップロード後も保持する場合、その参照を通じた後の書き込み後に `markGpuDirty()` を呼び出してください。参照の取得時にはリビジョンが進みますが、その後の書き込みでは進みません。PBR 用と点群用のアップロードは、アップロード済みのリビジョンを別々に記録します。
-- 頂点配列が空の場合、既存のバッファや個数をクリアせずに戻ります。元のインデックスに範囲外の値がある場合は`OnceGate{60.0}` で警告し、メッシュの全 GPU バッファを解放します。変換後のインデックスリストが空の場合も全バッファを解放します。
+- 頂点配列が空の場合、既存のバッファや個数をクリアせずに戻ります。元のインデックスに範囲外の値がある場合は`OnceGate{60.0}` で警告し、メッシュの全 GPU バッファを解放します。変換後のインデックスリストが空の場合も全バッファを解放します。 警告には範囲外のインデックスと頂点数を含み、CPU ライティングでは Material のテクスチャ、ノーマルマップ、IBL、影、projector/IES、スポットのコーンが適用されないことを示します。インデックスを修正すると GPU PBR に戻ります。
+```cpp
+void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
+```
 - アップロードが必要な場合、CPU 上でデータを詰めて頂点・インデックスバッファを作り直し、点群バッファも解放します。バッファゲッターは保存済みのハンドルを返すだけで、データのアップロードや更新は行いません。
 - 3 種類の GPU バッファはすべてメッシュが所有するため、取得したハンドルを破棄しないでください。バッファを再作成または解放するアップロードの後は、ハンドルを取得し直してください。コピーではバッファを共有せず、ムーブでは所有権を移し、代入やデストラクターでは以前のバッファを遅延破棄によって解放します。
 '''
@@ -20660,7 +20672,7 @@ void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 - 프리미티브 모드에 맞게 변환한 인덱스 리스트를 업로드합니다. 연결 형식과 그리기 개수 규칙은 `Mesh::getGpuIndexBuffer`를 참고하세요.
 - 정점 버퍼가 존재하고 기록된 리비전이 `getDataRevision()`과 일치하면 즉시 반환하므로, 변경 없이 반복 호출하면 데이터 패킹과 업로드를 생략합니다. 메시 데이터 변경 함수와 non-const 데이터 getter는 리비전을 증가시키며, 데이터를 비우고 같은 수의 정점을 다시 추가하는 경우도 포함합니다.
 - 수정 가능한 데이터 참조를 업로드 이후에도 보관한다면, 나중에 그 참조로 값을 쓴 후 `markGpuDirty()`를 호출하세요. 참조를 얻을 때는 리비전이 증가하지만 이후의 쓰기에서는 증가하지 않습니다. PBR 업로드와 포인트 업로드는 업로드된 리비전을 별도로 기록합니다.
-- 정점 배열이 비어 있으면 기존 버퍼나 개수를 초기화하지 않고 반환합니다. 원본 인덱스에 범위를 벗어난 값이 있으면 `OnceGate{60.0}`로 경고하고 메시의 모든 GPU 버퍼를 해제합니다. PBR은 CPU 조명으로 전환하고 범위 밖 정점을 참조하는 프리미티브 전체를 건너뜁니다. 변환된 인덱스 리스트가 비어 있어도 모든 버퍼를 해제합니다.
+- 정점 배열이 비어 있으면 기존 버퍼나 개수를 초기화하지 않고 반환합니다. 원본 인덱스에 범위를 벗어난 값이 있으면 `OnceGate{60.0}`로 경고하고 메시의 모든 GPU 버퍼를 해제합니다. PBR은 CPU 조명으로 전환하고 범위 밖 정점을 참조하는 프리미티브 전체를 건너뜁니다. 변환된 인덱스 리스트가 비어 있어도 모든 버퍼를 해제합니다. 경고에는 잘못된 인덱스와 정점 수가 포함되며 CPU 조명에서 Material 텍스처, 노멀 맵, IBL, 그림자, projector/IES 및 스폿 원뿔이 적용되지 않음을 알립니다. 인덱스를 수정하면 GPU PBR이 복구됩니다.
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
