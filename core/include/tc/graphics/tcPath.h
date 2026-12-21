@@ -13,6 +13,7 @@
 #include <array>
 #include <algorithm>
 #include <limits>
+#include <type_traits>
 #include "../../earcut/earcut.hpp"
 
 namespace trussc {
@@ -377,14 +378,24 @@ public:
             });
         }
     }
+    // Reject old elliptical arc calls; use ellipseArc for ellipses.
+    template <typename T, std::enable_if_t<!std::is_same_v<T, bool>, int> = 0>
+    void arc(const Vec3&, float, float, float, T) = delete;
+
     void arc(float x, float y, float radius,
              float angleBegin, float angleEnd, bool clockwise = true) {
         arc(Vec3{x, y, 0}, radius, angleBegin, angleEnd, clockwise);
     }
+    template <typename T, std::enable_if_t<!std::is_same_v<T, bool>, int> = 0>
+    void arc(float, float, float, float, float, T) = delete;
+
     void arc(const Vec2& center, float radius,
              float angleBegin, float angleEnd, bool clockwise = true) {
         arc(Vec3{center.x, center.y, 0}, radius, angleBegin, angleEnd, clockwise);
     }
+
+    template <typename T, std::enable_if_t<!std::is_same_v<T, bool>, int> = 0>
+    void arc(const Vec2&, float, float, float, T) = delete;
 
     // Close/Open path — operates on the current (last) subpath.
     void close()                  { subpathClosed_.back() = true; }

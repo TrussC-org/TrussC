@@ -25421,18 +25421,21 @@ description.en = "Appends a circular arc."
 description.ja = "円弧を追加する。"
 description.ko = "원호를 추가한다."
 details.en = '''
+- A non-`bool` `clockwise` does not compile; use `ellipseArc` for ellipses.
 - Takes a center and one radius. Angles are in radians, with `TAU` representing one full turn; generated points retain the center's Z coordinate, or use zero for two-dimensional centers.
 - Appends both endpoints and the intermediate samples to the current subpath without closing it. An existing last vertex connects to the first arc sample.
 - With the default `clockwise = true`, angles run from `angleBegin` to `angleEnd`; with `false`, they run to `angleBegin - (angleEnd - angleBegin)`. Increasing angles appear clockwise when Y increases downward. All overloads accept this flag.
 - Circular arcs use the current `setCurveTolerance` or `setCurveResolution` settings when vertices are generated, accounting for model-view scale but not perspective projection. A nonpositive radius or zero angle span appends nothing.
 '''
 details.ja = '''
+- `clockwise` が `bool` 以外の場合はコンパイルできないため、楕円弧には `ellipseArc` を使ってください。
 - 中心と、円の半径 1 個を受け取ります。角度はラジアンで、`TAU` が 1 回転です。生成する頂点の Z 座標は中心と同じで、2 次元の中心では 0 になります。
 - 両端点と途中の頂点を現在のサブパスに追加し、サブパスは閉じません。既存の最後の頂点から円弧の最初の頂点へ線がつながります。
 - 既定の `clockwise = true` では `angleBegin` から `angleEnd` まで進み、`false` では `angleBegin - (angleEnd - angleBegin)` まで進みます。Y が下向きに増える座標では、角度の増加が時計回りに見えます。全オーバーロードがこのフラグを受け取ります。
 - 円弧は頂点を生成した時点の `setCurveTolerance` または `setCurveResolution` の設定を使います。モデルビューのスケールを考慮しますが、透視投影は考慮しません。半径が 0 以下、または角度差が 0 の場合は追加しません。
 '''
 details.ko = '''
+- `clockwise`가 `bool`이 아니면 컴파일되지 않으므로 타원호에는 `ellipseArc`를 사용하세요.
 - 중심과 원의 반지름 하나를 받습니다. 각도는 라디안이며 `TAU`가 한 바퀴를 나타냅니다. 생성되는 정점의 Z 좌표는 중심과 같으며, 2차원 중심은 0을 사용합니다.
 - 양 끝점과 중간 정점을 현재 서브패스에 추가하며 서브패스를 닫지 않습니다. 기존 마지막 정점에서 원호의 첫 정점으로 선이 이어집니다.
 - 기본값인 `clockwise = true`에서는 `angleBegin`부터 `angleEnd`까지 진행하고, `false`에서는 `angleBegin - (angleEnd - angleBegin)`까지 진행합니다. Y가 아래로 증가하는 좌표에서는 각도가 증가할 때 시계 방향으로 보입니다. 모든 오버로드가 이 플래그를 받습니다.

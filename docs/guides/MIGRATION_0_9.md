@@ -24,6 +24,7 @@ Until v1.0.0, `dist` remains a deprecated alias and `dist.json` is read with a w
 ### Path elliptical arcs
 
 Rename two-radius `arc` calls to `ellipseArc`, and `arcDeg` calls to `ellipseArcDeg`. Parameter order and generated vertices stay the same. `arc` now takes one radius for a circle.
+Old elliptical `arc` calls now fail to build because `clockwise` must be `bool`; use `ellipseArc` instead.
 
 ```cpp
 void tcApp::draw() { Path p;
