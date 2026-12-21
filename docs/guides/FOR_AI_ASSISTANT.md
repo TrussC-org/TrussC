@@ -4644,10 +4644,12 @@ T * Node::getMod()  // Returns the attached Mod of type T.
 Mod * Node::getModByTypeName(const std::string & name) const  // Finds an attached Mod by its short type name.
 std::vector<Mod *> Node::getMods() const  // Returns pointers to all Mods attached to this node.
 std::vector<std::string> Node::getModTypeNames() const  // Returns the short type names of this node's attached Mods.
+Vec2 Node::getMousePos() const  // Returns the mouse position in this node's local space.
 float Node::getMouseX() const  // Returns the mouse X coordinate in this node's local space.
 float Node::getMouseY() const  // Returns the mouse Y coordinate in this node's local space.
 const std::string & Node::getName() const  // Returns the optional instance name.
 Ptr Node::getParent() const  // Returns the parent node.
+Vec2 Node::getPMousePos() const  // Returns the previous frame's mouse position in this node's local space.
 float Node::getPMouseX() const  // Returns the previous-frame mouse X coordinate in this node's local space.
 float Node::getPMouseY() const  // Returns the previous-frame mouse Y coordinate in this node's local space.
 const Vec3 & Node::getPos() const  // Returns the local position.

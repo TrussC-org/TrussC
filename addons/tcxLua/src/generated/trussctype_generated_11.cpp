@@ -67,11 +67,13 @@ void tcxLuaGenShard_11(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::CameraNode::getModByTypeName;
         t["getModTypeNames"] = &trussc::CameraNode::getModTypeNames;
         t["getMods"] = &trussc::CameraNode::getMods;
+        t["getMousePos"] = &trussc::CameraNode::getMousePos;
         t["getMouseX"] = &trussc::CameraNode::getMouseX;
         t["getMouseY"] = &trussc::CameraNode::getMouseY;
         t["getName"] = &trussc::CameraNode::getName;
         t["getNearClip"] = &trussc::CameraNode::getNearClip;
         t["getOrthoHeight"] = &trussc::CameraNode::getOrthoHeight;
+        t["getPMousePos"] = &trussc::CameraNode::getPMousePos;
         t["getPMouseX"] = &trussc::CameraNode::getPMouseX;
         t["getPMouseY"] = &trussc::CameraNode::getPMouseY;
         t["getParent"] = &trussc::CameraNode::getParent;

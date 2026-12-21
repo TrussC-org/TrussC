@@ -180,9 +180,11 @@ void tcxLuaGenShard_06(const std::shared_ptr<sol::state>& lua) {
         t["getModByTypeName"] = &trussc::TextureNode::getModByTypeName;
         t["getModTypeNames"] = &trussc::TextureNode::getModTypeNames;
         t["getMods"] = &trussc::TextureNode::getMods;
+        t["getMousePos"] = &trussc::TextureNode::getMousePos;
         t["getMouseX"] = &trussc::TextureNode::getMouseX;
         t["getMouseY"] = &trussc::TextureNode::getMouseY;
         t["getName"] = &trussc::TextureNode::getName;
+        t["getPMousePos"] = &trussc::TextureNode::getPMousePos;
         t["getPMouseX"] = &trussc::TextureNode::getPMouseX;
         t["getPMouseY"] = &trussc::TextureNode::getPMouseY;
         t["getParent"] = &trussc::TextureNode::getParent;
