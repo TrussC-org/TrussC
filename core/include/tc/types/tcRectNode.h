@@ -117,8 +117,8 @@ public:
         }
 
         // Check if intersection point is within rectangle
-        if (h.point.x >= 0 && h.point.x <= width_ &&
-            h.point.y >= 0 && h.point.y <= height_) {
+        if (h.point.x >= 0 && h.point.x < width_ &&
+            h.point.y >= 0 && h.point.y < height_) {
             outDistance = h.t;
             return true;
         }
@@ -131,8 +131,8 @@ public:
         if (!isEventsEnabled()) {
             return false;
         }
-        return local.x >= 0 && local.x <= width_ &&
-               local.y >= 0 && local.y <= height_;
+        return local.x >= 0 && local.x < width_ &&
+               local.y >= 0 && local.y < height_;
     }
 
     // -------------------------------------------------------------------------
@@ -164,7 +164,7 @@ public:
 
             const Ray::Hit h = localRay.intersectZPlane();
             if (!h.hit ||
-                h.point.x < 0 || h.point.x > width_ || h.point.y < 0 || h.point.y > height_) {
+                h.point.x < 0 || h.point.x >= width_ || h.point.y < 0 || h.point.y >= height_) {
                 return HitResult{};
             }
         }

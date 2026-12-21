@@ -2352,6 +2352,7 @@ struct Cover_LayerNode : af::Scope<LayerNode> {
         (void)af::val<const LayerNode>().getChildCount();
         (void)af::val<const LayerNode>().getChildIndex();
         (void)af::val<const LayerNode>().getChildren();
+        (void)af::val<const LayerNode>().getClearColor();
         (void)af::val<const LayerNode>().getDisplayName();
         (void)af::val<const LayerNode>().getEuler();
         (void)af::val<const LayerNode>().getEulerDeg();
@@ -2371,6 +2372,7 @@ struct Cover_LayerNode : af::Scope<LayerNode> {
         (void)af::val<const LayerNode>().getMouseX();
         (void)af::val<const LayerNode>().getMouseY();
         (void)af::val<const LayerNode>().getName();
+        (void)af::val<const LayerNode>().getOpacity();
         (void)af::val<const LayerNode>().getPMousePos();
         (void)af::val<const LayerNode>().getPMouseX();
         (void)af::val<const LayerNode>().getPMouseY();
@@ -2398,6 +2400,7 @@ struct Cover_LayerNode : af::Scope<LayerNode> {
         (void)af::val<const LayerNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<LayerNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const LayerNode>().isActive();
+        (void)af::val<const LayerNode>().isClearEnabled();
         (void)af::val<const LayerNode>().isClipping();
         (void)af::val<const LayerNode>().isDead();
         (void)af::val<const LayerNode>().isEventsEnabled();

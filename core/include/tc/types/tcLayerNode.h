@@ -11,9 +11,12 @@ public:
     Fbo& getFbo() { return fbo_; }
     const Fbo& getFbo() const { return fbo_; }
     void setClearColor(const Color& color) { clearColor_ = color; }
+    Color getClearColor() const { return clearColor_; }
+    bool isClearEnabled() const { return clearEnabled_; }
     void enableClear() { clearEnabled_ = true; }
     void disableClear() { clearEnabled_ = false; }
     void setOpacity(float opacity) { opacity_ = std::isfinite(opacity) ? std::clamp(opacity, 0.0f, 1.0f) : 0.0f; }
+    float getOpacity() const { return opacity_; }
 
 private:
     bool resetsChildModelMatrix() const override { return true; }

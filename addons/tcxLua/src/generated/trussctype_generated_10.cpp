@@ -112,6 +112,7 @@ void tcxLuaGenShard_10(const std::shared_ptr<sol::state>& lua) {
         t["getChildCount"] = &trussc::LayerNode::getChildCount;
         t["getChildIndex"] = &trussc::LayerNode::getChildIndex;
         t["getChildren"] = &trussc::LayerNode::getChildren;
+        t["getClearColor"] = &trussc::LayerNode::getClearColor;
         t["getDisplayName"] = &trussc::LayerNode::getDisplayName;
         t["getEuler"] = &trussc::LayerNode::getEuler;
         t["getEulerDeg"] = &trussc::LayerNode::getEulerDeg;
@@ -130,6 +131,7 @@ void tcxLuaGenShard_10(const std::shared_ptr<sol::state>& lua) {
         t["getMouseX"] = &trussc::LayerNode::getMouseX;
         t["getMouseY"] = &trussc::LayerNode::getMouseY;
         t["getName"] = &trussc::LayerNode::getName;
+        t["getOpacity"] = &trussc::LayerNode::getOpacity;
         t["getPMousePos"] = &trussc::LayerNode::getPMousePos;
         t["getPMouseX"] = &trussc::LayerNode::getPMouseX;
         t["getPMouseY"] = &trussc::LayerNode::getPMouseY;
@@ -156,6 +158,7 @@ void tcxLuaGenShard_10(const std::shared_ptr<sol::state>& lua) {
         t["hitTest"] = [](trussc::LayerNode& self, trussc::Vec2 local) { return self.hitTest(local); };
         t["insertChild"] = sol::overload([](trussc::LayerNode& self, size_t index, trussc::LayerNode::Ptr child) { return self.insertChild(index, child); }, [](trussc::LayerNode& self, size_t index, trussc::LayerNode::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::LayerNode::isActive;
+        t["isClearEnabled"] = &trussc::LayerNode::isClearEnabled;
         t["isClipping"] = &trussc::LayerNode::isClipping;
         t["isDead"] = &trussc::LayerNode::isDead;
         t["isEventsEnabled"] = &trussc::LayerNode::isEventsEnabled;
