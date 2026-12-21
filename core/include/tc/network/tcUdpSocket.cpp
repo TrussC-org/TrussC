@@ -9,6 +9,8 @@
 #include "tc/network/tcSocketInternal.h"
 
 #include <chrono>
+#include <cmath>
+#include <limits>
 #include <cstring>
 #include <new>
 
@@ -682,8 +684,8 @@ bool UdpSocket::State::setSendBufferSize(int size) {
                       reinterpret_cast<const char*>(&size), sizeof(size)) == 0;
 }
 
-bool UdpSocket::State::setReceiveTimeout(int timeoutMs) {
-    if (socket_->handle == INVALID_SOCKET_HANDLE) return false;
+bool UdpSocket::State::setReceiveTimeoutMs(int timeoutMs) {
+    if (timeoutMs < 0 || socket_->handle == INVALID_SOCKET_HANDLE) return false;
 
 #ifdef _WIN32
     DWORD tv = timeoutMs;
@@ -948,9 +950,18 @@ bool UdpSocket::setSendBufferSize(int size) {
     auto state = internal::sharedLoad(state_);
     return state->setSendBufferSize(size);
 }
-bool UdpSocket::setReceiveTimeout(int timeoutMs) {
+bool UdpSocket::setReceiveTimeoutMs(int timeoutMs) {
     auto state = internal::sharedLoad(state_);
-    return state->setReceiveTimeout(timeoutMs);
+    return state->setReceiveTimeoutMs(timeoutMs);
+}
+bool UdpSocket::setReceiveTimeoutSec(float seconds) {
+    if (!std::isfinite(seconds) || seconds < 0) return false;
+    const double milliseconds = std::ceil(static_cast<double>(seconds) * 1000.0);
+    if (milliseconds > (std::numeric_limits<int>::max)()) return false;
+    return setReceiveTimeoutMs(static_cast<int>(milliseconds));
+}
+bool UdpSocket::setReceiveTimeout(int timeoutMs) {
+    return setReceiveTimeoutMs(timeoutMs);
 }
 void UdpSocket::notifyError(ErrorKind kind, const std::string& message, int code) {
     auto state = internal::sharedLoad(state_);

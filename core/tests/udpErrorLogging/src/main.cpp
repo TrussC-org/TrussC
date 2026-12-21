@@ -227,7 +227,7 @@ void loopback() {
     if (!receiver.bind(0, false)) { check("bind loopback fixture", false); return; }
     const int port = Access::port(receiver);
     check("loopback fixture has a port", port > 0);
-    check("set receive timeout", receiver.setReceiveTimeout(2000));
+    check("set receive timeout", receiver.setReceiveTimeoutMs(2000));
     char buffer[8];
     auto inject = [](UdpSocket& socket, Kind kind) {
         Access::fail(socket, kind);

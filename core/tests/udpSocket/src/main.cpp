@@ -28,7 +28,7 @@ void preservesSocket(bool threaded) {
     const bool multicast = socket.joinMulticastGroup("239.255.79.6", "127.0.0.1");
     if (!multicast) printf("SKIP: loopback multicast unavailable; broadcast still checked\n");
     check("connect UDP send destination", socket.connect("127.0.0.1", sink.getLocalPort()));
-    check("set sink receive deadline", sink.setReceiveTimeout(2000));
+    check("set sink receive deadline", sink.setReceiveTimeoutMs(2000));
     auto sentAndReceived = [&] {
         if (!socket.send("retained")) return false;
         char data[16]{};

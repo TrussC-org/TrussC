@@ -109,10 +109,10 @@ void tcxLuaGenShard_01(const std::shared_ptr<sol::state>& lua) {
         t["draw"] = &trussc::StrokeMesh::draw;
         t["getMesh"] = &trussc::StrokeMesh::getMesh;
         t["getPolylines"] = &trussc::StrokeMesh::getPolylines;
-        t["setCapType"] = &trussc::StrokeMesh::setCapType;
+        t["setCapType"] = sol::overload([](trussc::StrokeMesh& self, trussc::StrokeMesh::CapType type) -> decltype(auto) { return self.setCapType(type); }, [](trussc::StrokeMesh& self, trussc::StrokeCap type) -> decltype(auto) { return self.setCapType(type); });
         t["setClosed"] = &trussc::StrokeMesh::setClosed;
         t["setColor"] = &trussc::StrokeMesh::setColor;
-        t["setJoinType"] = &trussc::StrokeMesh::setJoinType;
+        t["setJoinType"] = sol::overload([](trussc::StrokeMesh& self, trussc::StrokeMesh::JoinType type) -> decltype(auto) { return self.setJoinType(type); }, [](trussc::StrokeMesh& self, trussc::StrokeJoin type) -> decltype(auto) { return self.setJoinType(type); });
         t["setMiterLimit"] = &trussc::StrokeMesh::setMiterLimit;
         t["setShape"] = &trussc::StrokeMesh::setShape;
         t["setWidth"] = &trussc::StrokeMesh::setWidth;

@@ -5364,10 +5364,10 @@ StrokeMesh & StrokeMesh::clear()  // Clears the stroke geometry and per-vertex w
 void StrokeMesh::draw()  // Draws the generated stroke mesh.
 Mesh & StrokeMesh::getMesh()  // Returns a reference to the generated triangle mesh.
 std::vector<Path> & StrokeMesh::getPolylines()  // Returns a reference to the source paths.
-StrokeMesh & StrokeMesh::setCapType(CapType type)  // Sets the end-cap shape of the stroke.
+StrokeMesh & StrokeMesh::setCapType(CapType type) [+1]  // Sets the end-cap shape of the stroke.
 StrokeMesh & StrokeMesh::setClosed(bool closed)  // Sets whether rebuilding closes the source paths.
 StrokeMesh & StrokeMesh::setColor(const Color & color)  // Sets the stroke color.
-StrokeMesh & StrokeMesh::setJoinType(JoinType type)  // Sets the corner shape of the stroke.
+StrokeMesh & StrokeMesh::setJoinType(JoinType type) [+1]  // Sets the corner shape of the stroke.
 StrokeMesh & StrokeMesh::setMiterLimit(float limit)  // Sets the extension limit for miter joins.
 StrokeMesh & StrokeMesh::setShape(const Path & polyline)  // Replaces the stroke shape with a copy of a Path.
 StrokeMesh & StrokeMesh::setWidth(float width)  // Sets the default stroke width.
@@ -5682,7 +5682,9 @@ bool UdpSocket::setMulticastLoopback(bool enable) [macos,windows,linux,android,i
 bool UdpSocket::setMulticastTTL(int ttl) [macos,windows,linux,android,ios]  // Sets the hop limit for outgoing multicast datagrams.
 bool UdpSocket::setNonBlocking(bool nonBlocking) [macos,windows,linux,android,ios]  // Sets the socket's non-blocking mode.
 bool UdpSocket::setReceiveBufferSize(int size) [macos,windows,linux,android,ios]  // Sets the OS socket receive buffer size.
-bool UdpSocket::setReceiveTimeout(int timeoutMs) [macos,windows,linux,android,ios]  // Sets the timeout for blocking reception.
+bool UdpSocket::setReceiveTimeout(int timeoutMs) ⚠️deprecated [macos,windows,linux,android,ios]  // Sets the timeout for blocking reception.
+bool UdpSocket::setReceiveTimeoutMs(int timeoutMs) [macos,windows,linux,android,ios]  // Sets the timeout for blocking reception.
+bool UdpSocket::setReceiveTimeoutSec(float seconds) [macos,windows,linux,android,ios]  // Sets the timeout for blocking reception in seconds.
 bool UdpSocket::setReuseAddress(bool enable) [macos,windows,linux,android,ios]  // Enables or disables local address reuse.
 bool UdpSocket::setReusePort(bool enable) [macos,windows,linux,android,ios]  // Enables or disables sharing a local UDP port.
 bool UdpSocket::setSendBufferSize(int size) [macos,windows,linux,android,ios]  // Sets the OS socket send buffer size.
