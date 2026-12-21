@@ -22,7 +22,7 @@ namespace trussc {
 
 // Dialog result for load/save dialogs
 struct FileDialogResult {
-    fs::path filePath;      // Full path
+    fs::path filePath;      // Full path (Web saves: filename only)
     fs::path fileName;      // Filename only
     bool success = false;   // true if not canceled
 };
@@ -77,6 +77,13 @@ void saveDialogAsync(const std::string& title,
                      const fs::path& defaultPath,
                      const fs::path& defaultName,
                      std::function<void(const FileDialogResult&)> callback);
+
+// Saves a file already written by the app. Relative sources use getDataPath().
+// Web reports the saved filename; native platforms report the destination path.
+TC_PLATFORMS("macos,windows,linux,ios,web") void saveFileDialogAsync(
+    const std::string& title, const std::string& message,
+    const fs::path& sourcePath,
+    std::function<void(const FileDialogResult&)> callback);
 
 // Extension filters use names without dots (for example, {"png", "jpg"}).
 // Matching ignores case. Empty lists preserve the unfiltered behavior.

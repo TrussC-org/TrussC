@@ -33,9 +33,17 @@ void tcApp::mousePressed(const MouseEventArgs& e) {
 }
 ```
 
-도구 모음은 부모의 상단 중앙에 한 번 배치됩니다. 이동에는 일반 Node API를 사용합니다. 녹화 중에는 Record가 빨간 Stop으로, 재생 중에는 Play가 파란 Stop으로 바뀝니다. Open 또는 `.jsonl` 파일 드롭으로 녹화를 선택하며, 파일명 위에 포인터를 놓으면 전체 경로를 표시합니다. 도구 모음의 Stop(링 녹화 내보내기 포함)을 누르면 즉시 OS 저장 대화상자가 열립니다. 저장하면 데이터 디렉터리의 `input-replay` 폴더에 있는 임시 파일을 선택한 경로로 이동합니다. 다른 볼륨으로 이동할 때는 복사한 후 임시 파일을 삭제합니다. 취소하면 임시 파일을 삭제합니다. 저장에 실패한 경우에만 Save가 표시되어 다시 시도할 수 있습니다. 코드에서 `stopRecording()`이나 `flush()`를 호출하면 대화상자를 열지 않습니다.
+도구 모음은 부모의 상단 중앙에 한 번 배치됩니다. 이동에는 일반 Node API를 사용합니다. 녹화 중에는 Record가 빨간 Stop으로, 재생 중에는 Play가 파란 Stop으로 바뀝니다. Open 또는 `.jsonl` 파일 드롭으로 녹화를 선택하며, 파일명 위에 포인터를 놓으면 전체 경로를 표시합니다. 네이티브에서는 도구 모음의 Stop(링 녹화 내보내기 포함)을 누르면 즉시 OS 저장 대화상자가 열립니다. 저장하면 데이터 디렉터리의 `input-replay` 폴더에 있는 임시 파일을 선택한 경로로 이동합니다. 다른 볼륨으로 이동할 때는 복사한 후 임시 파일을 삭제합니다. 취소하면 임시 파일을 삭제합니다. 저장에 실패한 경우에만 Save가 표시되어 다시 시도할 수 있습니다. 코드에서 `stopRecording()`이나 `flush()`를 호출하면 대화상자를 열지 않습니다.
 
-저장 대화상자는 이름에 일치하는 확장자가 없으면 기존 파일 덮어쓰기를 확인하기 전에 `.jsonl`을 붙입니다. 확장자는 대소문자를 구분하지 않습니다.
+네이티브에서는 저장 대화상자는 이름에 일치하는 확장자가 없으면 기존 파일 덮어쓰기를 확인하기 전에 `.jsonl`을 붙입니다. 확장자는 대소문자를 구분하지 않습니다.
+
+Web 도구 모음의 Stop은 `saveFileDialogAsync`를 사용한다. Chromium은 저장 선택기를 열고 Firefox와 Safari는 녹화를 다운로드한다. 메모리의 원본은 Play용으로 남긴다. 취소하거나 실패해도 Save 재시도용으로 남긴다. Web 확장자 필터 API는 없다. Open은 파일을 메모리에 읽는다. 브라우저 선택기에는 입력 이벤트가 필요하다. 코드로 기록한 녹화를 저장하려면 키 핸들러에서 호출한다.
+
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save recording", "", "session.jsonl", [](const FileDialogResult&) {});
+}
+```
 
 ## 파일 또는 링에 입력 녹화하기
 
@@ -53,7 +61,7 @@ replay->startRecording(inputreplay::RecordingMode::Ring, chrono::seconds(30));
 replay->flush("last-30-seconds.jsonl");
 ```
 
-[example-ringRecording](example-ringRecording)은 빠르게 드래그하면 공이 벽을 통과하는 버그를 포착하고 자동으로 저장한 뒤 재생 시 재현합니다.
+[example-ringRecording](example-ringRecording)은 빠르게 드래그하면 공이 벽을 통과하는 버그를 포착하고 자동으로 저장한 뒤 재생 시 재현합니다. Web에서는 포착한 녹화를 브라우저로 저장한다. R을 누른 뒤 Open → Play로 저장한 파일을 재생한다.
 
 `isRecording()`은 두 모드의 녹화 상태를 반환합니다. `getRecordedCount()`는 헤더, 마크, 종료 레코드를 제외한 입력 수를 반환하며 링에서는 보관 중인 입력만 셉니다. 각 Toolbar는 자신의 창만 녹화하고 도구 모음 클릭도 포함합니다. 주입된 입력은 녹화하지 않습니다.
 

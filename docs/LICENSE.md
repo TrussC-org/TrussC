@@ -46,6 +46,7 @@ This is the one list of third-party code in TrussC and the version the build use
 | Library | Version | Pinned / vendored in | Upstream | License | Author/Organization |
 |---------|---------|----------------------|----------|---------|---------------------|
 | **sokol** | commit `ca779ed` (+ TrussC patches, see [TRUSSC_MODIFICATIONS.md](../core/include/sokol/TRUSSC_MODIFICATIONS.md)) | `core/include/sokol/` | https://github.com/floooh/sokol | zlib License | Andre Weissflog |
+| **sokol_filedialog.h** | commit `b5b5fcb3ba8ab45157d283f0b7255d0065c11086` (unmodified, Web only) | `core/include/sokol/sokol_filedialog.h` | https://github.com/floooh/sokol | zlib/libpng License | Andre Weissflog |
 | **stb_image** | 2.30, commit `1cafe0e` (fork, branch `nv/all-fixes`, + 4 TrussC patches, see [stb/README.md](../core/include/stb/README.md)) | `core/include/stb/stb_image.h` | https://github.com/nvpro-samples/stb | Public Domain or MIT | Sean Barrett |
 | **stb_image_write** | 1.16, commit `1ee679c` (unmodified) | `core/include/stb/stb_image_write.h` | https://github.com/nothings/stb | Public Domain or MIT | Sean Barrett |
 | **stb_perlin** | 0.5, commit `2bb4a0a` | `core/include/stb/stb_perlin.h` | https://github.com/nothings/stb | Public Domain or MIT | Sean Barrett |
@@ -146,6 +147,32 @@ freely, subject to the following restrictions:
     be misrepresented as being the original software.
 
     3. This notice may not be removed or altered from any source distribution.
+```
+
+### zlib/libpng License (sokol_filedialog.h)
+
+```
+zlib/libpng license
+Copyright (c) 2026 Andre Weissflog
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the
+use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+    1. The origin of this software must not be misrepresented; you must not
+    claim that you wrote the original software. If you use this software in a
+    product, an acknowledgment in the product documentation would be
+    appreciated but is not required.
+
+    2. Altered source versions must be plainly marked as such, and must not
+    be misrepresented as being the original software.
+
+    3. This notice may not be removed or altered from any source
+    distribution.
 ```
 
 ### MIT License (Dear ImGui, nlohmann/json, pugixml, cpp-httplib, Box2D, cgltf, tinyobjloader, Lua, sol2, LuaJIT, luajit-cmake)

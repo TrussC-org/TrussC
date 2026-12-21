@@ -204,6 +204,18 @@ private:
         auto weak = std::weak_ptr<Toolbar>(std::static_pointer_cast<Toolbar>(shared_from_this()));
         const auto source = pendingSave_;
         const bool staged = source == stagingFile_;
+#ifdef __EMSCRIPTEN__
+        (void)staged;
+        trussc::saveFileDialogAsync("Save input recording", "", source, [weak, source](const trussc::FileDialogResult& choice) {
+            if (auto self = weak.lock()) {
+                if (!choice.success) { self->retrySave_ = true; return; }
+                // The browser destination is not a readable VFS path. Keep the
+                // original recording for Play, including after a download.
+                self->selectedPath_ = source;
+                self->pendingSave_.clear();
+            }
+        });
+#else
         trussc::saveDialogAsync("Save input recording", "", {}, "session.jsonl", {"jsonl"}, [weak, source, staged](const trussc::FileDialogResult& choice) {
             auto self = weak.lock();
             if (!self) return;
@@ -230,6 +242,7 @@ private:
             self->pendingSave_.clear();
             if (staged) self->stagingFile_.clear();
         });
+#endif
     }
     void open() {
         auto weak = std::weak_ptr<Toolbar>(std::static_pointer_cast<Toolbar>(shared_from_this()));

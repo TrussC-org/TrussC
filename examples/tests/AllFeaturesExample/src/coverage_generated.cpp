@@ -806,6 +806,9 @@ static void cover_window_input() {
 #endif
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<const std::vector<std::string>>(), af::val<std::function<void (const FileDialogResult &)>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
+    (void)saveFileDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
+#endif
     (void)setCursor(af::val<Cursor>());
     (void)setTouchAsMouse(af::val<bool>());
     (void)showCursor();

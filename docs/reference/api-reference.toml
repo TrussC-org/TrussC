@@ -10934,19 +10934,34 @@ description.ko = "파일 선택 대화상자의 결과를 담는다."
 details.en = '''
 - Load and save dialogs return this type or pass it to their asynchronous callback. Check `success` before using the paths; its default is false, including cancellation and unsupported operations.
 - On success, `filePath` contains the full selected path and `fileName` contains only its final name. Both fields are `fs::path` values.
-- Web and Android file dialogs currently return unsuccessful results. Synchronous iOS file dialogs also return unsuccessful results; use the asynchronous variants on iOS.
+- On Web, `loadDialogAsync` returns a path in the in-memory filesystem; `saveFileDialogAsync` returns only a filename. Android has no picker API yet. Use async dialogs on iOS and Web.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 details.ja = '''
 - 読み込み・保存ダイアログが返すか、非同期コールバックに渡す型です。パスを使う前に `success` を確認してください。既定値は false で、キャンセル時や未対応の操作でも false になります。
 - 成功時は、`filePath` に選択した完全なパス、`fileName` に末尾の名前だけが入ります。どちらも `fs::path` 型です。
-- 現在、Web と Android のファイルダイアログは失敗の結果を返します。iOS の同期ファイルダイアログも失敗の結果を返すため、iOS では非同期版を使ってください。
+- Web の `loadDialogAsync` はメモリー内ファイルシステムのパス、`saveFileDialogAsync` はファイル名だけを返す。Android のピッカー API は未実装。iOS と Web では非同期版を使う。
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 details.ko = '''
 - 불러오기 및 저장 대화상자가 반환하거나 비동기 콜백에 전달하는 타입입니다. 경로를 사용하기 전에 `success`를 확인하세요. 기본값은 false이며 취소하거나 지원하지 않는 작업인 경우에도 false입니다.
 - 성공하면 `filePath`에는 선택한 전체 경로가, `fileName`에는 마지막 이름만 들어갑니다. 두 필드는 모두 `fs::path` 타입입니다.
-- 현재 Web과 Android 파일 대화상자는 실패 결과를 반환합니다. iOS의 동기 파일 대화상자도 실패 결과를 반환하므로 iOS에서는 비동기 버전을 사용하세요.
+- Web의 `loadDialogAsync`는 메모리 파일 시스템 경로를, `saveFileDialogAsync`는 파일 이름만 반환한다. Android 선택기 API는 아직 없다. iOS와 Web에서는 비동기 버전을 사용한다.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
-related = ["loadDialog", "saveDialog", "loadDialogAsync", "saveDialogAsync"]
+related = ["loadDialog", "saveDialog", "loadDialogAsync", "saveDialogAsync", "saveFileDialogAsync"]
 
 ["FileDialogResult::fileName"]
 description.en = "Stores the selected file or folder name."
@@ -10970,15 +10985,15 @@ description.en = "Stores the full path selected in the dialog."
 description.ja = "ダイアログで選択したフルパスを保持する。"
 description.ko = "다이얼로그에서 선택한 전체 경로를 보관한다."
 details.en = '''
-- This public `fs::path` field contains the full path to the selected file, save destination, or folder.
+- This public `fs::path` field contains the full path to the selected file, save destination, or folder. Web saves return only the filename.
 - Defaults to an empty path and remains empty when the dialog returns no selection; check `FileDialogResult::success` before using it.
 '''
 details.ja = '''
-- 公開の `fs::path` フィールドで、選択したファイル、保存先、またはフォルダーのフルパスを保持します。
+- 公開の `fs::path` フィールドで、選択したファイル、保存先、またはフォルダーのフルパスを保持する。Web の保存ではファイル名だけになる。
 - 既定では空のパスで、ダイアログから選択結果が返らない場合も空です。使う前に `FileDialogResult::success` を確認してください。
 '''
 details.ko = '''
-- 공개 `fs::path` 필드로, 선택한 파일, 저장 대상 또는 폴더의 전체 경로를 보관합니다.
+- 공개 `fs::path` 필드로, 선택한 파일, 저장 대상 또는 폴더의 전체 경로를 보관한다. Web 저장에서는 파일 이름만 담는다.
 - 기본값은 빈 경로이며 다이얼로그가 선택 결과를 반환하지 않으면 비어 있습니다. 사용하기 전에 `FileDialogResult::success`를 확인하세요.
 '''
 
@@ -10988,18 +11003,33 @@ description.ja = "ダイアログで選択結果が得られたかどうかを�
 description.ko = "다이얼로그에서 선택 결과를 얻었는지 나타낸다."
 details.en = '''
 - This public `bool` field defaults to false and becomes true when a file, save destination, or folder is selected; cancellation or failure leaves it false.
-- A true value reports selection only; it does not mean that a subsequent load or save succeeded.
-- Unsupported dialogs also return false: synchronous file dialogs on iOS, and both synchronous and asynchronous file dialogs on Android and Web. Use asynchronous file dialogs on iOS.
+- For path-only dialogs, true reports selection. Web `loadDialogAsync` also reads the file, and `saveFileDialogAsync` completes the copy or browser save before reporting success.
+- Android has no picker API yet. On iOS and Web use async file dialogs.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 details.ja = '''
 - 公開の `bool` フィールドで、既定値は false です。ファイル、保存先、またはフォルダーを選択すると true になり、キャンセルや失敗の場合は false のままです。
-- true は選択結果が得られたことだけを表し、その後の読み込みや保存の成功を意味しません。
-- 未対応のダイアログも false を返します。iOS の同期ファイルダイアログ、Android と Web の同期・非同期ファイルダイアログが該当します。iOS では非同期ファイルダイアログを使ってください。
+- パスだけを返すダイアログの true は選択の成功を表す。Web の `loadDialogAsync` は読み込みも完了し、`saveFileDialogAsync` はコピーまたはブラウザーでの保存が完了してから成功を返す。
+- Android のピッカー API は未実装。iOS と Web では非同期ファイルダイアログを使う。
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 details.ko = '''
 - 공개 `bool` 필드이며 기본값은 false입니다. 파일, 저장 대상 또는 폴더를 선택하면 true가 되고 취소하거나 실패하면 false로 남습니다.
-- true는 선택 결과를 얻었다는 의미이며, 이후의 로드나 저장이 성공했다는 의미는 아닙니다.
-- 지원하지 않는 다이얼로그도 false를 반환합니다. iOS의 동기 파일 다이얼로그와 Android 및 Web의 동기·비동기 파일 다이얼로그가 이에 해당합니다. iOS에서는 비동기 파일 다이얼로그를 사용하세요.
+- 경로만 반환하는 대화상자의 true는 선택 성공을 뜻한다. Web의 `loadDialogAsync`는 파일을 읽고, `saveFileDialogAsync`는 복사 또는 브라우저 저장을 마친 뒤 성공을 보고한다.
+- Android 선택기 API는 아직 없다. iOS와 Web에서는 비동기 파일 대화상자를 사용한다.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 
 ["FileReader"]
@@ -49243,8 +49273,13 @@ description.ja = "完了コールバック付きのアラートダイアログ�
 description.ko = "완료 콜백이 있는 알림 대화상자를 표시한다."
 details.en = '''
 - `alertDialogAsync(title, message, callback)` displays a heading and body text; the optional `void()` callback defaults to `nullptr` and is called after dismissal or completion of the platform fallback.
-- Call the Async dialog family on the main thread; Windows, Linux, macOS, and iOS deliver callbacks on the main thread, while Android and Web invoke them on the calling thread without starting a worker.
-- On Web and Android, Async does not guarantee a deferred callback: Web blocks until its supported dialogs close and Android completes immediately; callbacks can run before the function returns.
+- Call the Async dialog family on the main thread. Native callbacks run on main; Android and Web alert/confirm callbacks run on the calling thread. Web file-picker completion runs on main from the frame loop.
+- Web alert/confirm and Android dialogs can call back before returning. Web file pickers complete later, but validation and busy failures can call back immediately. Open Web file pickers from an input handler during browser user activation:
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 - On iOS, callbacks are delivered only while the app run that requested them remains active; ending that run or replacing it during hot reload suppresses pending callbacks.
 - On macOS, all four Async functions copy their inputs and return at once, including when there is no key window. They present at the next host-turn prelude and deliver results at a later prelude on main. Other windows keep running. Closing the requesting Window or ending/replacing its App dismisses the dialog and drops its callback, including queued results. Accepted quit dismisses open dialogs and delivers cancel exactly once before App exit/cleanup (alert has no result, confirm receives `false`, load/save receive an empty unsuccessful result). This applies to `exitApp()`, Cmd+Q/menu Quit, Dock Quit, and SIGTERM. A vetoed quit keeps every dialog open and delivers no callback. Concurrent dialogs are not limited; the app bounds its requests. Avoid calling a blocking short-name dialog while an Async dialog is open.
 - On iOS, a missing root view controller logs an error and invokes the callback without showing a dialog.
@@ -49254,8 +49289,13 @@ details.en = '''
 '''
 details.ja = '''
 - `alertDialogAsync(title, message, callback)` は見出しと本文を表示します。省略可能な `void()` コールバックの既定値は `nullptr` で、ダイアログを閉じた後、またはプラットフォームの代替処理が完了した後に呼ばれます。
-- Async ダイアログ群はメインスレッドで呼んでください。Windows、Linux、macOS、iOS のコールバックはメインスレッドで呼ばれ、Android、Web ではワーカースレッドを作らず、呼び出したスレッドで呼ばれます。
-- Web と Android では、Async という名前でもコールバックが後回しになるとは限りません。Web では対応するダイアログを閉じるまで処理が止まり、Android は即座に完了します。関数から戻る前にコールバックが呼ばれる場合があります。
+- Async ダイアログ群はメインスレッドで呼ぶ。ネイティブのコールバックはメインで実行する。Android と Web の alert/confirm は呼び出し元のスレッドで実行する。Web のファイル選択の完了通知はフレーム処理からメインで実行する。
+- Web の alert/confirm と Android のダイアログは、関数が戻る前にコールバックを呼ぶ場合がある。Web のファイル選択は後で完了するが、引数の確認や使用中による失敗は即座に通知する場合がある。Web のファイル選択はブラウザーのユーザー操作が有効な入力ハンドラーから呼ぶ。
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 - iOS では、要求したアプリの実行が有効な間だけコールバックを呼びます。その実行が終了した場合やホットリロードで置き換わった場合は、保留中のコールバックを呼びません。
 - macOS では、4 種類の Async 関数はキーウィンドウがない場合も入力をコピーしてすぐに戻ります。次のホストターンの冒頭で表示し、後のターンの冒頭でメインスレッドに結果を届けます。他のウィンドウは動き続けます。要求元の Window を閉じた場合や、その App が終了・置換された場合は、ダイアログを閉じ、配送待ちの結果も含めてコールバックを呼びません。終了が承認されると、開いているダイアログを閉じ、App の exit/cleanup 前にキャンセルを 1 回だけ届けます（alert は戻り値なし、confirm は `false`、load/save は空の失敗結果）。これは `exitApp()`、Cmd+Q／メニューの Quit、Dock の Quit、SIGTERM に適用されます。終了が拒否された場合は、どのダイアログも開いたままになり、コールバックを呼びません。同時に開く数に制限はなく、要求数はアプリ側で管理します。Async ダイアログが開いている間は、待機する短い名前のダイアログ関数を呼ばないでください。
 - iOS でルートビューコントローラーがない場合は、エラーをログに出力し、ダイアログを表示せずにコールバックを呼びます。
@@ -49265,8 +49305,13 @@ details.ja = '''
 '''
 details.ko = '''
 - `alertDialogAsync(title, message, callback)`은 제목과 본문을 표시합니다. 선택적인 `void()` 콜백의 기본값은 `nullptr`이며 대화상자를 닫거나 플랫폼의 대체 처리가 끝나면 호출합니다.
-- Async 대화상자 계열은 메인 스레드에서 호출해야 합니다. Windows, Linux, macOS, iOS는 메인 스레드에서 콜백을 호출하며, Android, Web은 작업 스레드를 만들지 않고 호출한 스레드에서 콜백을 호출합니다.
-- Web과 Android에서는 Async라는 이름이 콜백의 지연 실행을 보장하지는 않습니다. Web에서는 지원하는 대화상자가 닫힐 때까지 실행이 멈추고 Android는 즉시 완료합니다. 함수가 반환하기 전에 콜백이 실행될 수 있습니다.
+- Async 대화상자는 메인 스레드에서 호출한다. 네이티브 콜백은 메인에서 실행한다. Android와 Web의 alert/confirm은 호출 스레드에서 실행한다. Web 파일 선택 완료는 프레임 처리의 메인 스레드에서 실행한다.
+- Web의 alert/confirm과 Android 대화상자는 함수가 반환되기 전에 콜백을 호출할 수 있다. Web 파일 선택은 이후에 완료되지만 인수 확인이나 사용 중 실패는 즉시 알릴 수 있다. Web 파일 선택기는 브라우저 사용자 활성화가 유효한 입력 핸들러에서 호출한다.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 - iOS는 요청한 앱 실행이 활성 상태인 동안에만 콜백을 호출합니다. 해당 실행이 끝나거나 핫 리로드로 교체되면 대기 중인 콜백을 호출하지 않습니다.
 - macOS에서는 네 가지 Async 함수가 키 윈도우가 없어도 입력을 복사하고 즉시 반환합니다. 다음 호스트 턴의 시작 부분에서 표시하고 이후 턴의 시작 부분에서 메인 스레드로 결과를 전달합니다. 다른 윈도우는 계속 실행됩니다. 요청한 Window를 닫거나 해당 App이 종료 또는 교체되면 대화상자를 닫고 대기열의 결과를 포함하여 콜백을 버립니다. 종료가 승인되면 열린 대화상자를 닫고 App의 exit/cleanup 전에 취소를 정확히 한 번 전달합니다(alert는 결과 없음, confirm은 `false`, load/save는 빈 실패 결과). 이는 `exitApp()`, Cmd+Q/메뉴 Quit, Dock Quit, SIGTERM에 적용됩니다. 종료가 거부되면 모든 대화상자가 열린 채로 유지되며 콜백을 호출하지 않습니다. 동시 대화상자 수에는 제한이 없으며 앱에서 요청 수를 관리합니다. Async 대화상자가 열린 동안에는 대기하는 짧은 이름의 대화상자 함수를 호출하지 마십시오.
 - iOS에서 루트 뷰 컨트롤러가 없으면 오류를 로그에 출력하고 대화상자를 표시하지 않은 채 콜백을 호출합니다.
@@ -57168,17 +57213,38 @@ related = ["FileDialogResult", "loadDialogAsync", "saveDialog", "loadTextFile"]
 platform_note.en = '''
 - macOS, Windows, and Linux provide native selection dialogs. Only macOS displays `message`; Windows and Linux ignore it. GTK initialization failure on Linux returns an empty result.
 - Windows file selection uses a `MAX_PATH` buffer and fails if the selected path does not fit. Folder selection uses a separate modern folder picker.
-- iOS logs an error and returns an empty result; use `loadDialogAsync()`. Android has no implemented picker and returns an empty result. Web/WASM logs a warning and returns an empty result.
+- iOS logs an error and returns an empty result; use `loadDialogAsync()`. Android has no implemented picker and returns an empty result.
+
+- Web path-returning loadDialog is unsupported; use `loadDialogAsync`.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ja = '''
 - macOS、Windows、Linux はネイティブの選択ダイアログを表示します。`message` を表示するのは macOS だけで、Windows と Linux は無視します。Linux で GTK の初期化に失敗すると空の結果を返します。
 - Windows のファイル選択は `MAX_PATH` のバッファを使い、選択したパスが収まらなければ失敗します。フォルダー選択には別のモダンなフォルダーピッカーを使います。
-- iOS はエラーをログに出して空の結果を返します。`loadDialogAsync()` を使ってください。Android はピッカーが未実装で、空の結果を返します。Web/WASM は警告をログに出して空の結果を返します。
+- iOS はエラーをログに出して空の結果を返します。`loadDialogAsync()` を使ってください。Android はピッカーが未実装で、空の結果を返します。
+
+- Web の loadDialog は未対応。`loadDialogAsync` を使う。
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ko = '''
 - macOS, Windows, Linux는 네이티브 선택 대화상자를 제공합니다. `message`는 macOS에서만 표시하며 Windows와 Linux는 무시합니다. Linux에서 GTK 초기화에 실패하면 빈 결과를 반환합니다.
 - Windows의 파일 선택은 `MAX_PATH` 버퍼를 사용하며, 선택한 경로가 버퍼에 들어가지 않으면 실패합니다. 폴더 선택은 별도의 현대적인 폴더 선택기를 사용합니다.
-- iOS는 오류를 로그에 기록하고 빈 결과를 반환합니다. `loadDialogAsync()`를 사용해야 합니다. Android는 선택기가 구현되어 있지 않아 빈 결과를 반환합니다. Web/WASM은 경고를 로그에 기록하고 빈 결과를 반환합니다.
+- iOS는 오류를 로그에 기록하고 빈 결과를 반환합니다. `loadDialogAsync()`를 사용해야 합니다. Android는 선택기가 구현되어 있지 않아 빈 결과를 반환합니다.
+
+- Web의 loadDialog는 지원하지 않는다. `loadDialogAsync`를 사용한다.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 snippet = '''
 void tcApp::keyPressed(int key) {
@@ -57200,7 +57266,7 @@ details.en = '''
 
 Select allowed file types:
 ```cpp
-void tcApp::setup() {
+void tcApp::keyPressed(int) {
     loadDialogAsync("Open image", "", {}, false, {"png", "jpg"}, [](const FileDialogResult& result) {
         if (result.success) logNotice() << result.filePath;
     });
@@ -57209,7 +57275,7 @@ void tcApp::setup() {
 
 - Takes `title`, `message`, `defaultPath`, `folderSelection`, and `callback`, with no default arguments; `defaultPath` is the initial directory, and `folderSelection` selects folders when `true` or files when `false`.
 - Pass `{}` for no initial directory; paths are passed to the platform picker without resolution through `getDataPath()`.
-- The `void(const FileDialogResult&)` callback receives `success = true`, the selected full `filePath`, and its `fileName` on selection; cancellation or failure gives `success = false` and empty paths. The picker does not read the selected file.
+- The `void(const FileDialogResult&)` callback receives `success = true`, the selected full `filePath`, and its `fileName` on selection; cancellation or failure gives `success = false` and empty paths. Native pickers do not read the selected file.
 - The result reference is valid only during the callback; copy the result or its paths if you need to keep them. This also applies to `saveDialogAsync`.
 - On iOS, a missing root view controller logs an error and supplies an empty result; load and save pickers share one retained delegate, so finish one picker before opening another.
 - See `alertDialogAsync` for shared threading, callback timing, and app run lifetime rules.
@@ -57219,7 +57285,7 @@ details.ja = '''
 
 選択する拡張子を指定します。
 ```cpp
-void tcApp::setup() {
+void tcApp::keyPressed(int) {
     loadDialogAsync("Open image", "", {}, false, {"png", "jpg"}, [](const FileDialogResult& result) {
         if (result.success) logNotice() << result.filePath;
     });
@@ -57228,7 +57294,7 @@ void tcApp::setup() {
 
 - `title`、`message`、`defaultPath`、`folderSelection`、`callback` を受け取り、既定の引数はありません。`defaultPath` は初期ディレクトリで、`folderSelection` が `true` ならフォルダー、`false` ならファイルを選択します。
 - 初期ディレクトリを指定しない場合は `{}` を渡してください。パスは `getDataPath()` で解決せず、プラットフォームの選択画面へ渡します。
-- 選択時は `void(const FileDialogResult&)` コールバックに `success = true`、選択したフルパス `filePath`、ファイル名 `fileName` を渡します。キャンセルや失敗では `success = false` となり、パスは空になります。選択したファイルの読み込みは行いません。
+- 選択時は `void(const FileDialogResult&)` コールバックに `success = true`、選択したフルパス `filePath`、ファイル名 `fileName` を渡します。キャンセルや失敗では `success = false` となり、パスは空になります。ネイティブでは選択したファイルの読み込みは行わない。
 - 結果の参照はコールバックの実行中だけ有効です。保持する場合は結果やパスをコピーしてください。これは `saveDialogAsync` にも適用されます。
 - iOS でルートビューコントローラーがない場合は、エラーをログに出力して空の結果を渡します。読み込み用と保存用の選択画面は保持するデリゲートを 1 個共有するため、1 つを完了してから次を開いてください。
 - 共通のスレッドの扱い、コールバックのタイミング、アプリの実行期間に関する規則は `alertDialogAsync` を参照してください。
@@ -57238,7 +57304,7 @@ details.ko = '''
 
 선택할 확장자를 지정합니다.
 ```cpp
-void tcApp::setup() {
+void tcApp::keyPressed(int) {
     loadDialogAsync("Open image", "", {}, false, {"png", "jpg"}, [](const FileDialogResult& result) {
         if (result.success) logNotice() << result.filePath;
     });
@@ -57247,7 +57313,7 @@ void tcApp::setup() {
 
 - `title`, `message`, `defaultPath`, `folderSelection`, `callback`을 받으며 기본 인수는 없습니다. `defaultPath`는 초기 디렉터리이며 `folderSelection`이 `true`이면 폴더를, `false`이면 파일을 선택합니다.
 - 초기 디렉터리를 지정하지 않으려면 `{}`를 전달하세요. 경로는 `getDataPath()`로 해석하지 않고 플랫폼 선택 화면에 전달합니다.
-- 선택하면 `void(const FileDialogResult&)` 콜백에 `success = true`, 선택한 전체 경로 `filePath`, 파일 이름 `fileName`을 전달합니다. 취소하거나 실패하면 `success = false`이며 경로는 비어 있습니다. 선택한 파일을 읽지는 않습니다.
+- 선택하면 `void(const FileDialogResult&)` 콜백에 `success = true`, 선택한 전체 경로 `filePath`, 파일 이름 `fileName`을 전달합니다. 취소하거나 실패하면 `success = false`이며 경로는 비어 있습니다. 네이티브에서는 선택한 파일을 읽지 않는다.
 - 결과 참조는 콜백 실행 중에만 유효합니다. 보관하려면 결과나 경로를 복사하세요. 이는 `saveDialogAsync`에도 적용됩니다.
 - iOS에서 루트 뷰 컨트롤러가 없으면 오류를 로그에 출력하고 빈 결과를 전달합니다. 읽기와 저장 선택 화면은 보관하는 델리게이트 하나를 공유하므로 하나를 완료한 뒤 다음 화면을 여세요.
 - 공통 스레드 처리, 콜백 실행 시점, 앱 실행 수명 규칙은 `alertDialogAsync`를 참조하세요.
@@ -57256,20 +57322,38 @@ related = ["FileDialogResult", "saveDialogAsync", "loadDialog"]
 platform_note.en = '''
 - iOS uses `UIDocumentPickerViewController` for a single file or folder, ignores `title` and `message`, and ends security-scoped resource access before invoking the callback.
 - Windows and Linux ignore `message`; Windows uses the native IFileDialog picker.
-- Android has no JNI Intent implementation and immediately supplies an empty result without a picker; Web/WASM logs a warning and supplies an empty result.
+- Android has no picker API yet.
+- Web reads a single file into `/trussc-file-dialog/<original filename>` and overwrites a previous file with that name. The load limit is 64 MB. Extensions, `defaultPath`, and `message` are ignored; folder selection fails with a warning. No Web filtering or folder-picker API is available. Call from an input handler during browser user activation; a busy picker fails without queuing. Callbacks run on the main thread in a later frame.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ja = '''
 - iOS は `UIDocumentPickerViewController` でファイルまたはフォルダーを 1 個選択し、`title` と `message` は使いません。セキュリティスコープ付きリソースへのアクセスは、コールバックを呼ぶ前に終了します。
 - Windows と Linux は `message` を使いません。Windows はネイティブの IFileDialog を使います。
-- Android は JNI Intent が未実装で、選択画面を表示せず即座に空の結果を渡します。Web/WASM は警告をログに出力して空の結果を渡します。
+- Android のピッカー API は未実装。
+- Web は単一ファイルを `/trussc-file-dialog/<元のファイル名>` に読み込み、同名のファイルを上書きする。上限は 64 MB。拡張子、`defaultPath`、`message` は使わず、フォルダー選択は警告と失敗結果を返す。Web のフィルターとフォルダーピッカーの API はない。ブラウザーのユーザー操作が有効な入力ハンドラーから呼ぶ。使用中はキューに入れず失敗する。コールバックは後のフレームでメインスレッド上で実行する。
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ko = '''
 - iOS는 `UIDocumentPickerViewController`로 파일 또는 폴더 하나를 선택하며 `title`과 `message`는 사용하지 않습니다. 보안 범위 리소스 접근은 콜백을 호출하기 전에 종료합니다.
 - Windows와 Linux는 `message`를 사용하지 않습니다. Windows는 네이티브 IFileDialog 선택 화면을 사용합니다.
-- Android는 JNI Intent가 구현되지 않아 선택 화면 없이 즉시 빈 결과를 전달합니다. Web/WASM은 경고를 로그에 출력하고 빈 결과를 전달합니다.
+- Android 선택기 API는 아직 없다.
+- Web은 단일 파일을 `/trussc-file-dialog/<원래 파일 이름>`에 읽고 같은 이름의 파일을 덮어쓴다. 한도는 64 MB다. 확장자, `defaultPath`, `message`는 무시하고 폴더 선택은 경고와 실패 결과를 반환한다. Web 필터와 폴더 선택기 API는 없다. 브라우저 사용자 활성화가 유효한 입력 핸들러에서 호출한다. 사용 중이면 대기열 없이 실패한다. 콜백은 이후 프레임의 메인 스레드에서 실행한다.
+```cpp
+void tcApp::keyPressed(int) {
+    loadDialogAsync("Open file", "", {}, false, [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 snippet = '''
-void tcApp::setup() {
+void tcApp::keyPressed(int) {
     loadDialogAsync("Open XML", "", getDataPath(""), false, [](const FileDialogResult& result) {
         if (!result.success) return;
         Xml xml;
@@ -59392,17 +59476,38 @@ related = ["FileDialogResult", "saveDialogAsync", "loadDialog", "saveTextFile"]
 platform_note.en = '''
 - macOS, Windows, and Linux provide native save dialogs. Only macOS displays `message`; Windows and Linux ignore it. GTK initialization failure on Linux returns an empty result.
 - Windows uses a `MAX_PATH` buffer: an oversized `defaultName` is truncated before display, and a selected path that does not fit causes failure.
-- iOS logs an error and returns an empty result; use `saveDialogAsync()`. Android has no implemented picker and returns an empty result. Web/WASM logs a warning and returns an empty result.
+- iOS logs an error and returns an empty result; use `saveDialogAsync()`. Android has no implemented picker and returns an empty result.
+
+- Web path-returning saveDialog is unsupported; use `saveFileDialogAsync` with an existing file.
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ja = '''
 - macOS、Windows、Linux はネイティブの保存ダイアログを表示します。`message` を表示するのは macOS だけで、Windows と Linux は無視します。Linux で GTK の初期化に失敗すると空の結果を返します。
 - Windows は `MAX_PATH` のバッファを使います。長すぎる `defaultName` は表示前に切り詰め、選択したパスが収まらない場合は失敗します。
-- iOS はエラーをログに出して空の結果を返します。`saveDialogAsync()` を使ってください。Android はピッカーが未実装で、空の結果を返します。Web/WASM は警告をログに出して空の結果を返します。
+- iOS はエラーをログに出して空の結果を返します。`saveDialogAsync()` を使ってください。Android はピッカーが未実装で、空の結果を返します。
+
+- Web の saveDialog は未対応。作成済みファイルを `saveFileDialogAsync` に渡す。
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ko = '''
 - macOS, Windows, Linux는 네이티브 저장 대화상자를 제공합니다. `message`는 macOS에서만 표시하며 Windows와 Linux는 무시합니다. Linux에서 GTK 초기화에 실패하면 빈 결과를 반환합니다.
 - Windows는 `MAX_PATH` 버퍼를 사용합니다. 너무 긴 `defaultName`은 표시 전에 자르며, 선택한 경로가 버퍼에 들어가지 않으면 실패합니다.
-- iOS는 오류를 로그에 기록하고 빈 결과를 반환합니다. `saveDialogAsync()`를 사용해야 합니다. Android는 선택기가 구현되어 있지 않아 빈 결과를 반환합니다. Web/WASM은 경고를 로그에 기록하고 빈 결과를 반환합니다.
+- iOS는 오류를 로그에 기록하고 빈 결과를 반환합니다. `saveDialogAsync()`를 사용해야 합니다. Android는 선택기가 구현되어 있지 않아 빈 결과를 반환합니다.
+
+- Web의 saveDialog는 지원하지 않는다. 작성한 파일을 `saveFileDialogAsync`에 전달한다.
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 snippet = '''
 void tcApp::setup() {
@@ -59483,17 +59588,38 @@ related = ["FileDialogResult", "loadDialogAsync", "saveDialog"]
 platform_note.en = '''
 - iOS uses `UIDocumentPickerViewController` for export and ignores `title`, `message`, and `defaultPath`.
 - Windows and Linux ignore `message`; Windows uses the native IFileDialog picker.
-- Android has no JNI Intent implementation and immediately supplies an empty result without a picker; Web/WASM logs a warning and supplies an empty result.
+- Android has no JNI Intent implementation and immediately supplies an empty result without a picker.
+
+- Web path-returning saveDialogAsync is unsupported; use `saveFileDialogAsync` with an existing file.
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ja = '''
 - iOS は書き出し用の `UIDocumentPickerViewController` を使い、`title`、`message`、`defaultPath` は使いません。
 - Windows と Linux は `message` を使いません。Windows はネイティブの IFileDialog を使います。
-- Android は JNI Intent が未実装で、選択画面を表示せず即座に空の結果を渡します。Web/WASM は警告をログに出力して空の結果を渡します。
+- Android は JNI Intent が未実装で、選択画面を表示せず即座に空の結果を渡します。
+
+- Web の saveDialogAsync は未対応。作成済みファイルを `saveFileDialogAsync` に渡す。
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 platform_note.ko = '''
 - iOS는 내보내기용 `UIDocumentPickerViewController`를 사용하며 `title`, `message`, `defaultPath`는 사용하지 않습니다.
 - Windows와 Linux는 `message`를 사용하지 않습니다. Windows는 네이티브 IFileDialog 선택 화면을 사용합니다.
-- Android는 JNI Intent가 구현되지 않아 선택 화면 없이 즉시 빈 결과를 전달합니다. Web/WASM은 경고를 로그에 출력하고 빈 결과를 전달합니다.
+- Android는 JNI Intent가 구현되지 않아 선택 화면 없이 즉시 빈 결과를 전달합니다.
+
+- Web의 saveDialogAsync는 지원하지 않는다. 작성한 파일을 `saveFileDialogAsync`에 전달한다.
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
 '''
 snippet = '''
 void tcApp::setup() {
@@ -59501,6 +59627,55 @@ void tcApp::setup() {
                     [](const FileDialogResult& result) {
         if (result.success) logNotice() << "saved to " << result.filePath;
     });
+}
+'''
+
+["saveFileDialogAsync"]
+category = "window_input"
+keywords = ["save", "file", "download", "callback"]
+description.en = "Saves an existing file through an asynchronous save picker or browser download."
+description.ja = "作成済みのファイルを非同期の保存ピッカーまたはブラウザーのダウンロードで保存する。"
+description.ko = "작성한 파일을 비동기 저장 선택기 또는 브라우저 다운로드로 저장한다."
+details.en = '''
+- Takes `title`, `message`, `sourcePath`, and a `void(const FileDialogResult&)` callback. Relative sources resolve through `getDataPath()`. Write the source first; its filename is the suggested name.
+- Native platforms reuse `saveDialogAsync`, filter by the source extension, then copy to the chosen path with replacement. Saving onto the source itself succeeds without copying. Missing sources and copy errors log a warning and return a failed result; missing sources fail before showing a picker. Cancellation also fails.
+- Web reads the source before opening the picker. Chromium uses a save picker; Firefox and Safari download the file. `filePath` and `fileName` contain only the saved filename. A download success reports browser handoff. `message` is ignored.
+- Call on the main thread. On Web, call from an input handler during browser user activation; a busy dialog fails with a warning without queuing. Completion runs on the main thread. Copy the callback result if it must outlive the callback.
+```cpp
+void tcApp::keyPressed(int) {
+    saveTextFile("result.txt", "Hello"); saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
+'''
+details.ja = '''
+- `title`、`message`、`sourcePath`、`void(const FileDialogResult&)` コールバックを受け取る。相対パスは `getDataPath()` で解決する。先に元ファイルを書き込む。元のファイル名を保存名の候補にする。
+- ネイティブでは `saveDialogAsync` を使い、元ファイルの拡張子で絞り込み、選択した保存先へ上書きコピーする。同じファイルへの保存はコピーせず成功する。元ファイルがない場合とコピーの失敗は警告と失敗結果を返す。元ファイルがない場合は選択画面を開かない。キャンセルも失敗になる。
+- Web は選択画面を開く前に元ファイルを読む。Chromium は保存ピッカー、Firefox と Safari はダウンロードを使う。`filePath` と `fileName` は保存したファイル名だけになる。ダウンロードの成功はブラウザーへの引き渡しを表す。`message` は使わない。
+- メインスレッドから呼ぶ。Web はブラウザーのユーザー操作が有効な入力ハンドラーから呼ぶ。使用中はキューに入れず警告と失敗結果を返す。完了通知はメインスレッドで行う。コールバック後も結果が必要ならコピーする。
+```cpp
+void tcApp::keyPressed(int) {
+    saveTextFile("result.txt", "Hello"); saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
+'''
+details.ko = '''
+- `title`, `message`, `sourcePath`, `void(const FileDialogResult&)` 콜백을 받는다. 상대 경로는 `getDataPath()`로 해석한다. 먼저 원본 파일을 기록한다. 원본 파일 이름을 저장 이름으로 제안한다.
+- 네이티브에서는 `saveDialogAsync`로 원본 확장자를 필터링하고 선택한 위치에 덮어쓰기 복사한다. 원본 자체에 저장하면 복사 없이 성공한다. 원본 누락과 복사 오류는 경고와 실패 결과를 반환한다. 원본이 없으면 선택기를 열지 않는다. 취소도 실패다.
+- Web은 선택기를 열기 전에 원본을 읽는다. Chromium은 저장 선택기를, Firefox와 Safari는 다운로드를 사용한다. `filePath`와 `fileName`은 저장한 파일 이름만 담는다. 다운로드 성공은 브라우저에 넘겼다는 뜻이다. `message`는 무시한다.
+- 메인 스레드에서 호출한다. Web에서는 브라우저 사용자 활성화가 유효한 입력 핸들러에서 호출한다. 사용 중이면 경고와 실패 결과를 반환하고 대기열에 넣지 않는다. 완료 콜백은 메인 스레드에서 실행한다. 콜백 이후에도 결과가 필요하면 복사한다.
+```cpp
+void tcApp::keyPressed(int) {
+    saveTextFile("result.txt", "Hello"); saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
+}
+```
+'''
+related = ["FileDialogResult", "loadDialogAsync", "saveDialogAsync", "saveTextFile"]
+platform_note.en = "Android has no picker API yet; it returns failure. iOS uses the existing document-export picker."
+platform_note.ja = "Android のピッカー API は未実装で失敗結果を返す。iOS は既存のドキュメント書き出しピッカーを使う。"
+platform_note.ko = "Android 선택기 API는 아직 없어 실패를 반환한다. iOS는 기존 문서 내보내기 선택기를 사용한다."
+snippet = '''
+void tcApp::keyPressed(int) {
+    saveTextFile("result.txt", "Hello"); saveFileDialogAsync("Save file", "", "result.txt", [](const FileDialogResult& r) { if (r.success) logNotice() << r.filePath; });
 }
 '''
 

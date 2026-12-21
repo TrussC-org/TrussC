@@ -294,7 +294,9 @@ void saveDialogAsync(const std::string& title,
                 result.filePath = [[url path] UTF8String];
                 result.fileName = [[url lastPathComponent] UTF8String];
             }
+            if (url) [url startAccessingSecurityScopedResource];
             if (internal::appRunIsAlive(token) && cb) cb(result);
+            if (url) [url stopAccessingSecurityScopedResource];
             _tc_activePickerDelegate = nil;
 
             // Clean up temp file
