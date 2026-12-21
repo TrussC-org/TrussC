@@ -31,19 +31,161 @@ void tcApp::draw() { Path p;
 }
 ```
 
-## From v0.8 to v0.9
+### Xml loading returns LoadResult
 
-For apps and addons written for v0.8, these are the source and behavior changes in v0.9.0.
+`Xml::load()` and `Xml::parse()` return `LoadResult` instead of `bool` (#2043). `if (xml.load(...))` still works. Replace `bool ok = xml.load(...)` with `.ok()` when assigning, passing or returning a `bool` (`Xml xml` is a member):
+
+```cpp
+void tcApp::setup() {
+    bool ok = xml.load("scene.xml").ok();
+}
+```
+
+To inspect a failure, keep the result and read its `error` and `message`. A failed load or parse keeps the previous document:
+
+```cpp
+void tcApp::setup() {
+    if (auto result = xml.parse("<scene/>"); !result) logWarning() << result.message;
+}
+```
+
+Lua also returns `LoadResult`. The object itself is always truthy; check `:ok()`:
+
+```lua
+if xml:load("scene.xml"):ok() then print("loaded") end
+```
+
+### RectNode edges
+
+`RectNode` hit tests, ray hits and clipping now exclude the right and bottom edges, matching `Rect::contains()` and the drawn rectangle (#2042). Previously, adjacent nodes both included their shared edge. A point at `x == width` or `y == height` is now outside, and a zero-size node cannot be hit. Use points inside the rectangle (`RectNode button` is a member):
+
+```cpp
+void tcApp::setup() {
+    button.setSize(200, 48);
+    button.enableEvents();
+    bool inside = button.hitTest(Vec2(199, 47));
+}
+```
+
+### tcxTls / Mbed TLS 4.1.2
+
+The bundled Mbed TLS version changes from 3.6.7 to 4.1.2 LTS (#2030). `tcx::tls::Client` and tcxWebSocket app calls stay the same. Servers must offer TLS 1.3 or a supported TLS 1.2 suite, such as ECDHE with RSA or ECDSA signatures. Removed TLS 1.2 suites include RSA key exchange, RSA-PSK, DHE-RSA, DHE-PSK and static ECDH; there is no TrussC API to restore them. Update the server's TLS configuration if it offers only removed suites.
+
+Errors may now carry PSA codes instead of the old crypto codes; there is no TrussC API to translate them back. Update any app-specific numeric error checks.
+
+For custom builds, move crypto and platform options from `MBEDTLS_USER_CONFIG_FILE` into a separate file selected by `TF_PSA_CRYPTO_USER_CONFIG_FILE`. Keep TLS and X.509 options in the former. Pass both CMake cache variables at configure time (no change is needed with the addon defaults):
+
+```sh
+cmake -S . -B build-linux -DMBEDTLS_USER_CONFIG_FILE=/path/to/tls_config.h \
+    -DTF_PSA_CRYPTO_USER_CONFIG_FILE=/path/to/crypto_config.h
+```
+
+### JSON saving takes the path first
+
+Replace `saveJson(json, path)` with `saveJsonFile(path, json, indent = 2)` (#2040). The data-first `saveJson` remains available until v1.0.0 with a deprecation warning. The new function rejects a `Json` in the path position, catching swapped arguments at compile time:
+
+```cpp
+void tcApp::setup() {
+    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
+}
+```
+
+### UdpSocket receive timeouts
+
+Replace `socket.setReceiveTimeout(500)` with a name that states the unit (#2039). The old integer-millisecond call is deprecated until v1.0.0. Negative values now return `false`; use zero for no timeout. These two calls are equivalent (`UdpSocket socket` is a member):
+
+```cpp
+void tcApp::setup() {
+    socket.setReceiveTimeoutMs(500);
+    socket.setReceiveTimeoutSec(0.5f);
+}
+```
 
 ### getAbsolutePath() uses the data folder
 
-`getAbsolutePath(p)` now resolves relative paths against the data folder through `getDataPath()`, like openFrameworks. Absolute paths pass through unchanged, and the result remains a UTF-8 string. `getDataPath()` returns an absolute `fs::path` in the data folder, with absolute inputs unchanged.
+`getAbsolutePath(p)` now resolves relative paths against the data folder through `getDataPath()`, like openFrameworks (#1980). Absolute paths pass through unchanged, and the result remains a UTF-8 string. `getDataPath()` returns an absolute `fs::path` in the data folder, with absolute inputs unchanged.
 
 Earlier versions resolved relative paths against the current working directory. To keep that behavior, use the new `getWorkingDir()` getter:
 
 ```cpp
 void tcApp::setup() { auto path = joinPath(getWorkingDir(), "a.png"); }
 ```
+
+### Node::getMousePos()
+
+`Node::getMousePos()` and `getPMousePos()` return local coordinates (#2026). Inside a Node subclass, an unqualified call now finds the member instead of the window-coordinate free function. Qualify the free function to keep window coordinates. In an untransformed root `tcApp`, local and window coordinates coincide:
+
+```cpp
+void tcApp::update() {
+    Vec2 local = getMousePos();
+    Vec2 window = tc::getMousePos();
+}
+```
+
+### listDirectory()
+
+`listDirectory()` now returns file names as `vector<fs::path>` instead of `vector<string>`, preserving native paths (#1774). Replace an explicitly typed string vector with a path vector, and use `pathToUtf8()` when you need display text:
+
+```cpp
+void tcApp::setup() {
+    vector<fs::path> names = listDirectory(getDataPath(""));
+    for (const auto& name : names) logNotice() << pathToUtf8(name);
+}
+```
+
+### MCP tool argument types
+
+`mcp::ToolBuilder::arg<T>()` now accepts only integral types, `float`, `double`, `bool`, `string` and `Json` (#1774). All integral types describe an integer argument; previously, types other than `int` were advertised as strings. Unsupported types now fail to compile. For example, replace `arg<Vec2>()` with `arg<Json>()` and decode the coordinates in the handler:
+
+```cpp
+void tcApp::setup() {
+    auto tool = mcp::tool("set_point", "Set a point").arg<Json>("point", "An [x, y] array");
+}
+```
+
+### Stream operators for math and color types
+
+TrussC now supplies `operator<<` for `Vec2`, `Vec3`, `Vec4`, `IVec2`, `IVec3`, `Color`, `ColorHSB`, `ColorLinear`, `ColorOKLab`, `ColorOKLCH`, `Rect` and `Quaternion` (#1805). Remove app-defined stream operators for these types to avoid ambiguous calls, then use the built-in formatting:
+
+```cpp
+void tcApp::setup() {
+    logNotice() << Vec2(120, 45); // (120, 45)
+}
+```
+
+### Behavior changes
+
+- **Image textures default to Dynamic**, including loaded images (#1811). To keep an image immutable (`Image logo` is a member):
+  ```cpp
+  void tcApp::setup() {
+      logo.load("logo.png");
+      logo.setUsage(TextureUsage::Immutable);
+  }
+  ```
+- **`saveScreenshot()` writes asynchronously**, so the file may appear a few frames later (#1900). Act on `onScreenshotSave()` instead of reading the file immediately; store the listener in an `EventListener saveListener` member:
+  ```cpp
+  void tcApp::setup() {
+      saveListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+          if (e.result.ok()) logNotice() << "saved " << e.path;
+      });
+  }
+  ```
+- **Light ambient defaults to `(0, 0, 0)`** (#1871). Set it explicitly if you need ambient light (`Light light` is a member):
+  ```cpp
+  void tcApp::setup() {
+      light.setAmbient(0.1f, 0.1f, 0.1f);
+  }
+  ```
+- **`addMod()` enforces `canAttachTo()` and `isExclusive()`** (#1873). A rejected attachment returns `nullptr` and keeps the existing Mod. Check the result before using it:
+  ```cpp
+  void tcApp::setup() {
+      if (auto layout = addMod<LayoutMod>()) layout->setSpacing(8);
+  }
+  ```
+
+## From v0.8 to v0.9
+
+For apps and addons written for v0.8, these are the source and behavior changes in v0.9.0.
 
 ### VideoPlayer and VideoGrabber getPixels()
 
@@ -913,16 +1055,6 @@ Glyphs drawn in a pass are rasterized on the CPU, and each changed atlas page ge
 - An atlas page keeps the size it had at its first recorded draw. New glyphs that don't fit go to a new page.
 
 ### Loading and saving
-
-#### JSON saving takes the path first
-
-Use `saveJsonFile(path, json, indent = 2)` in v0.9.2. The data-first `saveJson` remains available until v1.0.0 with a deprecation warning. Replace it with:
-
-```cpp
-void tcApp::setup() {
-    saveJsonFile(getUserDataPath("settings.json"), Json{{"enabled", true}});
-}
-```
 
 #### Saving and recording return SaveResult
 
