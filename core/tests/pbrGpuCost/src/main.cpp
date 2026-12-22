@@ -3,6 +3,7 @@
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -51,7 +52,7 @@ class Probe : public App {
         if (kind==0 || kind==4) setStencilDesc({1,StencilTest::Always,true});
         pushMatrix(); translate(24,32,0); panels[0].draw(); popMatrix();
         if (kind==1) { clearMaterial(); drawRect(1,1,5,5); setMaterial(material); }
-        if (kind==2) points.draw();
+        if (kind==2) { clearMaterial(); points.draw(); setMaterial(material); }
         if (kind==3) {
             ShaderVertex v[] = {{-1,-1,0,0,0,0,1,0,1}, {0,-1,0,0,0,0,1,0,1}, {-1,0,0,0,0,0,1,0,1}};
             shader.submitVertices(v,3,PrimitiveType::Triangles);
@@ -100,6 +101,24 @@ class Probe : public App {
             check("shadow draws",afterShadow.num_draw-beforeShadow.num_draw==6);
             check("shadow switches only on variant change",afterShadow.num_apply_pipeline-beforeShadow.num_apply_pipeline==3);
             check("shadow uniform updates",afterShadow.num_apply_uniforms-beforeShadow.num_apply_uniforms==8);
+
+            // Two uncolored meshes reuse the pipeline/shared block. Switching
+            // to color and back must reapply both, without a new replay rule.
+            target.begin(0,0,0,1);
+            setMaterial(material);
+            for (int colored : {0,0,1,0}) panels[colored].draw();
+            clearMaterial();
+            const auto beforeColor = sg_query_stats().cur_frame;
+            internal::currentTarget().flushLayers();
+            const auto afterColor = sg_query_stats().cur_frame;
+            std::printf("color switch stats: draws=%u pipelines=%u uniforms=%u\n",
+                afterColor.num_draw-beforeColor.num_draw,
+                afterColor.num_apply_pipeline-beforeColor.num_apply_pipeline,
+                afterColor.num_apply_uniforms-beforeColor.num_apply_uniforms);
+            check("color switch draws",afterColor.num_draw-beforeColor.num_draw==4);
+            check("color switch pipeline applies",afterColor.num_apply_pipeline-beforeColor.num_apply_pipeline==3);
+            check("color switch shared block reapplied",afterColor.num_apply_uniforms-beforeColor.num_apply_uniforms==11);
+            target.end();
         }
     }
     void record(Fbo& output) {
@@ -115,6 +134,13 @@ class Probe : public App {
     }
 public:
     void setup() override {
+        if (std::getenv("TC_PBR_INIT_TIMING")) {
+            const auto start = std::chrono::steady_clock::now();
+            internal::getPbrPipeline().ensureInit();
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            std::printf("PBR ensureInit: %.3f ms\n",
+                std::chrono::duration<double, std::milli>(elapsed).count());
+        }
         setDefaultScreenFov(0);
         if (std::getenv("TC_PBR_STATE_ONLY")) scene = colorCases+shadowCases;
         sg_enable_stats();
