@@ -173,11 +173,12 @@ private:
     // and draining its own queues within one tick).
 
     inline Shader* getCurrentShader() {
-        auto& s = currentWindowContext().shaderStack;
-        const auto& targets = currentWindowContext().shaderScopeTargets;
-        if (s.empty() || targets.empty()) return nullptr;
+        auto& window = currentWindowContext();
+        if (window.shaderStack.empty()) return nullptr;
+        const auto& targets = window.shaderScopeTargets;
+        if (targets.empty()) return nullptr;
         const auto& scope = targets.back();
-        return scope.target == &currentTarget() && scope.token == currentTarget().activation ? s.back() : nullptr;
+        return scope.target == &currentTarget() && scope.token == currentTarget().activation ? window.shaderStack.back() : nullptr;
     }
 
     inline bool isShaderActive() {
