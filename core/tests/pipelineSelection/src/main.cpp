@@ -175,7 +175,7 @@ void rememberedSelections(RecipeShader& shader) {
     const auto packedFirst = select(1);
     const auto packedSecond = select(2);
     internal::active2D(BlendMode::Alpha); internal::active2D(BlendMode::Add);
-    auto& pbr = internal::getPbrPipeline(); pbr.ensureInit();
+    auto& pbr = internal::getPbrPipeline();
     auto& points = internal::getPointPipeline(); points.ensureInit();
     pbr.getPipeline(false); pbr.getPipeline(true);
     points.getPipeline(); points.getPrimPipeline(); shader.selection();
