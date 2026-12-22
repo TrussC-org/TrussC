@@ -92,18 +92,20 @@ inline int pbrShadowLightIndex(const std::vector<Light*>& registered,
 
 inline void packPbrLightColors(tc_pbr_fs_shared_t& fsp, int i, const Light& light) {
     const Color& c = light.getDiffuse();
-    fsp.lightColorIntensity[i][0] = c.r;
-    fsp.lightColorIntensity[i][1] = c.g;
-    fsp.lightColorIntensity[i][2] = c.b;
-    fsp.lightColorIntensity[i][3] = light.getIntensity();
+    const float intensity = light.getIntensity();
+    // Fold direct-light intensity into both colors once per uniform pack.
+    fsp.lightColorIntensity[i][0] = c.r * intensity;
+    fsp.lightColorIntensity[i][1] = c.g * intensity;
+    fsp.lightColorIntensity[i][2] = c.b * intensity;
+    fsp.lightColorIntensity[i][3] = intensity;
     const Color& ambient = light.getAmbient();
     const Color& specular = light.getSpecular();
     fsp.lightAmbientSum[0] += ambient.r;
     fsp.lightAmbientSum[1] += ambient.g;
     fsp.lightAmbientSum[2] += ambient.b;
-    fsp.lightSpecular[i][0] = specular.r;
-    fsp.lightSpecular[i][1] = specular.g;
-    fsp.lightSpecular[i][2] = specular.b;
+    fsp.lightSpecular[i][0] = specular.r * intensity;
+    fsp.lightSpecular[i][1] = specular.g * intensity;
+    fsp.lightSpecular[i][2] = specular.b * intensity;
 }
 
 // Which registered lights get the PBR shader's single projector slot and

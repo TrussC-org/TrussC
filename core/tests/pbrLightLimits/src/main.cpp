@@ -191,16 +191,35 @@ TC_CORE_TEST_MAIN() {
         light.setIntensity(2.0f);
         tc_pbr_fs_shared_t packed{};
         internal::packPbrLightColors(packed, 2, light);
-        check("GPU captures diffuse RGB and intensity separately from alpha",
-              packed.lightColorIntensity[2][0] == 0.1f &&
-              packed.lightColorIntensity[2][1] == 0.2f &&
-              packed.lightColorIntensity[2][2] == 0.3f &&
+        check("GPU folds intensity into diffuse RGB, retaining raw intensity and ignoring alpha",
+              packed.lightColorIntensity[2][0] == 0.2f &&
+              packed.lightColorIntensity[2][1] == 0.4f &&
+              packed.lightColorIntensity[2][2] == 0.6f &&
               packed.lightColorIntensity[2][3] == 2.0f);
-        check("GPU captures independent ambient/specular RGB without alpha",
+        check("GPU keeps ambient unscaled and folds intensity into independent specular RGB",
               packed.lightAmbientSum[0] == 0.5f && packed.lightAmbientSum[1] == 0.6f &&
               packed.lightAmbientSum[2] == 0.7f && packed.lightAmbientSum[3] == 0.0f &&
-              packed.lightSpecular[2][0] == 0.9f && packed.lightSpecular[2][1] == 0.8f &&
-              packed.lightSpecular[2][2] == 0.7f && packed.lightSpecular[2][3] == 0.0f);
+              packed.lightSpecular[2][0] == 1.8f && packed.lightSpecular[2][1] == 1.6f &&
+              packed.lightSpecular[2][2] == 1.4f && packed.lightSpecular[2][3] == 0.0f);
+        light.setIntensity(0.5f);
+        internal::packPbrLightColors(packed, 2, light);
+        check("GPU scales both colors by fractional intensity",
+              packed.lightColorIntensity[2][0] == 0.05f &&
+              packed.lightColorIntensity[2][1] == 0.1f &&
+              packed.lightColorIntensity[2][2] == 0.15f &&
+              packed.lightColorIntensity[2][3] == 0.5f &&
+              packed.lightSpecular[2][0] == 0.45f && packed.lightSpecular[2][1] == 0.4f &&
+              packed.lightSpecular[2][2] == 0.35f);
+        light.setIntensity(0);
+        internal::packPbrLightColors(packed, 2, light);
+        check("GPU zero intensity clears both direct-light colors",
+              packed.lightColorIntensity[2][0] == 0 && packed.lightColorIntensity[2][1] == 0 &&
+              packed.lightColorIntensity[2][2] == 0 && packed.lightColorIntensity[2][3] == 0 &&
+              packed.lightSpecular[2][0] == 0 && packed.lightSpecular[2][1] == 0 &&
+              packed.lightSpecular[2][2] == 0);
+        check("packing leaves public diffuse/specular colors unchanged",
+              light.getDiffuse() == Color(0.1f, 0.2f, 0.3f, 0.4f) &&
+              light.getSpecular() == Color(0.9f, 0.8f, 0.7f, 0.6f));
     }
 
     {
