@@ -189,7 +189,7 @@ TC_CORE_TEST_MAIN() {
         light.setAmbient(0.5f, 0.6f, 0.7f, 0.8f);
         light.setSpecular(0.9f, 0.8f, 0.7f, 0.6f);
         light.setIntensity(2.0f);
-        tc_pbr_fs_params_t packed{};
+        tc_pbr_fs_shared_t packed{};
         internal::packPbrLightColors(packed, 2, light);
         check("GPU captures diffuse RGB and intensity separately from alpha",
               packed.lightColorIntensity[2][0] == 0.1f &&
@@ -197,10 +197,25 @@ TC_CORE_TEST_MAIN() {
               packed.lightColorIntensity[2][2] == 0.3f &&
               packed.lightColorIntensity[2][3] == 2.0f);
         check("GPU captures independent ambient/specular RGB without alpha",
-              packed.lightAmbient[2][0] == 0.5f && packed.lightAmbient[2][1] == 0.6f &&
-              packed.lightAmbient[2][2] == 0.7f && packed.lightAmbient[2][3] == 0.0f &&
+              packed.lightAmbientSum[0] == 0.5f && packed.lightAmbientSum[1] == 0.6f &&
+              packed.lightAmbientSum[2] == 0.7f && packed.lightAmbientSum[3] == 0.0f &&
               packed.lightSpecular[2][0] == 0.9f && packed.lightSpecular[2][1] == 0.8f &&
               packed.lightSpecular[2][2] == 0.7f && packed.lightSpecular[2][3] == 0.0f);
+    }
+
+    {
+        Light disabled, first, second;
+        disabled.disable(); disabled.setAmbient(9,9,9);
+        first.setAmbient(0.25f,0.5f,0.75f); first.setIntensity(0);
+        second.setSpot(0,0,0,0,-1,0); second.setAmbient(0.5f,0.25f,0.125f);
+        second.setAttenuation(9,8,7); second.setIntensity(10);
+        const auto enabled = internal::enabledPbrLights({&disabled,&first,&second});
+        tc_pbr_fs_shared_t packed{};
+        for (int i=0;i<static_cast<int>(enabled.size());++i)
+            internal::packPbrLightColors(packed,i,*enabled[i]);
+        check("GPU ambient sum excludes disabled lights, ignores intensity/cone/attenuation",
+              packed.lightAmbientSum[0]==0.75f && packed.lightAmbientSum[1]==0.75f &&
+              packed.lightAmbientSum[2]==0.875f && packed.lightAmbientSum[3]==0);
     }
 
     {

@@ -112,6 +112,17 @@ public:
                     pd.colors[0].blend.enabled==(mode==AlphaMode::Blend));
             }
         }
+        auto& pipeline = internal::getPbrPipeline();
+        const auto plainShader = sg_query_pipeline_desc(pipeline.getPipeline().raw).shader;
+        const auto cutoutShader = sg_query_pipeline_desc(pipeline.getPipeline(false,AlphaMode::Cutout).raw).shader;
+        check("cutout uses a separate shader", plainShader.id != cutoutShader.id);
+        for (bool lines : {false,true}) for (bool premultiplied : {false,true}) {
+            const auto blend = pipeline.getPipeline(lines,AlphaMode::Blend,premultiplied);
+            check("blend and premultiplied recipes use opaque shader",
+                  sg_query_pipeline_desc(blend.raw).shader.id == plainShader.id);
+            check("cutout line recipe uses cutout shader",
+                  sg_query_pipeline_desc(pipeline.getPipeline(lines,AlphaMode::Cutout).raw).shader.id == cutoutShader.id);
+        }
         material.setBaseColor(0,0,0,1).setBaseColorTexture(&mask);
         const auto cutout = capture(AlphaMode::Cutout);
         check("cutout texture hole retains background", cutout.getColor(64,64).b>0.99f);

@@ -1080,6 +1080,20 @@ void RenderTarget::flushLayers() {
     prepareDeferredShaderDraws(deferredShaderDraws);
     bool appliedScissor = false;
     size_t pbrIndex = 0;
+    const DeferredPbrDraw* previousPbr = nullptr;
+    // A rewind or reordered recording makes command counts unsuitable for
+    // proving adjacency. Overflow also disables the optimization for this flush.
+    bool orderedPbr = !overflow && sgl_get_context().id == resources().context.id;
+    int lastCount = -1;
+    int lastLayer = -1;
+    const int commandCount = orderedPbr ? sgl_num_commands() : -1;
+    for (const auto& draw : deferredPbrDraws) {
+        if (draw.sglCommandCount < lastCount || draw.sglCommandCount < 0 ||
+            draw.sglCommandCount > commandCount || draw.layerId <= lastLayer ||
+            draw.layerId > sglLayerNext) orderedPbr = false;
+        lastCount = draw.sglCommandCount;
+        lastLayer = draw.layerId;
+    }
     for (int64_t layer = 0; layer <= sglLayerNext; ++layer) {
         if (!overflow) sgl_context_draw_layer(resources().context, (int)layer);
         for (auto& draw : deferredShaderDraws) {
@@ -1090,14 +1104,22 @@ void RenderTarget::flushLayers() {
                 appliedScissor = true;
             }
             executeDeferredShaderDraw(draw);
+            previousPbr = nullptr;
         }
         // PBR draws are appended in layer order; consume each recording once.
         while (pbrIndex < deferredPbrDraws.size() && deferredPbrDraws[pbrIndex].layerId == layer) {
-            getPbrPipeline().executePbrDraw(deferredPbrDraws[pbrIndex].cmd);
+            const auto& draw = deferredPbrDraws[pbrIndex];
+            const bool consecutive = orderedPbr && previousPbr &&
+                previousPbr->sglCommandCount == draw.sglCommandCount;
+            getPbrPipeline().executePbrDraw(draw.cmd, consecutive ? &previousPbr->cmd : nullptr);
+            previousPbr = &draw;
             ++pbrIndex;
         }
-        for (auto& draw : deferredPointDraws)
-            if (draw.layerId == layer) executePointDraw(draw.cmd);
+        for (auto& draw : deferredPointDraws) {
+            if (draw.layerId != layer) continue;
+            executePointDraw(draw.cmd);
+            previousPbr = nullptr;
+        }
     }
     fontAtlasUploads.clear();
     deferredShaderDraws.clear();
@@ -3237,7 +3259,7 @@ void consumeShadowSlot(int slot) {
     const auto generation = window.shadow.storage;
     auto needsSlot = [&](const RenderTarget& target) {
         for (const auto& draw : target.deferredPbrDraws)
-            if (draw.cmd.shadowGeneration == generation && draw.cmd.fsp.shadowMapParams[1] > slot)
+            if (draw.cmd.shadowGeneration == generation && draw.cmd.shared.shadowMapParams[1] > slot)
                 return true;
         return false;
     };

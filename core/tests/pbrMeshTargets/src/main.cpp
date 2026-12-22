@@ -282,7 +282,7 @@ public:
         setMaterial(mat);
         fbo.begin(0, 0, 0, 0);
         line.draw();
-        check("lit lines retain shadow lookup", ctx.currentTarget->deferredPbrDraws.back().cmd.fsp.shadowMapParams[1] == 1);
+        check("lit lines retain shadow lookup", ctx.currentTarget->deferredPbrDraws.back().cmd.shared.shadowMapParams[1] == 1);
         fbo.end();
         clearMaterial();
     }

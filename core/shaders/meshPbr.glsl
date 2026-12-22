@@ -43,7 +43,7 @@ void main() {
 }
 @end
 
-@fs fs_pbr
+@block pbr_fragment
 #define MAX_LIGHTS 8
 #define MAX_SHADOW_LIGHTS 4
 #define PI 3.14159265359
@@ -57,22 +57,25 @@ void main() {
 //   lightColorIntensity[i]: rgb=light color, a=intensity scalar
 //   lightAttenuation[i]:    x=constant, y=linear, z=quadratic, w=unused
 layout(binding=1) uniform fs_params {
-    vec4 alphaParams; // x=cutout enabled, y=cutoff, z=premult input, w=premult output
+    vec4 alphaParams; // x=hasNormalMap, y=cutoff, z=premult input, w=premult output
     vec4 baseColor;   // rgb=albedo, a=alpha
     vec4 pbrParams;   // x=metallic, y=roughness, z=ao, w=emissiveStrength
     vec4 emissive;    // rgb=emissive color
+    vec4 texFlags; // x=baseColor, y=metallicRoughness, z=emissive, w=occlusion
+};
+
+layout(binding=2) uniform fs_shared {
     vec4 cameraPos;   // xyz=camera world pos, w=numLights (as float)
-    vec4 iblParams;   // x=hasIbl (0 or 1), y=prefilterMaxLod, z=exposure, w=hasNormalMap
+    vec4 iblParams;   // x=hasIbl (0 or 1), y=prefilterMaxLod, z=exposure, w=unused
     vec4 lightPosType[MAX_LIGHTS];
     vec4 lightColorIntensity[MAX_LIGHTS]; // diffuse RGB, intensity
-    vec4 lightAmbient[MAX_LIGHTS]; // RGB, independent of intensity and attenuation
+    vec4 lightAmbientSum; // RGB sum, independent of intensity and attenuation
     vec4 lightSpecular[MAX_LIGHTS]; // RGB tint for direct specular
     vec4 lightAttenuation[MAX_LIGHTS];    // xyz=c/l/q, w=spotOuterCos
     vec4 lightSpotDir[MAX_LIGHTS];        // xyz=spot direction, w=spotInnerCos
     mat4 projectorViewProj;               // single projector VP matrix
     vec4 projectorParams;                 // x=projectorLightIndex (-1=none), y=clipControlDerivativeFlip, zw=unused
     vec4 iesParams;                       // x=iesLightIndex (-1=none), y=maxVertAngle (rad), zw=unused
-    vec4 texFlags;                        // x=hasBaseColorTex, y=hasMetRoughTex, z=hasEmissiveTex, w=hasOcclusionTex
     mat4 shadowViewProj[MAX_SHADOW_LIGHTS];   // per-slot light VP for shadow depth comparison
     vec4 shadowSlotParams[MAX_SHADOW_LIGHTS]; // x=lightIndex (-1=unused), y=bias, z=strength, w=softness (emitter size, 0=hard)
     vec4 shadowSlotParams2[MAX_SHADOW_LIGHTS]; // x=pcfTapCount (PCSS variable-PCF taps), y=mode (0=perspective/spot, 1=ortho/directional), z/w reserved
@@ -600,7 +603,7 @@ void main() {
     vec3 V = normalize(cameraPos.xyz - v_worldPos);
 
     // Apply normal map if bound
-    if (iblParams.w > 0.5) {
+    if (alphaParams.x > 0.5) {
         mat3 TBN = buildTBN(N, v_worldTangent, v_bitangentSign, v_worldPos, v_uv);
         vec3 mapN = texture(sampler2D(normalMap, normalMapSmp), v_uv).xyz * 2.0 - 1.0;
         N = normalize(TBN * mapN);
@@ -621,7 +624,9 @@ void main() {
         albedo *= bc.rgb;
         alpha  *= bc.a;
     }
-    if (alphaParams.x > 0.5 && alpha < alphaParams.y) discard;
+#ifdef TC_PBR_CUTOUT
+    if (alpha < alphaParams.y) discard;
+#endif
     if (texFlags.y > 0.5) {
         vec4 mr = texture(sampler2D(metallicRoughnessTex, metallicRoughnessTexSmp), v_uv);
         roughness *= mr.g;   // glTF: green channel = roughness
@@ -662,10 +667,12 @@ void main() {
                 break;
             }
         }
-        // Match the CPU light's ambient convention: baseColor * 0.2, with
-        // no intensity, attenuation, cone, projector, IES or shadow modulation.
-        Lo += contribution + lightAmbient[i].rgb * albedo * 0.2 * ao;
+        Lo += contribution;
     }
+
+    // Match the CPU light's ambient convention: baseColor * 0.2, with
+    // no intensity, attenuation, cone, projector, IES or shadow modulation.
+    Lo += lightAmbientSum.rgb * albedo * 0.2 * ao;
 
     // Indirect (IBL). Split-sum approximation:
     //   diffuse  ≈ irradianceMap(N) * albedo * kD
@@ -708,4 +715,14 @@ void main() {
 }
 @end
 
+@fs fs_pbr
+@include_block pbr_fragment
+@end
+
+@fs fs_pbr_cutout
+#define TC_PBR_CUTOUT
+@include_block pbr_fragment
+@end
+
 @program pbr_mesh vs_pbr fs_pbr
+@program pbr_mesh_cutout vs_pbr fs_pbr_cutout

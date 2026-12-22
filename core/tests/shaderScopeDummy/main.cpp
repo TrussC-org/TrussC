@@ -801,6 +801,8 @@ bool rawKindsLifetimeProbe() {
     pbrDesc.uniform_blocks[UB_tc_pbr_vs_params].size = sizeof(tc_pbr_vs_params_t);
     pbrDesc.uniform_blocks[UB_tc_pbr_fs_params].stage = SG_SHADERSTAGE_FRAGMENT;
     pbrDesc.uniform_blocks[UB_tc_pbr_fs_params].size = sizeof(tc_pbr_fs_params_t);
+    pbrDesc.uniform_blocks[UB_tc_pbr_fs_shared].stage = SG_SHADERSTAGE_FRAGMENT;
+    pbrDesc.uniform_blocks[UB_tc_pbr_fs_shared].size = sizeof(tc_pbr_fs_shared_t);
     pointDesc.uniform_blocks[UB_tc_pointcloud_vs_params].stage = SG_SHADERSTAGE_VERTEX;
     pointDesc.uniform_blocks[UB_tc_pointcloud_vs_params].size = sizeof(tc_pointcloud_vs_params_t);
     const sg_shader pbrShader = sg_make_shader(&pbrDesc), pointShader = sg_make_shader(&pointDesc);
@@ -819,6 +821,7 @@ bool rawKindsLifetimeProbe() {
     pbr.vertexCount = 3;
     std::memset(&pbr.vsp, 0x21, sizeof(pbr.vsp));
     std::memset(&pbr.fsp, 0x32, sizeof(pbr.fsp));
+    std::memset(&pbr.shared, 0x54, sizeof(pbr.shared));
     internal::PointDrawCommand point = {}; point.pip = pointPipeline; point.generation = generation;
     point.bind.vertex_buffers[0] = buffer;
     point.numElements = 3; point.numInstances = 1;
@@ -843,6 +846,7 @@ bool rawKindsLifetimeProbe() {
         ok &= savedPbr.layerId < savedPoint.layerId &&
             !std::memcmp(&savedPbr.cmd.vsp, &pbr.vsp, sizeof(pbr.vsp)) &&
             !std::memcmp(&savedPbr.cmd.fsp, &pbr.fsp, sizeof(pbr.fsp)) &&
+            !std::memcmp(&savedPbr.cmd.shared, &pbr.shared, sizeof(pbr.shared)) &&
             !std::memcmp(&savedPoint.cmd.vsp, &point.vsp, sizeof(point.vsp));
     }
     submittedDraws = 0; present();
@@ -904,12 +908,14 @@ bool shadowReplayDrawingStateProbe() {
     sd.uniform_blocks[UB_tc_pbr_vs_params].size = sizeof(tc_pbr_vs_params_t);
     sd.uniform_blocks[UB_tc_pbr_fs_params].stage = SG_SHADERSTAGE_FRAGMENT;
     sd.uniform_blocks[UB_tc_pbr_fs_params].size = sizeof(tc_pbr_fs_params_t);
+    sd.uniform_blocks[UB_tc_pbr_fs_shared].stage = SG_SHADERSTAGE_FRAGMENT;
+    sd.uniform_blocks[UB_tc_pbr_fs_shared].size = sizeof(tc_pbr_fs_shared_t);
     const auto shader = sg_make_shader(sd);
     sg_pipeline_desc pd = {}; pd.shader = shader; pd.layout.attrs[0].format = SG_VERTEXFORMAT_FLOAT3;
     internal::PbrDrawCommand cmd = {}; cmd.pip = sg_make_pipeline(pd); cmd.vertexCount = 3;
     float vertices[9] = {}; sg_buffer_desc bd = {}; bd.data = {vertices,sizeof(vertices)};
     cmd.bind.vertex_buffers[0] = sg_make_buffer(bd);
-    cmd.shadowGeneration = windows.main.shadow.storage; cmd.fsp.shadowMapParams[1] = 1;
+    cmd.shadowGeneration = windows.main.shadow.storage; cmd.shared.shadowMapParams[1] = 1;
     internal::ensureCurrentPass();
     setScissor(5,6,7,8); target.viewport = {9,10,11,12,true};
     internal::applyTargetDrawingState(); internal::parkWindowPass();
