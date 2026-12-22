@@ -506,7 +506,7 @@ public:
         float sustainTime = duration - attack - decay - release;
         if (sustainTime < 0) sustainTime = 0;
 
-        for (size_t frame = 0; frame < numSamples; frame++) {
+        auto envelopeAt = [&](size_t frame) {
             float t = (float)frame / sampleRate;
             float envelope = 0.0f;
 
@@ -527,8 +527,19 @@ public:
                 if (envelope < 0) envelope = 0;
             }
 
-            for (int channel = 0; channel < channels; channel++) {
-                samples[frame * channels + channel] *= envelope;
+            return envelope;
+        };
+
+        if (channels == 1) {
+            for (size_t frame = 0; frame < numSamples; frame++) {
+                samples[frame] *= envelopeAt(frame);
+            }
+        } else {
+            for (size_t frame = 0; frame < numSamples; frame++) {
+                const float envelope = envelopeAt(frame);
+                for (int channel = 0; channel < channels; channel++) {
+                    samples[frame * channels + channel] *= envelope;
+                }
             }
         }
     }

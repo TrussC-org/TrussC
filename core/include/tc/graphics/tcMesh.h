@@ -709,6 +709,9 @@ public:
             if (!internal::shaderWriter.prepare(count, expansion)) return;
         }
 
+        const bool valid = isValid();
+        // A mesh without texture coordinates writes (0,0) once after begin; otherwise write them per vertex.
+        const bool useTexCoords = hasTexCoords();
         bool useColors = hasColors();
         bool useIndices = hasIndices();
         Color defColor = getColor();
@@ -725,7 +728,7 @@ public:
                 break;
             case PrimitiveMode::TriangleFan:
                 // No direct support, expand to triangles
-                drawTriangleFan(useColors, useIndices);
+                drawTriangleFan(useColors, useIndices, valid, useTexCoords);
                 return;
             case PrimitiveMode::Lines:
                 primType = PrimitiveType::Lines;
@@ -735,7 +738,7 @@ public:
                 break;
             case PrimitiveMode::LineLoop:
                 // No direct support, use line_strip + close
-                drawLineLoop(useColors, useIndices);
+                drawLineLoop(useColors, useIndices, valid, useTexCoords);
                 return;
             case PrimitiveMode::Points:
                 primType = PrimitiveType::Points;
@@ -743,30 +746,31 @@ public:
         }
 
         writer.begin(primType);
+        if (!useTexCoords) writer.texCoord(0, 0);
 
         // Add vertices
         if (useIndices) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
                     if (useColors) {
-                        const Color color = drawVertexColor(idx);
+                        const Color color = valid ? colors_[idx] : drawVertexColor(idx);
                         writer.color(color.r, color.g, color.b, color.a);
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
-                    writeTexCoord(writer, idx);
+                    if (useTexCoords) writeTexCoord(writer, idx, valid);
                     writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
                 }
             }
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
                 if (useColors) {
-                    const Color color = drawVertexColor(i);
+                    const Color color = valid ? colors_[i] : drawVertexColor(i);
                     writer.color(color.r, color.g, color.b, color.a);
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
-                writeTexCoord(writer, i);
+                if (useTexCoords) writeTexCoord(writer, i, valid);
                 writer.vertex(vertices_[i].x, vertices_[i].y, vertices_[i].z);
             }
         }
@@ -977,8 +981,8 @@ public:
     }
 
 private:
-    void writeTexCoord(internal::VertexWriter& writer, size_t index) const {
-        const Vec2 uv = vertexTexCoord(index);
+    void writeTexCoord(internal::VertexWriter& writer, size_t index, bool valid) const {
+        const Vec2 uv = valid ? texCoords_[index] : vertexTexCoord(index);
         writer.texCoord(uv.x, uv.y);
     }
 
@@ -986,12 +990,13 @@ private:
     void drawGpuPbrWithBaseColorTexture(const Texture* texture) const;
 
     // Draw Triangle Fan as triangles
-    void drawTriangleFan(bool useColors, bool useIndices) const {
+    void drawTriangleFan(bool useColors, bool useIndices, bool valid, bool useTexCoords) const {
         if (vertices_.size() < 3) return;
 
         Color defColor = getColor();
         auto& writer = internal::getActiveWriter();
         writer.begin(PrimitiveType::Triangles);
+        if (!useTexCoords) writer.texCoord(0, 0);
 
         if (useIndices && indices_.size() >= 3) {
             // Using indices
@@ -1003,12 +1008,12 @@ private:
                 for (auto idx : {i0, i1, i2}) {
                     if (idx < vertices_.size()) {
                         if (useColors) {
-                            const Color color = drawVertexColor(idx);
+                            const Color color = valid ? colors_[idx] : drawVertexColor(idx);
                             writer.color(color.r, color.g, color.b, color.a);
                         } else {
                             writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                         }
-                        writeTexCoord(writer, idx);
+                        if (useTexCoords) writeTexCoord(writer, idx, valid);
                         writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
                     }
                 }
@@ -1018,12 +1023,12 @@ private:
             for (size_t i = 1; i < vertices_.size() - 1; i++) {
                 for (size_t j : {(size_t)0, i, i + 1}) {
                     if (useColors) {
-                        const Color color = drawVertexColor(j);
+                        const Color color = valid ? colors_[j] : drawVertexColor(j);
                         writer.color(color.r, color.g, color.b, color.a);
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
-                    writeTexCoord(writer, j);
+                    if (useTexCoords) writeTexCoord(writer, j, valid);
                     writer.vertex(vertices_[j].x, vertices_[j].y, vertices_[j].z);
                 }
             }
@@ -1033,23 +1038,24 @@ private:
     }
 
     // Draw Line Loop as line_strip (close at end)
-    void drawLineLoop(bool useColors, bool useIndices) const {
+    void drawLineLoop(bool useColors, bool useIndices, bool valid, bool useTexCoords) const {
         if (vertices_.size() < 2) return;
 
         Color defColor = getColor();
         auto& writer = internal::getActiveWriter();
         writer.begin(PrimitiveType::LineStrip);
+        if (!useTexCoords) writer.texCoord(0, 0);
 
         if (useIndices && !indices_.empty()) {
             for (auto idx : indices_) {
                 if (idx < vertices_.size()) {
                     if (useColors) {
-                        const Color color = drawVertexColor(idx);
+                        const Color color = valid ? colors_[idx] : drawVertexColor(idx);
                         writer.color(color.r, color.g, color.b, color.a);
                     } else {
                         writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                     }
-                    writeTexCoord(writer, idx);
+                    if (useTexCoords) writeTexCoord(writer, idx, valid);
                     writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
                 }
             }
@@ -1057,33 +1063,33 @@ private:
             if (!indices_.empty() && indices_[0] < vertices_.size()) {
                 auto idx = indices_[0];
                 if (useColors) {
-                    const Color color = drawVertexColor(idx);
+                    const Color color = valid ? colors_[idx] : drawVertexColor(idx);
                     writer.color(color.r, color.g, color.b, color.a);
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
-                writeTexCoord(writer, idx);
+                if (useTexCoords) writeTexCoord(writer, idx, valid);
                 writer.vertex(vertices_[idx].x, vertices_[idx].y, vertices_[idx].z);
             }
         } else {
             for (size_t i = 0; i < vertices_.size(); i++) {
                 if (useColors) {
-                    const Color color = drawVertexColor(i);
+                    const Color color = valid ? colors_[i] : drawVertexColor(i);
                     writer.color(color.r, color.g, color.b, color.a);
                 } else {
                     writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
                 }
-                writeTexCoord(writer, i);
+                if (useTexCoords) writeTexCoord(writer, i, valid);
                 writer.vertex(vertices_[i].x, vertices_[i].y, vertices_[i].z);
             }
             // Close
             if (useColors) {
-                const Color color = drawVertexColor(0);
+                const Color color = valid ? colors_[0] : drawVertexColor(0);
                 writer.color(color.r, color.g, color.b, color.a);
             } else {
                 writer.color(defColor.r, defColor.g, defColor.b, defColor.a);
             }
-            writeTexCoord(writer, 0);
+            if (useTexCoords) writeTexCoord(writer, 0, valid);
             writer.vertex(vertices_[0].x, vertices_[0].y, vertices_[0].z);
         }
 
