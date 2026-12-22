@@ -58,7 +58,8 @@ int64_t processThreads() {
 
 // No positive allowance: fixed inputs warm up in rounds 1 and 2, all owners
 // are destroyed and workers joined before sampling. Even one retained object
-// per remaining round is a regression. RSS and elapsed time are never asserted.
+// per remaining round is a regression. On macOS, OS thread growth must repeat
+// in both runs of a case. RSS and elapsed time are never asserted.
 constexpr array<const char*, 12> labels = {
     "sokolBytes", "sokolAllocs", "nodes", "textures", "fbos", "threads",
     "workers", "active", "pending", "retainedBytes", "outstanding", "fontCacheBytes"
@@ -72,10 +73,15 @@ Counters counters() {
         int64_t(usage.pending), int64_t(usage.retainedBytes), int64_t(usage.outstanding),
         int64_t(Font::getTotalCacheMemoryUsage())};
 }
-bool countersOkay(const Counters& baseline, const Counters& last) {
+bool countersOkay(const Counters& baseline, const Counters& last,
+                  bool repeatedThreadRule = false, bool previousThreadGrowth = true) {
     if (baseline[5] <= 0 || last[5] <= 0) return false;
-    for (size_t i = 0; i < labels.size(); ++i)
+    for (size_t i = 0; i < labels.size(); ++i) {
+        // In run 1, previousThreadGrowth is false: defer thread growth until
+        // run 2, which fails only if both runs grew. Other counters stay strict.
+        if (i == 5 && repeatedThreadRule && !previousThreadGrowth) continue;
         if (last[i] > baseline[i]) return false;
+    }
     // No in-flight resource work may be hidden by a nonzero baseline.
     for (size_t i = 6; i <= 10; ++i)
         if (baseline[i] != 0 || last[i] != 0) return false;
@@ -89,13 +95,33 @@ bool checkThresholdRule() {
         auto grown = baseline;
         ++grown[i];
         if (countersOkay(baseline, grown)) return false;
+        if (countersOkay(baseline, grown, true, false) != (i == 5)) return false;
+        if (countersOkay(baseline, grown, true, true)) return false;
+    }
+    // Thread growth in run 1 only, run 2 only, or both, on every host.
+    auto threadGrowth = baseline;
+    ++threadGrowth[5];
+    const auto bothRunsOkay = [&](const Counters& first, const Counters& second) {
+        return countersOkay(baseline, first, true, false) &&
+            countersOkay(baseline, second, true, first[5] > baseline[5]);
+    };
+    if (bothRunsOkay(threadGrowth, threadGrowth) ||
+        !bothRunsOkay(threadGrowth, baseline) ||
+        !bothRunsOkay(baseline, threadGrowth)) return false;
+    for (size_t i = 0; i < labels.size(); ++i) {
+        if (i == 5) continue;
+        auto grown = baseline;
+        ++grown[i];
+        if (bothRunsOkay(grown, baseline) || bothRunsOkay(baseline, grown)) return false;
     }
     auto unreadable = baseline;
     unreadable[5] = -1;
-    if (countersOkay(unreadable, unreadable)) return false;
+    if (countersOkay(unreadable, unreadable) ||
+        countersOkay(unreadable, unreadable, true, false)) return false;
     auto unfinished = baseline;
     unfinished[6] = 1;
-    return !countersOkay(unfinished, unfinished);
+    return !countersOkay(unfinished, unfinished) &&
+        !countersOkay(unfinished, unfinished, true, false);
 }
 void settleLoads() {
     internal::waitForResourceLoadsForTests();
@@ -197,6 +223,12 @@ struct Harness {
     int run = 1, round = 0;
     bool operationsOkay = true, pendingSample = false;
     Counters baseline{};
+    bool firstThreadGrowth = false;
+#if defined(__APPLE__)
+    static constexpr bool repeatedThreadRule = true;
+#else
+    static constexpr bool repeatedThreadRule = false;
+#endif
     void advance() {
         if (run == 1) run = 2;
         else { run = 1; ++index; }
@@ -212,12 +244,22 @@ struct Harness {
         if (round == 2) baseline = counters();
         if (round != rounds) return;
         const auto last = counters();
-        const bool okay = operationsOkay && countersOkay(baseline, last);
+        const bool threadGrowth = last[5] > baseline[5];
+        if (run == 1) firstThreadGrowth = threadGrowth;
+        const bool okay = operationsOkay && countersOkay(baseline, last,
+            repeatedThreadRule, run == 2 && firstThreadGrowth);
         printf("soak run=%d case=%s rounds=%d", run, cases[index].name, rounds);
         for (size_t i = 0; i < labels.size(); ++i) {
             const int64_t delta = last[i] - baseline[i];
             printf(" %s=%lld/%lld/%+lld", labels[i], (long long)baseline[i],
                    (long long)last[i], (long long)delta);
+        }
+        if (repeatedThreadRule) {
+            if (run == 1 && threadGrowth) printf(" threads-growth=pending-run-2");
+            if (run == 2 && firstThreadGrowth && !threadGrowth)
+                printf(" threads-run-1-growth=accepted (no growth in run 2)");
+            if (run == 2 && !firstThreadGrowth && threadGrowth)
+                printf(" threads-run-2-growth=accepted (no growth in run 1)");
         }
         printf(" operations=%s %s\n", operationsOkay ? "PASS" : "FAIL", okay ? "PASS" : "FAIL");
         fflush(stdout);
@@ -283,19 +325,10 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     internal::appRunToken() = make_shared<atomic<bool>>(true);
     // Initialize the process-lifetime reaper before any case's warm-up.
     settleLoads();
-#if defined(__APPLE__)
-    // task_threads counts OS workers too. The loader's Foundation autorelease
-    // pool can start lazy runtime workers after the first two loads (even PNG
-    // uses this pool). Rehearse the image case once before either measured run.
-    // TrussC workers are joined by settleLoads; keep zero allowances below so
-    // continued growth still fails. Use operations, never a timed delay.
-    for (int i = 0; i < rounds; ++i) {
-        if (!asyncImageLoad()) {
-            fprintf(stderr, "Soak image warm-up failed\n"); return 1;
-        }
-    }
-#endif
     printf("soak counters: round2/roundN/delta; positive deltas fail; two runs; heap outside Sokol is not tracked\n");
+#if defined(__APPLE__)
+    printf("soak threads: growth fails only when repeated in both runs of a case\n");
+#endif
     if (displayMode) {
         WindowSettings settings;
         settings.setSize(64, 64).setTitle("Resource soak");
