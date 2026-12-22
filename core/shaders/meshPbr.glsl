@@ -676,7 +676,7 @@ void main() {
         // Apply the shadow of the slot owned by this light (if any)
         for (int s = 0; s < MAX_SHADOW_LIGHTS; s++) {
             if (s >= numShadowSlots) break;
-            if (shadowSlotParams[s].x >= 0.0 && int(shadowSlotParams[s].x + 0.5) == i) {
+            if (abs(shadowSlotParams[s].x - float(i)) < 0.5) {
                 // Direction to the owning light, for slope-scaled bias.
                 vec4 pt = lightPosType[i];
                 vec3 shadowL;
