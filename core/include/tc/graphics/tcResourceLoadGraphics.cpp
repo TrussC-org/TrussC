@@ -724,6 +724,22 @@ void Font::applyAsync(AsyncState& ready) {
     if (atlasManager_) ready.result = LoadResult::success();
 }
 
+void Texture::drawShaderQuad_(float x, float y, float w, float h,
+                              float u0, float v0, float u1, float v1) const {
+    // Custom shaders own their bindings (Shader::setTexture); this
+    // draw supplies the quad, current tint and the selected UV range.
+    if (!internal::shaderWriter.prepare(4)) return;
+    auto& writer = internal::getActiveWriter();
+    const Color col = getColor();
+    writer.begin(PrimitiveType::Quads);
+    writer.color(col.r, col.g, col.b, col.a);
+    writer.texCoord(u0, v0); writer.vertex(x, y, 0);
+    writer.texCoord(u1, v0); writer.vertex(x + w, y, 0);
+    writer.texCoord(u1, v1); writer.vertex(x + w, y + h, 0);
+    writer.texCoord(u0, v1); writer.vertex(x, y + h, 0);
+    writer.end();
+}
+
 bool Texture::allocateImageLoad(const Pixels& pixels, TextureUsage usage, bool mipmaps) {
     if (!sg_isvalid() || !mipmaps || (usage != TextureUsage::Immutable && usage != TextureUsage::Dynamic)) {
         allocatePixels(pixels, usage, mipmaps, nullptr);

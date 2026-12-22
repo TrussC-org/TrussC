@@ -766,21 +766,15 @@ private:
         createSampler();
     }
 
+    // Keep the custom shader quad out of the ordinary draw path.
+    void drawShaderQuad_(float x, float y, float w, float h,
+                         float u0, float v0, float u1, float v1) const;
+
     void drawInternal(float x, float y, float w, float h,
                       float u0, float v0, float u1, float v1) const {
-        if (internal::isShaderActive()) {
-            // Custom shaders own their bindings (Shader::setTexture); this
-            // draw supplies the quad, current tint and the selected UV range.
-            if (!internal::shaderWriter.prepare(4)) return;
-            auto& writer = internal::getActiveWriter();
-            const Color col = getColor();
-            writer.begin(PrimitiveType::Quads);
-            writer.color(col.r, col.g, col.b, col.a);
-            writer.texCoord(u0, v0); writer.vertex(x, y, 0);
-            writer.texCoord(u1, v0); writer.vertex(x + w, y, 0);
-            writer.texCoord(u1, v1); writer.vertex(x + w, y + h, 0);
-            writer.texCoord(u0, v1); writer.vertex(x, y + h, 0);
-            writer.end();
+        auto& window = internal::currentWindowContext();
+        if (!window.shaderStack.empty() && internal::isShaderActive()) {
+            drawShaderQuad_(x, y, w, h, u0, v0, u1, v1);
             return;
         }
         // Blend pipeline for the active target. An explicit non-Alpha blend mode
@@ -788,7 +782,7 @@ private:
         // Fbo::draw) must honor it, e.g. compositing an Fbo with Subtract.
         // Under the default Alpha mode, premultiplied sources use the
         // premult pipeline on every destination.
-        BlendMode blend = internal::currentWindowContext().currentTarget->currentBlendMode;
+        BlendMode blend = window.currentTarget->currentBlendMode;
         if (blend != BlendMode::Alpha) {
             internal::loadTemporaryPipeline(internal::active2D(blend));
 
