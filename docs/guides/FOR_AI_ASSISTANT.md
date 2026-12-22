@@ -4799,7 +4799,7 @@ void OrbitMod::setZoomSensitivity(float s)  // Sets wheel zoom sensitivity, like
 ```cpp
 void Path::addVertex(float x, float y) [+3]  // Appends a vertex to the current subpath.
 void Path::addVertices(const std::vector<Vec2> & verts) [+1]  // Appends multiple vertices to the current subpath.
-void Path::arc(const Vec3 & center, float radius, float angleBegin, float angleEnd, bool clockwise = true) [+2]  // Appends a circular arc.
+void Path::arc(const Vec3 & center, float radius, float angleBegin, float angleEnd, bool clockwise = true) [+5]  // Appends a circular arc.
 void Path::bezierTo(const Vec3 & cp1, const Vec3 & cp2, const Vec3 & to, int resolution) [+2]  // Appends a cubic Bézier curve.
 std::vector<std::array<float, 2>> Path::buildFillTriangles() const  // Triangulates the path interior into two-dimensional triangle vertices.
 void Path::clear()  // Removes all vertices and resets the subpaths.

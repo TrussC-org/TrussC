@@ -10,6 +10,32 @@
 using namespace tc;
 
 namespace {
+// Keep numeric radius/angle arguments valid for every circle center form.
+template <typename Number>
+constexpr bool circleArcCallable = requires(Path& p, Number n) {
+    p.arc(Vec2{}, n, n, n);
+    p.arc(Vec2{}, n, n, n, true);
+    p.arc(Vec3{}, n, n, n);
+    p.arc(Vec3{}, n, n, n, false);
+    p.arc(n, n, n, n, n);
+    p.arc(n, n, n, n, n, true);
+};
+static_assert(circleArcCallable<int> && circleArcCallable<float> && circleArcCallable<double>);
+
+template <typename P>
+constexpr bool legacyVec2ArcCallable = requires(P& p) {
+    p.arc(Vec2{}, 80.0f, 40.0f, 0.0f, 1.5f);
+};
+template <typename P>
+constexpr bool legacyVec3ArcCallable = requires(P& p) {
+    p.arc(Vec3{}, 80.0f, 40.0f, 0.0f, 1.5f);
+};
+template <typename P>
+constexpr bool legacyXYArcCallable = requires(P& p) {
+    p.arc(0.0f, 0.0f, 80.0f, 40.0f, 0.0f, 1.5f);
+};
+static_assert(!legacyVec2ArcCallable<Path> && !legacyVec3ArcCallable<Path> && !legacyXYArcCallable<Path>);
+
 int failures = 0;
 int fovWarnings = 0;
 bool gpuFinished = false;
@@ -59,12 +85,12 @@ Path legacyEllipse(const Vec3& center, float radiusX, float radiusY,
 
 void testArcs() {
     Path integerCircle, explicitCircle;
-    integerCircle.arc(Vec2(0, 0), 50, 25, 0, 1); // Must compile without ambiguity (int literals, as in #2032).
+    integerCircle.arc(Vec2(0, 0), 50, 25, 0, true); // Integer radius and angles must still pick the circle overload (#2032).
     explicitCircle.arc(Vec2(0, 0), 50.0f, 25.0f, 0.0f, true);
     check("integer arc selects the circle overload", samePath(integerCircle, explicitCircle));
     Path circleXY, circleVec3;
-    circleXY.arc(0, 0, 50, 25, 0, 1);
-    circleVec3.arc(Vec3{0, 0, 0}, 50, 25, 0, 1);
+    circleXY.arc(0, 0, 50, 25, 0, true);
+    circleVec3.arc(Vec3{0, 0, 0}, 50, 25, 0, true);
     check("all circle center forms agree", samePath(integerCircle, circleXY) && samePath(integerCircle, circleVec3));
     for (bool clockwise : {true, false}) {
         for (auto span : {Vec2{0, TAU * 0.75f}, Vec2{TAU / 8, -TAU / 4}, Vec2{1, 1}}) {
