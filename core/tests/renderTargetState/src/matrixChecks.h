@@ -327,11 +327,11 @@ void runMatrixChecks() {
         const auto snapshot = internal::currentTarget().deferredPbrDraws.back().cmd;
         setCameraPos(7, 8, 9); light.setIntensity(3);
         check("PBR uniforms retain submitted target eye, model, view and world light",
-              snapshot.fsp.cameraPos[0] == eye.x && snapshot.fsp.cameraPos[2] == eye.z &&
+              snapshot.shared.cameraPos[0] == eye.x && snapshot.shared.cameraPos[2] == eye.z &&
               snapshot.vsp.model[0] == 1 && snapshot.vsp.model[12] == 0 &&
               std::memcmp(snapshot.vsp.viewProj, vp.m, sizeof(vp.m)) == 0 &&
-              snapshot.fsp.lightPosType[0][2] == -1 && snapshot.fsp.lightColorIntensity[0][3] == 1 &&
-              internal::currentTarget().deferredPbrDraws.back().cmd.fsp.cameraPos[0] == eye.x);
+              snapshot.shared.lightPosType[0][2] == -1 && snapshot.shared.lightColorIntensity[0][3] == 1 &&
+              internal::currentTarget().deferredPbrDraws.back().cmd.shared.cameraPos[0] == eye.x);
         fbo.end(); auto pixels = readTarget(fbo); specular[i] = pixels.getColor(80, 48).r;
         light.setIntensity(1);
     }

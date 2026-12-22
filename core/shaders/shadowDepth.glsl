@@ -7,7 +7,7 @@
 // NDC z which clusters near 1.0 for far objects.
 // =============================================================================
 
-@vs vs_shadow
+@block shadow_vertex
 layout(binding=0) uniform shadow_vs_params {
     mat4 model;
     mat4 lightViewProj;
@@ -18,15 +18,19 @@ layout(binding=0) uniform shadow_vs_params {
 };
 
 in vec3 position;
+#ifdef TC_SHADOW_CUTOUT
 in vec2 texcoord0;
 in vec4 color0;
 out vec2 v_uv;
 out float v_alpha;
+#endif
 out float v_linearDepth;
 
 void main() {
+#ifdef TC_SHADOW_CUTOUT
     v_uv = texcoord0;
     v_alpha = color0.a;
+#endif
     vec4 worldPos = model * vec4(position, 1.0);
     vec4 clipPos = lightViewProj * worldPos;
     gl_Position = clipPos;
@@ -43,24 +47,43 @@ void main() {
 }
 @end
 
-@fs fs_shadow
+@block shadow_fragment
+#ifdef TC_SHADOW_CUTOUT
 layout(binding=1) uniform shadow_fs_params {
-    vec4 alphaParams; // x=cutout enabled, y=cutoff, z=base color alpha
+    vec4 alphaParams; // y=cutoff, z=base color alpha; x/w unused
 };
 layout(binding=0) uniform texture2D shadowBaseColorTex;
 layout(binding=0) uniform sampler shadowBaseColorSmp;
 in vec2 v_uv;
 in float v_alpha;
+#endif
 in float v_linearDepth;
 out vec4 frag_color;
 
 void main() {
-    if (alphaParams.x > 0.5) {
+#ifdef TC_SHADOW_CUTOUT
+    {
         float alpha = alphaParams.z * v_alpha * texture(sampler2D(shadowBaseColorTex, shadowBaseColorSmp), v_uv).a;
         if (alpha < alphaParams.y) discard;
     }
+#endif
     frag_color = vec4(v_linearDepth, 0.0, 0.0, 1.0);
 }
 @end
 
+@vs vs_shadow
+@include_block shadow_vertex
+@end
+@vs vs_shadow_cutout
+#define TC_SHADOW_CUTOUT
+@include_block shadow_vertex
+@end
+@fs fs_shadow
+@include_block shadow_fragment
+@end
+@fs fs_shadow_cutout
+#define TC_SHADOW_CUTOUT
+@include_block shadow_fragment
+@end
 @program shadow_depth vs_shadow fs_shadow
+@program shadow_depth_cutout vs_shadow_cutout fs_shadow_cutout

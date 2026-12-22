@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <fstream>
 #include <vector>
 
 using namespace tc;
@@ -110,6 +111,13 @@ class ShadowApp : public App {
             pixels.allocate(128,96,4);
             check("Fbo readback", fbo_.readPixels(pixels.getData()));
         } else check("screen readback", captureWindow(pixels));
+        // Raw screen and Fbo evidence, including the several-window sequences.
+        if (const char* path = std::getenv("TC_SHADOW_RAW")) {
+            std::ofstream file(path,std::ios::binary | std::ios::app);
+            file.write(reinterpret_cast<const char*>(pixels.getData()),
+                size_t(pixels.getWidth())*pixels.getHeight()*pixels.getChannels());
+            check("raw capture saved",bool(file));
+        }
         return pixels;
     }
     static size_t different(const Pixels& x, const Pixels& y, int tolerance = 2) {
