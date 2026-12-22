@@ -103,25 +103,31 @@ public:
         check("opaque sphere ignores base alpha", opaque.r>0.5f && opaque.b<0.01f);
         check("blend sphere shows blue background", blend.b>0.4f && blend.r>0.05f && blend.r<opaque.r);
         // Inspect fixed state and deferred uniform capture on both primitive recipes.
-        for (auto mode : {AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend}) {
-            for (bool lines : {false,true}) {
-                auto selection = internal::getPbrPipeline().getPipeline(lines,mode);
-                const auto pd = sg_query_pipeline_desc(selection.raw);
-                check("mode depth/blend state", pd.depth.compare==SG_COMPAREFUNC_LESS_EQUAL &&
-                    pd.depth.write_enabled==(mode!=AlphaMode::Blend) &&
-                    pd.colors[0].blend.enabled==(mode==AlphaMode::Blend));
+        for (bool vertexColors : {false,true}) {
+            for (auto mode : {AlphaMode::Opaque, AlphaMode::Cutout, AlphaMode::Blend}) {
+                for (bool lines : {false,true}) {
+                    auto selection = internal::getPbrPipeline().getPipeline(lines,mode,false,vertexColors);
+                    const auto pd = sg_query_pipeline_desc(selection.raw);
+                    check("PBR vertex stride", pd.layout.buffers[0].stride==64);
+                    check("PBR color attribute",
+                        pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_color0].format ==
+                            (vertexColors ? SG_VERTEXFORMAT_FLOAT4 : SG_VERTEXFORMAT_INVALID));
+                    check("mode depth/blend state", pd.depth.compare==SG_COMPAREFUNC_LESS_EQUAL &&
+                        pd.depth.write_enabled==(mode!=AlphaMode::Blend) &&
+                        pd.colors[0].blend.enabled==(mode==AlphaMode::Blend));
+                }
             }
-        }
-        auto& pipeline = internal::getPbrPipeline();
-        const auto plainShader = sg_query_pipeline_desc(pipeline.getPipeline().raw).shader;
-        const auto cutoutShader = sg_query_pipeline_desc(pipeline.getPipeline(false,AlphaMode::Cutout).raw).shader;
-        check("cutout uses a separate shader", plainShader.id != cutoutShader.id);
-        for (bool lines : {false,true}) for (bool premultiplied : {false,true}) {
-            const auto blend = pipeline.getPipeline(lines,AlphaMode::Blend,premultiplied);
-            check("blend and premultiplied recipes use opaque shader",
-                  sg_query_pipeline_desc(blend.raw).shader.id == plainShader.id);
-            check("cutout line recipe uses cutout shader",
-                  sg_query_pipeline_desc(pipeline.getPipeline(lines,AlphaMode::Cutout).raw).shader.id == cutoutShader.id);
+            auto& pipeline = internal::getPbrPipeline();
+            const auto plainShader = sg_query_pipeline_desc(pipeline.getPipeline(false,AlphaMode::Opaque,false,vertexColors).raw).shader;
+            const auto cutoutShader = sg_query_pipeline_desc(pipeline.getPipeline(false,AlphaMode::Cutout,false,vertexColors).raw).shader;
+            check("cutout uses a separate shader", plainShader.id != cutoutShader.id);
+            for (bool lines : {false,true}) for (bool premultiplied : {false,true}) {
+                const auto blend = pipeline.getPipeline(lines,AlphaMode::Blend,premultiplied,vertexColors);
+                check("blend and premultiplied recipes use opaque shader",
+                      sg_query_pipeline_desc(blend.raw).shader.id == plainShader.id);
+                check("cutout line recipe uses cutout shader",
+                      sg_query_pipeline_desc(pipeline.getPipeline(lines,AlphaMode::Cutout,false,vertexColors).raw).shader.id == cutoutShader.id);
+            }
         }
         material.setBaseColor(0,0,0,1).setBaseColorTexture(&mask);
         const auto cutout = capture(AlphaMode::Cutout);

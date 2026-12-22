@@ -9,7 +9,7 @@
 // Vertex layout: pos(3) + normal(3) + uv(2) + tangent(4) + color(4) = 64 bytes.
 // =============================================================================
 
-@vs vs_pbr
+@block pbr_vertex
 layout(binding=0) uniform vs_params {
     mat4 model;
     mat4 viewProj;
@@ -20,14 +20,18 @@ in vec3 position;
 in vec3 normal;
 in vec2 texcoord0;
 in vec4 tangent;
+#ifdef TC_PBR_VERTEX_COLOR
 in vec4 color0;
+#endif
 
 out vec3 v_worldPos;
 out vec3 v_worldNormal;
 out vec3 v_worldTangent;
 out float v_bitangentSign;
 out vec2 v_uv;
+#ifdef TC_PBR_VERTEX_COLOR
 out vec4 v_color;
+#endif
 
 void main() {
     vec4 wp = model * vec4(position, 1.0);
@@ -38,9 +42,20 @@ void main() {
     v_worldTangent = normalize((model * vec4(tangent.xyz, 0.0)).xyz);
     v_bitangentSign = tangent.w;
     v_uv = texcoord0;
+#ifdef TC_PBR_VERTEX_COLOR
     v_color = color0;
+#endif
     gl_Position = viewProj * wp;
 }
+@end
+
+@vs vs_pbr
+#define TC_PBR_VERTEX_COLOR
+@include_block pbr_vertex
+@end
+
+@vs vs_pbr_no_color
+@include_block pbr_vertex
 @end
 
 @block pbr_fragment
@@ -125,7 +140,9 @@ in vec3 v_worldNormal;
 in vec3 v_worldTangent;
 in float v_bitangentSign;
 in vec2 v_uv;
+#ifdef TC_PBR_VERTEX_COLOR
 in vec4 v_color;
+#endif
 
 out vec4 frag_color;
 
@@ -609,8 +626,13 @@ void main() {
         N = normalize(TBN * mapN);
     }
 
+#ifdef TC_PBR_VERTEX_COLOR
     vec3 albedo      = baseColor.rgb * v_color.rgb;
     float alpha      = baseColor.a * v_color.a;
+#else
+    vec3 albedo      = baseColor.rgb;
+    float alpha      = baseColor.a;
+#endif
     float metallic   = pbrParams.x;
     float roughness  = pbrParams.y;
     float ao         = pbrParams.z;
@@ -716,13 +738,27 @@ void main() {
 @end
 
 @fs fs_pbr
+#define TC_PBR_VERTEX_COLOR
 @include_block pbr_fragment
 @end
 
 @fs fs_pbr_cutout
+#define TC_PBR_VERTEX_COLOR
+#define TC_PBR_CUTOUT
+@include_block pbr_fragment
+@end
+
+@fs fs_pbr_no_color
+@include_block pbr_fragment
+@end
+
+@fs fs_pbr_cutout_no_color
 #define TC_PBR_CUTOUT
 @include_block pbr_fragment
 @end
 
 @program pbr_mesh vs_pbr fs_pbr
 @program pbr_mesh_cutout vs_pbr fs_pbr_cutout
+
+@program pbr_mesh_no_color vs_pbr_no_color fs_pbr_no_color
+@program pbr_mesh_cutout_no_color vs_pbr_no_color fs_pbr_cutout_no_color

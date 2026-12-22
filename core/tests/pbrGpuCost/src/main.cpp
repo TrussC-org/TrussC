@@ -3,6 +3,7 @@
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -51,7 +52,7 @@ class Probe : public App {
         if (kind==0 || kind==4) setStencilDesc({1,StencilTest::Always,true});
         pushMatrix(); translate(24,32,0); panels[0].draw(); popMatrix();
         if (kind==1) { clearMaterial(); drawRect(1,1,5,5); setMaterial(material); }
-        if (kind==2) points.draw();
+        if (kind==2) { clearMaterial(); points.draw(); setMaterial(material); }
         if (kind==3) {
             ShaderVertex v[] = {{-1,-1,0,0,0,0,1,0,1}, {0,-1,0,0,0,0,1,0,1}, {-1,0,0,0,0,0,1,0,1}};
             shader.submitVertices(v,3,PrimitiveType::Triangles);
@@ -100,6 +101,24 @@ class Probe : public App {
             check("shadow draws",afterShadow.num_draw-beforeShadow.num_draw==6);
             check("shadow switches only on variant change",afterShadow.num_apply_pipeline-beforeShadow.num_apply_pipeline==3);
             check("shadow uniform updates",afterShadow.num_apply_uniforms-beforeShadow.num_apply_uniforms==8);
+
+            // Two uncolored meshes reuse the pipeline/shared block. Switching
+            // to color and back must reapply both, without a new replay rule.
+            target.begin(0,0,0,1);
+            setMaterial(material);
+            for (int colored : {0,0,1,0}) panels[colored].draw();
+            clearMaterial();
+            const auto beforeColor = sg_query_stats().cur_frame;
+            internal::currentTarget().flushLayers();
+            const auto afterColor = sg_query_stats().cur_frame;
+            std::printf("color switch stats: draws=%u pipelines=%u uniforms=%u\n",
+                afterColor.num_draw-beforeColor.num_draw,
+                afterColor.num_apply_pipeline-beforeColor.num_apply_pipeline,
+                afterColor.num_apply_uniforms-beforeColor.num_apply_uniforms);
+            check("color switch draws",afterColor.num_draw-beforeColor.num_draw==4);
+            check("color switch pipeline applies",afterColor.num_apply_pipeline-beforeColor.num_apply_pipeline==3);
+            check("color switch shared block reapplied",afterColor.num_apply_uniforms-beforeColor.num_apply_uniforms==11);
+            target.end();
         }
     }
     void record(Fbo& output) {
@@ -124,6 +143,41 @@ public:
         panels = {panel(false), panel(true)};
         linePanels = {panel(false,true), panel(true,true)};
         receiver = panel(false);
+        auto& pipeline = internal::getPbrPipeline();
+        check("no PBR program before the first draw", pipeline.programCount()==0);
+        // Time just the helper, excluding uploads, fallback resources and replay.
+        auto timeProgram = [&](bool cutout, bool colored) {
+            if (!std::getenv("TC_PBR_INIT_TIMING")) return;
+            const int before = pipeline.programCount();
+            const auto start = std::chrono::steady_clock::now();
+            check("PBR program ready", pipeline.ensureProgram(cutout, colored));
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            if (pipeline.programCount() != before)
+                std::printf("PBR program cutout=%d vertexColors=%d: %.3f ms\n", cutout, colored,
+                    std::chrono::duration<double, std::milli>(elapsed).count());
+        };
+        target.begin(0,0,0,1);
+        Material probeMaterial;
+        timeProgram(false, false);
+        setMaterial(probeMaterial);
+        panels[0].draw(); panels[0].draw();
+        check("uncolored Opaque creates one PBR program", pipeline.programCount()==1);
+        probeMaterial.setAlphaMode(AlphaMode::Blend); setMaterial(probeMaterial);
+        linePanels[0].draw();
+        check("uncolored Blend reuses plain program", pipeline.programCount()==1);
+        probeMaterial.setAlphaMode(AlphaMode::Opaque); setMaterial(probeMaterial);
+        timeProgram(false, true);
+        panels[1].draw();
+        check("colored Opaque adds one PBR program", pipeline.programCount()==2);
+        probeMaterial.setAlphaMode(AlphaMode::Cutout); setMaterial(probeMaterial);
+        timeProgram(true, false);
+        panels[0].draw();
+        check("uncolored Cutout adds one PBR program", pipeline.programCount()==3);
+        timeProgram(true, true);
+        panels[1].draw();
+        check("colored Cutout adds final PBR program", pipeline.programCount()==4);
+        clearMaterial(); target.end();
+
         Pixels pixels; pixels.allocate(4,4,4);
         for (int y=0;y<4;++y) for (int x=0;x<4;++x)
             pixels.setColor(x,y,Color(0.8f,0.6f,0.4f,x<2 ? 0.25f : 0.9f));

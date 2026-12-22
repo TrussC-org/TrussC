@@ -149,22 +149,28 @@ struct DeferredPbrDraw {
 
 class PbrPipeline {
 public:
-    // Lazily create shader on first use. Safe to call every frame.
-    void ensureInit() {
-        if (initialized_) return;
-        shader_ = sg_make_shader(tc_pbr_pbr_mesh_shader_desc(sg_query_backend()));
-        cutoutShader_ = sg_make_shader(tc_pbr_pbr_mesh_cutout_shader_desc(sg_query_backend()));
-        shaderReady_ = internal::internalShaderReady(shader_, "PBR") &&
-            internal::internalShaderReady(cutoutShader_, "PBR cutout");
-        initialized_ = true;
+    bool ensureProgram(bool cutout, bool vertexColors) {
+        const int color = vertexColors ? 1 : 0;
+        const int variant = cutout ? 1 : 0;
+        if (programAttempted_[variant][color]) return programReady_[variant][color];
+        programAttempted_[variant][color] = true; // failed programs are not retried
+        auto& shader = cutout ? cutoutShader_[color] : shader_[color];
+        const auto backend = sg_query_backend();
+        shader = sg_make_shader(cutout
+            ? (vertexColors ? tc_pbr_pbr_mesh_cutout_shader_desc(backend)
+                            : tc_pbr_pbr_mesh_cutout_no_color_shader_desc(backend))
+            : (vertexColors ? tc_pbr_pbr_mesh_shader_desc(backend)
+                            : tc_pbr_pbr_mesh_no_color_shader_desc(backend)));
+        programReady_[variant][color] = internal::internalShaderReady(shader, cutout ? "PBR cutout" : "PBR");
+        if (!programReady_[variant][color]) return false;
         sg_pipeline_desc pd = {};
-        pd.shader = shader_;
 
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_position].format  = SG_VERTEXFORMAT_FLOAT3;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_normal].format    = SG_VERTEXFORMAT_FLOAT3;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_tangent].format   = SG_VERTEXFORMAT_FLOAT4;
-        pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_color0].format    = SG_VERTEXFORMAT_FLOAT4;
+        // Mesh uploads retain color storage even when the shader omits it.
+        pd.layout.buffers[0].stride = 64;
 
         pd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
         pd.depth.write_enabled = true;
@@ -177,10 +183,11 @@ public:
         pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
         pd.label = "tc_mesh_pbr_pipeline";
 
-        // Blend state is immutable: retain the opaque recipe and create one
-        // recipe per alpha mode and primitive kind.
+        pd.shader = shader;
+        pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_color0].format =
+            vertexColors ? SG_VERTEXFORMAT_FLOAT4 : SG_VERTEXFORMAT_INVALID;
         for (int mode = 0; mode < 3; ++mode) {
-            pd.shader = mode == static_cast<int>(AlphaMode::Cutout) ? cutoutShader_ : shader_;
+            if ((mode == static_cast<int>(AlphaMode::Cutout)) != cutout) continue;
             const bool blending = mode == static_cast<int>(AlphaMode::Blend);
             pd.depth.write_enabled = !blending;
             pd.colors[0].blend.enabled = blending;
@@ -191,30 +198,39 @@ public:
                 pd.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
             }
             pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
-            pbrRecipes_[mode][0].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            pbrRecipes_[mode][0][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
             pd.primitive_type = SG_PRIMITIVETYPE_LINES;
-            pbrRecipes_[mode][1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            pbrRecipes_[mode][1][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            if (blending) {
+                pd.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_ONE;
+                pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+                premultRecipes_[0][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+                pd.primitive_type = SG_PRIMITIVETYPE_LINES;
+                premultRecipes_[1][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            }
         }
-        pd.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_ONE;
-        pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
-        premultRecipes_[0].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
-        pd.primitive_type = SG_PRIMITIVETYPE_LINES;
-        premultRecipes_[1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+        return true;
+    }
+
+    // Internal test observation; shadow depth programs are excluded.
+    int programCount() const {
+        int count = 0;
+        for (const auto& variants : programReady_)
+            for (bool ready : variants) count += ready;
+        return count;
     }
 
     PipelineSelection getPipeline(bool lines = false, AlphaMode mode = AlphaMode::Opaque,
-                                  bool premultiplied = false) {
+                                  bool premultiplied = false, bool vertexColors = true) {
+        if (!ensureProgram(mode == AlphaMode::Cutout, vertexColors)) return {};
         if (premultiplied && mode == AlphaMode::Blend)
-            return premultRecipes_[lines ? 1 : 0].select(currentTarget());
-        return pbrRecipes_[static_cast<int>(mode)][lines ? 1 : 0].select(currentTarget());
+            return premultRecipes_[lines ? 1 : 0][vertexColors ? 1 : 0].select(currentTarget());
+        return pbrRecipes_[static_cast<int>(mode)][lines ? 1 : 0][vertexColors ? 1 : 0].select(currentTarget());
     }
 
     // Draw a single Mesh with the current PBR state.
     // Assumes mesh has uploaded GPU buffers and currentMaterial is set.
     void drawMesh(const Mesh& mesh, const Texture* baseColorTextureOverride = nullptr) {
-        ensureInit();
-        if (!shaderReady_) return;   // warned once in ensureInit()
-
         // Lighting / material / environment / shadow state is all per-window.
         auto& wctx = internal::currentWindowContext();
         const auto activeLights = enabledPbrLights(wctx.activeLights);
@@ -232,7 +248,7 @@ public:
         }
         const bool premultiplied = baseColorTexture && baseColorTexture->isPremultipliedAlpha() &&
             currentTarget().currentBlendMode == BlendMode::Alpha;
-        const auto selection = getPipeline(isLineMesh(mesh.getMode()), wctx.currentMaterial->getAlphaMode(), premultiplied);
+        const auto selection = getPipeline(isLineMesh(mesh.getMode()), wctx.currentMaterial->getAlphaMode(), premultiplied, mesh.hasColors());
         sg_pipeline pip = selection.raw;
         if (!pip.id) return;
 
@@ -966,12 +982,12 @@ private:
     }
 
     // --- PBR pipeline state ---
-    sg_shader shader_{};
-    sg_shader cutoutShader_{};
-    PipelineRecipe pbrRecipes_[3][2];
-    PipelineRecipe premultRecipes_[2];
-    bool shaderReady_{false};
-    bool initialized_{false};
+    sg_shader shader_[2]{};
+    sg_shader cutoutShader_[2]{};
+    PipelineRecipe pbrRecipes_[3][2][2];
+    PipelineRecipe premultRecipes_[2][2];
+    bool programAttempted_[2][2]{};
+    bool programReady_[2][2]{};
 
     // --- Shadow pipeline state ---
     sg_shader shadowShader_{};
