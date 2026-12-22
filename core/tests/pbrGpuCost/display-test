@@ -1,1 +1,1 @@
---gpu-check
+{test} --gpu-check
