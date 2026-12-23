@@ -48,6 +48,10 @@ got with `git clone`, downloaded or received from someone.
   - **EDITOR** — the editor the Edit button opens.
   - The graphics backend, on systems that offer more than one.
   - **BUILD TYPE** — the default RelWithDebInfo keeps the profiler; Release leaves it out.
+  - **BUILD JOBS** — Auto chooses parallel jobs from free memory and CPU count at build time. Choose
+    a number to use that many jobs for every Hub build, including RUN and Pack. The choice is saved
+    for all projects on this machine in `~/.trussc/gui2.json`. Auto is the default and stores no number.
+    This setting does not change CLI builds or the jobs in IDE presets.
   - **WEB**, **ANDROID (beta)**, **iOS (beta)** — extra targets (iOS on macOS only). With WEB on, choose
     WebGPU or WebGL below it. Web builds need Emscripten installed; see [WEB_BUILD.md](WEB_BUILD.md).
   - **Update project** — regenerates the build and editor files.

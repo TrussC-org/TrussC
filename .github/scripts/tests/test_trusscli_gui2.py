@@ -4,6 +4,7 @@ Run through tcbuild.sh; only framework file output is shimmed.
 """
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -40,6 +41,7 @@ class HubOperations(unittest.TestCase):
         load_recents = gui[gui.index('            if (preferences.contains("recents")'):gui.index('            root = preferences.value("framework"')]
         toggle = gui[gui.index("            healthOpen = !healthOpen;"):gui.index('        const ImVec2 chevron')].split("        }", 1)[0]
         default_open = gui[gui.index("    bool defaultHealthOpen() {"):gui.index("    void monitorGraphs(")]
+        build_preferences = gui[gui.index("    int buildJobs() const {"):gui.index("    void useFallback() {")]
         fixture = """
 using Json = tc::Json;
 namespace gui2 {
@@ -69,7 +71,8 @@ struct PreferencesFixture {
     static constexpr float monitorSplitWidth = 680.0f;
     struct WindowStub { int getWidth() const { return 0; } int getHeight() const { return 0; } };
     WindowStub* getWindow() { return nullptr; }
-""" + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
+    projectOps::UpdateInput updateInput() { return {}; }
+""" + build_preferences + default_open + save + "void load() {" + load + "}\nvoid loadRecents() {" + load_recents + "}\nvoid addRecent() {" + cap + "}\nvoid toggle() {" + toggle + "}\n};\n"
         source.write_text(r'''
 #include "TrussC.h"
 #include "ProjectHub.h"
@@ -108,6 +111,25 @@ int main(int argc, char** argv) {
         second.load();
         std::cout << tc::Json{{"legacyIgnored", legacyIgnored}, {"toggledClosed", toggledClosed},
             {"reopenedOpen", second.healthOpen}, {"keyDropped", !second.preferences.contains("healthOpen")}};
+    } else if (mode == "build_jobs") {
+        PreferencesFixture first;
+        Json values = Json::array();
+        for (const Json& value : Json::array({nullptr, false, "2", 2.5, -1, 0, 257,
+                                             18446744073709551615ull, 1, 2, 7, 256})) {
+            first.preferences["buildJobs"] = value;
+            values.push_back(first.buildInput().jobs);
+        }
+        first.setBuildJobs(7);
+        PreferencesFixture second;
+        std::ifstream(projectHub::preferencesPath()) >> second.preferences;
+        const int restored = second.buildInput().jobs;
+        second.project.path = "another-project";
+        const int otherProject = second.buildInput().jobs;
+        second.setBuildJobs(0);
+        PreferencesFixture third;
+        std::ifstream(projectHub::preferencesPath()) >> third.preferences;
+        std::cout << Json{{"values", values}, {"restored", restored}, {"otherProject", otherProject},
+            {"auto", third.buildInput().jobs}, {"keyDropped", !third.preferences.contains("buildJobs")}};
     } else if (mode == "monitor_tab") {
         // The tab is kept for the session only: saved keys are ignored and dropped.
         PreferencesFixture legacy;
@@ -229,6 +251,35 @@ int main(int argc, char** argv) {
             "reopenedOpen": True, "keyDropped": True})
         saved = json.loads((self.base / ".trussc/gui2.json").read_text(encoding="utf-8"))
         self.assertNotIn("healthOpen", saved)
+
+    def test_build_jobs_reaches_build_input_and_roundtrips(self):
+        self.assertEqual(self.call("build_jobs"), {
+            "values": [0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 7, 256],
+            "restored": 7, "otherProject": 7, "auto": 0, "keyDropped": True})
+        gui = (ROOT / "tools/trusscli/src/hub/main.cpp").read_text(encoding="utf-8")
+        # RUN/build (including all targets and clean retries) and Pack use the same input.
+        self.assertEqual(gui.count("input.build = buildInput();"), 2)
+        self.assertNotIn("input.build.update = updateInput();", gui)
+
+    def test_cli_ignores_hub_build_jobs(self):
+        cli = os.environ.get("TRUSSCLI")
+        if not cli:
+            self.skipTest("TRUSSCLI is not set")
+        self.assertTrue(self.call("create")["success"])
+        preferences = self.base / ".trussc/gui2.json"
+        preferences.parent.mkdir(exist_ok=True)
+        outputs = []
+        for saved in ({}, {"buildJobs": 2}):
+            preferences.write_text(json.dumps(saved), encoding="utf-8")
+            result = subprocess.run([cli, "build", "-p", str(self.project), "--dry-run"],
+                                    env=self.env, capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("(-j)", result.stdout)
+            self.assertRegex(result.stdout, r"--parallel=[1-9][0-9]*")
+            # Auto recomputes from free memory, which may change between invocations.
+            outputs.append(re.sub(r"(CMAKE_BUILD_PARALLEL_LEVEL=|--parallel=)[0-9]+",
+                                  r"\1<AUTO>", result.stdout))
+        self.assertEqual(outputs[0], outputs[1])
 
     def test_monitor_tab_starts_on_console(self):
         self.assertEqual(self.call("monitor_tab"), {

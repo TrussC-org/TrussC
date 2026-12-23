@@ -844,6 +844,7 @@ class HubApp : public App {
     }
     void savePreferences() {
         try {
+            if (buildJobs() == 0) preferences.erase("buildJobs");
             preferences["uiZoom"] = uiZoom();
             preferences["structureShowFramework"] = structurePaneState.showFramework;
             preferences["structureAllLinks"] = structurePaneState.allLinks;
@@ -1115,6 +1116,22 @@ class HubApp : public App {
         input.fetchVersion = false;
         return input;
     }
+    int buildJobs() const {
+        const auto saved = preferences.find("buildJobs");
+        if (saved == preferences.end() || !saved->is_number_integer() || *saved < 1 || *saved > 256) return 0;
+        return saved->get<int>();
+    }
+    void setBuildJobs(int jobs) {
+        if (jobs > 0 && jobs <= 256) preferences["buildJobs"] = jobs;
+        else preferences.erase("buildJobs");
+        savePreferences();
+    }
+    projectOps::BuildInput buildInput() {
+        projectOps::BuildInput input;
+        input.update = updateInput();
+        input.jobs = buildJobs();
+        return input;
+    }
     void useFallback() {
         if (!projectHub::usableFramework(utf8ToPath(root))) return;
         const char* current = std::getenv("TRUSSC_DIR");
@@ -1135,7 +1152,7 @@ class HubApp : public App {
         healthManualDuringRun = false;
         useFallback();
         projectOps::RunInput input;
-        input.build.update = updateInput();
+        input.build = buildInput();
         input.build.mcp = target == Target::Native && mcp;
         if (target == Target::Web) input.target = projectOps::RunTarget::Web;
         if (target == Target::Android) input.target = projectOps::RunTarget::Android;
@@ -1847,6 +1864,12 @@ class HubApp : public App {
         }
         ImGui::SetNextWindowPos(setupPopupPos, ImGuiCond_Appearing, setupPopupPivot);
         if (beginCompactContextMenu("##setup-popup")) {
+            // Keep the anchored menu inside short Hub windows as its contents grow.
+            const auto* viewport = ImGui::GetWindowViewport();
+            const auto menuPos = ImGui::GetWindowPos();
+            const float bottom = viewport->WorkPos.y + viewport->WorkSize.y - 4;
+            if (menuPos.y + ImGui::GetWindowHeight() > bottom)
+                ImGui::SetWindowPos(ImVec2(menuPos.x, (std::max)(viewport->WorkPos.y, bottom - ImGui::GetWindowHeight())));
             GenerationFlags flags;
             bool changed = false;
             bool fetch = false;
@@ -1904,6 +1927,24 @@ class HubApp : public App {
             buildTypeItem("setup.build_debug", "Debug");
             buildTypeItem("setup.build_default", "RelWithDebInfo", true);
             buildTypeItem("setup.build_release", "Release");
+            ImGui::Separator();
+            const int jobs = buildJobs();
+            const std::string jobsLabel = std::string(text("setup.build_jobs")) + "  " +
+                (jobs == 0 ? text("setup.build_jobs_auto") : std::to_string(jobs));
+            if (ImGui::BeginMenu(jobsLabel.c_str())) {
+                if (ImGui::MenuItem(text("setup.build_jobs_auto"), nullptr, jobs == 0)) setBuildJobs(0);
+                if (ImGui::IsItemHovered()) tooltip(text("setup.build_jobs_auto_tip"));
+                const unsigned cpus = std::thread::hardware_concurrency();
+                const unsigned limit = cpus == 0 ? 8 : cpus;
+                bool listed = jobs == 0;
+                for (const int count : {1, 2, 3, 4, 6, 8, 12, 16, 24, 32}) {
+                    if (static_cast<unsigned>(count) > limit) continue;
+                    listed = listed || jobs == count;
+                    if (ImGui::MenuItem(std::to_string(count).c_str(), nullptr, jobs == count)) setBuildJobs(count);
+                }
+                if (!listed && ImGui::MenuItem(std::to_string(jobs).c_str(), nullptr, true)) setBuildJobs(jobs);
+                ImGui::EndMenu();
+            }
             ImGui::EndDisabled();
             ImGui::Separator();
             if (ImGui::MenuItem(text("setup.web"), nullptr, project.presets.web)) { flags.web = !project.presets.web; changed = true; }
@@ -1970,8 +2011,7 @@ class HubApp : public App {
             // Same work as `trusscli pack --release`: output goes to <project>/pack.
             projectOps::DistInput input;
             input.release = true;
-            input.build = {};
-            input.build.update = updateInput();
+            input.build = buildInput();
             input.build.confirmFetch = [](const std::vector<std::string>&) { return false; };
             useFallback();
             status = text("export.status");
