@@ -37,6 +37,15 @@ class ScissorApp : public App {
     void render() {
         resetScissor();
         clear(0, 0, 0, 1);
+        if (!internal::currentTarget().isFbo && scene() == 0) {
+            // A raw submission without a screen Shader scope records layer -1.
+            // Replay must skip it and still consume the later scoped draws.
+            const ShaderVertex vertices[] = {{-1,-1,0,0,0,1,1,1,1},
+                {1,-1,0,0,0,1,1,1,1}, {0,1,0,0,0,1,1,1,1}};
+            mesh_.submitVertices(vertices, 3, PrimitiveType::Triangles);
+            check("unscoped screen submission has negative layer",
+                  internal::currentTarget().deferredShaderDraws.back().layerId == -1);
+        }
         // Ordinary draws on both sides of the shader scope must survive.
         setColor(0, 1, 0, 1);
         drawRect(0, 0, 4, height);

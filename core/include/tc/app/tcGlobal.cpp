@@ -1079,7 +1079,9 @@ void RenderTarget::flushLayers() {
     for (auto& page : fontAtlasUploads) FontAtlasManager::publishAtlas(*page);
     prepareDeferredShaderDraws(deferredShaderDraws);
     bool appliedScissor = false;
+    size_t shaderIndex = 0;
     size_t pbrIndex = 0;
+    size_t pointIndex = 0;
     const DeferredPbrDraw* previousPbr = nullptr;
     // A rewind or reordered recording makes command counts unsuitable for
     // proving adjacency. Overflow also disables the optimization for this flush.
@@ -1096,7 +1098,10 @@ void RenderTarget::flushLayers() {
     }
     for (int64_t layer = 0; layer <= sglLayerNext; ++layer) {
         if (!overflow) sgl_context_draw_layer(resources().context, (int)layer);
-        for (auto& draw : deferredShaderDraws) {
+        // Shader and point draws are also appended in non-decreasing layer order.
+        while (shaderIndex < deferredShaderDraws.size() && deferredShaderDraws[shaderIndex].layerId <= layer) {
+            const auto& draw = deferredShaderDraws[shaderIndex++];
+            // Unscoped raw screen submissions can precede layer zero.
             if (draw.layerId != layer) continue;
             if (draw.scissor) {
                 const auto& clip = *draw.scissor;
@@ -1115,10 +1120,11 @@ void RenderTarget::flushLayers() {
             previousPbr = &draw;
             ++pbrIndex;
         }
-        for (auto& draw : deferredPointDraws) {
-            if (draw.layerId != layer) continue;
+        while (pointIndex < deferredPointDraws.size() && deferredPointDraws[pointIndex].layerId == layer) {
+            const auto& draw = deferredPointDraws[pointIndex];
             executePointDraw(draw.cmd);
             previousPbr = nullptr;
+            ++pointIndex;
         }
     }
     fontAtlasUploads.clear();
