@@ -50,7 +50,7 @@
 #endif
 #include <windows.h>
 #include <psapi.h>
-#include <tlhelp32.h>
+#include <processsnapshot.h>
 #elif !defined(__EMSCRIPTEN__)
 #include <dirent.h>
 #include <fstream>
@@ -623,23 +623,27 @@ std::vector<std::pair<uint64_t, double>> threadCpuSeconds() {
     }
     vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads), count * sizeof(thread_act_t));
 #elif defined(_WIN32)
-    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return result;
-    const DWORD pid = GetCurrentProcessId();
-    THREADENTRY32 entry{};
-    entry.dwSize = sizeof(entry);
-    for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
-        if (entry.th32OwnerProcessID != pid) continue;
-        const HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
-        if (!thread) continue;
-        FILETIME created, exited, kernel, user;
-        if (GetThreadTimes(thread, &created, &exited, &kernel, &user)) {
-            const auto ticks = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
-            result.emplace_back(entry.th32ThreadID, double(ticks(kernel) + ticks(user)) / 1e7);
+    // Capture only this process: Toolhelp snapshots every thread on the machine.
+    struct Snapshot {
+        HANDLE process = GetCurrentProcess();
+        HPSS snapshot = nullptr;
+        HPSSWALK walk = nullptr;
+        ~Snapshot() {
+            if (walk) PssWalkMarkerFree(walk);
+            if (snapshot) PssFreeSnapshot(process, snapshot);
         }
-        CloseHandle(thread);
+    } captured;
+    if (PssCaptureSnapshot(captured.process, PSS_CAPTURE_THREADS, 0, &captured.snapshot) != ERROR_SUCCESS)
+        return result;
+    if (PssWalkMarkerCreate(nullptr, &captured.walk) != ERROR_SUCCESS) return result;
+    const auto ticks = [](const FILETIME& t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    PSS_THREAD_ENTRY entry{};
+    DWORD status;
+    while ((status = PssWalkSnapshot(captured.snapshot, PSS_WALK_THREADS, captured.walk, &entry, sizeof(entry))) == ERROR_SUCCESS) {
+        if (entry.Flags & PSS_THREAD_FLAGS_TERMINATED) continue;
+        result.emplace_back(entry.ThreadId, double(ticks(entry.KernelTime) + ticks(entry.UserTime)) / 1e7);
     }
-    CloseHandle(snapshot);
+    if (status != ERROR_NO_MORE_ITEMS) result.clear();
 #elif !defined(__EMSCRIPTEN__)
     const long ticksPerSecond = sysconf(_SC_CLK_TCK);
     DIR* dir = opendir("/proc/self/task");
