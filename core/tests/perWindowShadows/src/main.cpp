@@ -249,6 +249,35 @@ class ShadowApp : public App {
             const auto count = different(*fboVisible,capture(true));
             check("Fbo reference contains a visible cast shadow", count > 40 && count != SIZE_MAX);
         });
+        // Keep a populated slot live while its owner is excluded from the
+        // compact GPU light list. Light zero must stay completely unshadowed.
+        auto unshadowed = std::make_shared<Pixels>();
+        add(0, [this] { start(0,64); queue(true); fbo_.end(); },
+            [=,this] { *unshadowed = capture(true); });
+        for (bool removed : {false,true}) {
+            add(0, [=,this] {
+                start(0,64);
+                // Register the owner last, so removal leaves its saved index
+                // out of range rather than reusing it for the surviving light.
+                lights_[1].setDirectional(0.6f,0,-1);
+                clearLights(); addLight(lights_[1]); addLight(lights_[0]);
+                shadow(0);
+                if (removed) removeLight(lights_[0]);
+                else lights_[0].disable();
+                queue(true);
+                const auto& pending = internal::currentTarget().deferredPbrDraws;
+                check("excluded owner retains a live slot mapped to minus one",
+                    pending.size() == 1 && pending.back().cmd.shadowGeneration &&
+                    pending.back().cmd.shared.shadowMapParams[1] == 1 &&
+                    pending.back().cmd.shared.shadowSlotParams[0][0] == -1);
+                fbo_.end();
+                lights_[0].enable();
+                lights_[1].setDirectional(-0.4f,0,-1);
+            }, [=,this] {
+                matches(removed ? "unregistered shadow owner does not shadow light zero" :
+                    "disabled shadow owner does not shadow light zero",capture(true),*unshadowed);
+            });
+        }
         auto reference = std::make_shared<Pixels>();
         add(0, [this] { scene(0,256); }, [=,this] { *reference = capture(); });
         for (bool child : {false,true}) {
@@ -376,7 +405,7 @@ class ShadowApp : public App {
         });
     }
     void finishCases() {
-        check("all expected comparison pairs ran", capturePair_ == (crossWindowCases_ ? 19 : 7));
+        check("all expected comparison pairs ran", capturePair_ == (crossWindowCases_ ? 21 : 9));
         check("unused window PBR case ran", !crossWindowCases_ || unusedDrew_);
         check("unused window still allocates zero shadow bytes", !unused_ ||
             !trussc::internal::WindowRequestAccess::context(*unused_).shadow.storage);
