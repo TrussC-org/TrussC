@@ -69,7 +69,7 @@ void main() {
 //
 //   lightPosType[i]:        xyz=position (point) or direction (directional),
 //                           w=type (0=directional, 1=point)
-//   lightColorIntensity[i]: rgb=diffuse * intensity, a=raw intensity scalar
+//   lightColorIntensity[i]: rgb=light color, a=intensity scalar
 //   lightAttenuation[i]:    x=constant, y=linear, z=quadratic, w=unused
 layout(binding=1) uniform fs_params {
     vec4 alphaParams; // x=hasNormalMap, y=cutoff, z=premult input, w=premult output
@@ -83,9 +83,9 @@ layout(binding=2) uniform fs_shared {
     vec4 cameraPos;   // xyz=camera world pos, w=numLights (as float)
     vec4 iblParams;   // x=hasIbl (0 or 1), y=prefilterMaxLod, z=exposure, w=unused
     vec4 lightPosType[MAX_LIGHTS];
-    vec4 lightColorIntensity[MAX_LIGHTS]; // diffuse RGB * intensity, raw intensity
+    vec4 lightColorIntensity[MAX_LIGHTS]; // diffuse RGB, intensity
     vec4 lightAmbientSum; // RGB sum, independent of intensity and attenuation
-    vec4 lightSpecular[MAX_LIGHTS]; // specular RGB * intensity
+    vec4 lightSpecular[MAX_LIGHTS]; // RGB tint for direct specular
     vec4 lightAttenuation[MAX_LIGHTS];    // xyz=c/l/q, w=spotOuterCos
     vec4 lightSpotDir[MAX_LIGHTS];        // xyz=spot direction, w=spotInnerCos
     mat4 projectorViewProj;               // single projector VP matrix
@@ -485,7 +485,7 @@ float calcShadow(int slot, vec3 worldPos, vec3 N, vec3 L) {
 // ---------------------------------------------------------------------------
 
 // type encoding: 0=directional, 1=point, 2=spot (+ optional projector)
-vec3 evalLight(int lightIdx, vec4 posType, vec3 lightDiffuse, vec3 lightSpecularColor,
+vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec3 lightSpecularColor,
                vec4 atten, vec4 spotDir,
                vec3 N, vec3 V, vec3 worldPos,
                vec3 albedo, float metallic, float roughness, vec3 F0) {
@@ -546,7 +546,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec3 lightDiffuse, vec3 lightSpecular
     vec3 kd = (vec3(1.0) - F) * (1.0 - metallic);
     vec3 diffuse = kd * albedo * INV_PI;
 
-    vec3 radiance = vec3(attenuation);
+    vec3 radiance = vec3(colorIntensity.a * attenuation);
 
     // IES photometric profile: modulate intensity by angular distribution.
     // The texture stores normalized candela as a 1D lookup (U = vertAngle / maxAngle).
@@ -583,7 +583,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec3 lightDiffuse, vec3 lightSpecular
         }
     }
 
-    return (diffuse * lightDiffuse + specular * lightSpecularColor) * radiance * NdotL;
+    return (diffuse * colorIntensity.rgb + specular * lightSpecularColor) * radiance * NdotL;
 }
 
 // Construct TBN matrix from vertex tangent, or fall back to screen-space
@@ -670,9 +670,8 @@ void main() {
 
     for (int i = 0; i < MAX_LIGHTS; i++) {
         if (i >= numLights) break;
-        vec3 lightDiffuse = lightColorIntensity[i].rgb;
         vec3 lightSpecularColor = lightSpecular[i].rgb;
-        vec3 contribution = evalLight(i, lightPosType[i], lightDiffuse, lightSpecularColor,
+        vec3 contribution = evalLight(i, lightPosType[i], lightColorIntensity[i], lightSpecularColor,
                                       lightAttenuation[i], lightSpotDir[i],
                                       N, V, v_worldPos,
                                       albedo, metallic, roughness, F0);
