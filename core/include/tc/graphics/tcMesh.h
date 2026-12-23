@@ -4,7 +4,6 @@
 // Note: tcTexture.h and tcImage.h must be included before this file
 
 #include <cstdint>
-#include <optional>
 #include <vector>
 #include "tcPath.h"   // for the out-of-line Path::toFillMesh() definition below
 
@@ -825,9 +824,18 @@ private:
         Material mat = baseMaterial;
         const Color& base = baseMaterial.getBaseColor();
 
-        std::optional<ScopedTextureDraw> textureDraw;
-        if (texture) textureDraw.emplace(*texture);
-        const bool premultiplied = textureDraw && textureDraw->premultiplied;
+        if (!texture) {
+            drawLitVertices_(nullptr, false, modelMatrix, normalMatrix, mat, base);
+            return;
+        }
+
+        const ScopedTextureDraw textureDraw(*texture);
+        drawLitVertices_(texture, textureDraw.premultiplied, modelMatrix, normalMatrix, mat, base);
+    }
+
+    void drawLitVertices_(const Texture* texture, bool premultiplied,
+                          const Mat4& modelMatrix, const Mat4& normalMatrix,
+                          Material& mat, const Color& base) const {
         if (internal::isLineMesh(mode_)) sgl_begin_lines();
         else sgl_begin_triangles();
 
