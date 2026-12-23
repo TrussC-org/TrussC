@@ -827,10 +827,11 @@ private:
 
         std::optional<ScopedTextureDraw> textureDraw;
         if (texture) textureDraw.emplace(*texture);
+        const bool premultiplied = textureDraw && textureDraw->premultiplied;
         if (internal::isLineMesh(mode_)) sgl_begin_lines();
         else sgl_begin_triangles();
 
-        auto processVertex = [&](size_t idx) {
+        auto processVertex = [&, premultiplied](size_t idx) {
             const Vec3& localPos = vertices_[idx];
             const Vec3 localNormal = vertexNormal(idx);
 
@@ -843,8 +844,7 @@ private:
             const Color color = materialVertexColor(idx);
             mat.setBaseColor(Color(base.r * color.r, base.g * color.g,
                                    base.b * color.b, base.a * color.a));
-            Color litColor = calculateLighting(worldPos, worldNormal, mat);
-            if (textureDraw) litColor = textureDraw->color(litColor);
+            const Color litColor = textureColor(calculateLighting(worldPos, worldNormal, mat), premultiplied);
 
             if (texture) {
                 const Vec2 uv = vertexTexCoord(idx);
