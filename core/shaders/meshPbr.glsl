@@ -485,7 +485,8 @@ float calcShadow(int slot, vec3 worldPos, vec3 N, vec3 L) {
 // ---------------------------------------------------------------------------
 
 // type encoding: 0=directional, 1=point, 2=spot (+ optional projector)
-vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4 spotDir,
+vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec3 lightSpecularColor,
+               vec4 atten, vec4 spotDir,
                vec3 N, vec3 V, vec3 worldPos,
                vec3 albedo, float metallic, float roughness, vec3 F0) {
     int type = int(posType.w + 0.5);
@@ -582,7 +583,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4
         }
     }
 
-    return (diffuse * colorIntensity.rgb + specular * lightSpecular[lightIdx].rgb) * radiance * NdotL;
+    return (diffuse * colorIntensity.rgb + specular * lightSpecularColor) * radiance * NdotL;
 }
 
 // Construct TBN matrix from vertex tangent, or fall back to screen-space
@@ -669,7 +670,8 @@ void main() {
 
     for (int i = 0; i < MAX_LIGHTS; i++) {
         if (i >= numLights) break;
-        vec3 contribution = evalLight(i, lightPosType[i], lightColorIntensity[i],
+        vec3 lightSpecularColor = lightSpecular[i].rgb;
+        vec3 contribution = evalLight(i, lightPosType[i], lightColorIntensity[i], lightSpecularColor,
                                       lightAttenuation[i], lightSpotDir[i],
                                       N, V, v_worldPos,
                                       albedo, metallic, roughness, F0);
