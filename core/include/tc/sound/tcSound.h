@@ -506,7 +506,10 @@ public:
         float sustainTime = duration - attack - decay - release;
         if (sustainTime < 0) sustainTime = 0;
 
-        auto envelopeAt = [&](size_t frame) {
+        // The envelope is computed in the loop body: MSVC does not inline a
+        // capturing lambda here, which costs a call per sample.
+        const int channelCount = channels;
+        for (size_t frame = 0; frame < numSamples; frame++) {
             float t = (float)frame / sampleRate;
             float envelope = 0.0f;
 
@@ -527,18 +530,12 @@ public:
                 if (envelope < 0) envelope = 0;
             }
 
-            return envelope;
-        };
-
-        if (channels == 1) {
-            for (size_t frame = 0; frame < numSamples; frame++) {
-                samples[frame] *= envelopeAt(frame);
-            }
-        } else {
-            for (size_t frame = 0; frame < numSamples; frame++) {
-                const float envelope = envelopeAt(frame);
-                for (int channel = 0; channel < channels; channel++) {
-                    samples[frame * channels + channel] *= envelope;
+            if (channelCount == 1) {
+                // Mono keeps a direct store, without the channel loop.
+                samples[frame] *= envelope;
+            } else {
+                for (int channel = 0; channel < channelCount; channel++) {
+                    samples[frame * channelCount + channel] *= envelope;
                 }
             }
         }
