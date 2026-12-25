@@ -621,7 +621,7 @@ void tcApp::setup() {
     mcp::setToolLevel(mcp::ToolLevel::ReadOnly); // publish status to the supervisor
     mcp::status("scene",         [&] { return sceneName; });     // shown as-is
     mcp::statusGraph("visitors", [&] { return visitorCount; });  // plotted over time
-    mcp::statusImage("entranceCam", [&] { return camPixels; });  // e.g. a webcam
+    mcp::statusImage("entranceCam", [&] { return camPixels.clone(); });  // e.g. a webcam
 }
 ```
 
@@ -629,7 +629,8 @@ void tcApp::setup() {
 - `mcp::statusGraph(name, getter)` — a number that wants to be a time series
 - `mcp::statusImage(name, getter)` — `Pixels` fetched on demand via
   `tc_get_status_image` (a webcam feed turns your installation's spare camera
-  into a monitoring camera with this one line)
+  into a monitoring camera with this one line). `Pixels` cannot be copied, so
+  a getter that keeps its own `Pixels` returns `clone()`
 
 Getters run on the main loop inside tool handlers, so they can safely read
 app state. Registering the same name again replaces the entry.
