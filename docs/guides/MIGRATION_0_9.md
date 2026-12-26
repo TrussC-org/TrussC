@@ -1352,7 +1352,11 @@ server.start(9000, 1000);
 
 - Redirects are now followed by default (before, they were not). An app that checked for a 3xx status now gets the final response instead. `setFollowRedirects(false)` brings back the old behavior. At most 5 hops, http and https only, and never from https to http. Credential headers such as `Authorization`, `Cookie` and `X-Api-Key` are dropped when a redirect goes to another origin.
 - A response larger than 64 MiB now fails, with status code `0` and an empty body. Raise the limit with `setResponseLimit()`.
-- Both changes apply to macOS, Windows, Linux and Android. On the web, `tcx::curl::HttpClient` is not implemented yet, so neither applies there.
+- These redirect policies apply to macOS, Windows, Linux and Android. Web now uses synchronous JavaScript fetch through Asyncify, with a bounded final decoded body. Browser redirects follow browser policy; `setFollowRedirects(false)`, custom CAs and verbose mode fail with one warning per call. See the [Web notes](../../addons/tcxCurl/README.md#wasm-emscripten). Keep Web clients on their default settings:
+
+```cpp
+void tcApp::setup() { tcx::curl::HttpClient http; http.setResponseLimit(1024 * 1024); auto response = http.get("https://api.example.com/data"); }
+```
 
 ```cpp
 // To get the v0.7.7 behavior back:
