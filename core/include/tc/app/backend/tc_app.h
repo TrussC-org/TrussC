@@ -16700,7 +16700,11 @@ _SOKOL_PRIVATE void _sapp_tc_wgpu_request_adapter_cb(WGPURequestAdapterStatus st
     _SOKOL_UNUSED(msg);
     _SOKOL_UNUSED(userdata1);
     _SOKOL_UNUSED(userdata2);
-    if (status != WGPURequestAdapterStatus_Success) {
+    if (status != WGPURequestAdapterStatus_Success || !adapter) {
+        #if defined(__EMSCRIPTEN__)
+        // [TrussC] Let the shell explain adapter failure before the panic aborts.
+        EM_ASM({ window.dispatchEvent(new Event('trussc-webgpu-unavailable')); });
+        #endif
         switch (status) {
             case WGPURequestAdapterStatus_Unavailable: _SAPP_PANIC(WGPU_REQUEST_ADAPTER_STATUS_UNAVAILABLE); break;
             case WGPURequestAdapterStatus_Error: _SAPP_PANIC(WGPU_REQUEST_ADAPTER_STATUS_ERROR); break;
