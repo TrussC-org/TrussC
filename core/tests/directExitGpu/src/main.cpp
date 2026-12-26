@@ -68,7 +68,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     // Registered before Runtime's handler, so this runs after App ending.
     if (std::atexit(verifyEnding) != 0) return 2;
     tc::WindowSettings settings;
-    settings.setSize(64, 64);
+    settings.setSize(640, 360);
     settings.setHighDpi(false);
     // runapp-verdict: process-exit -- the third update calls ::exit(7).
     return tc::runApp<DirectExitApp>(settings);

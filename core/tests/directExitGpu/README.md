@@ -8,6 +8,9 @@ python3 core/tests/directExitGpu/check-exit.py core/tests/directExitGpu/bin/dire
 ```
 
 Use a private Xvfb on Linux without a display. The parent requires status 7.
+Keep the window at 640x360 so its height leaves a partial 64x64 edge tile.
+The runner sets `MESA_SHADER_CACHE_DISABLE=true`, preserving the other environment variables.
+On the affected llvmpipe driver, reproducing the crash needs both a partial tile and a cold shader cache; compilation of another shader variant during exit is suspected.
 A checker registered before Runtime's atexit handler verifies three updates,
 App exit/cleanup and GPU owner destruction, and zero native context activations after the
 internal atexit state is set. Linux linker wrappers count actual GLX or EGL
