@@ -73,6 +73,7 @@ namespace internal {
 // Defined in tcGlobal.cpp: this header is included before tcLog.h
 // (tcEvent.h -> tcMainThread.h -> tcThread.h), so it cannot log by itself.
 void logThreadNotWaited();
+void logThreadsUnavailable(const char* call);
 } // namespace internal
 
 class TC_PLATFORMS("macos,windows,linux,android,ios") Thread {
@@ -157,6 +158,10 @@ public:
 
     // Start thread
     void startThread() {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        internal::logThreadsUnavailable("Thread::startThread()");
+        return;
+#endif
         if (isThreadRunning()) return;
 
         // Join previous thread if still exists

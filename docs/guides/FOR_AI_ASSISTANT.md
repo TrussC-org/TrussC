@@ -680,7 +680,13 @@ cancelAllAsyncTimers();          // e.g. on mode change
   cancel waits for an in-flight callback, which itself needs the mutex, so
   holding it deadlocks. Cancel before the members the callback touches are
   destroyed (e.g. in `cleanup()` / on mode change); `~Node` cancels leftovers.
-- Native only — it uses a real thread (not for the single-threaded web build).
+- On Web without pthreads, each async timer call logs an Error, returns `0`, and schedules nothing. Use frame-driven `callAfter` / `callEvery` there:
+
+```cpp
+void tcApp::setup() {
+    callAfter(1.0, [] {});   // frame-driven timer; works on every platform
+}
+```
 
 ## GPU Resources
 
@@ -2339,7 +2345,13 @@ Most crashes come from a handful of patterns. Write it the safe way from the sta
 
 With `setUseThread(false)`, `TcpClient` and `UdpSocket` poll from `update` on the main thread instead. Events fired directly by API calls still run on the calling thread.
 
-On the web (wasm) there are no background threads. `callAfterAsync` / `callEveryAsync`, `Thread` and `TcpServer` are native only; use `callAfter` / `callEvery` there.
+Default Web (wasm) builds have no background threads. Without pthreads, each `Thread::startThread()` call logs an Error and returns normally with the thread stopped. Each `callAfterAsync` / `callEveryAsync` call logs an Error, returns `0`, and retains no callback. `TcpServer` remains native only. Use frame-driven timers on Web:
+
+```cpp
+void tcApp::setup() {
+    callAfter(1.0, [] {});   // frame-driven timer; works on every platform
+}
+```
 
 Rules for callbacks that are not on the main thread:
 1. **Don't touch nodes, GPU objects or drawing there.** Either copy the data into a mutex-protected member (or a `ThreadChannel`) and consume it in `update()`, or let the event deliver it on the main thread:

@@ -33,6 +33,9 @@ namespace trussc {
 
 namespace internal {
 
+// Defined in tcGlobal.cpp; these headers cannot depend on tcLog.h.
+void logThreadsUnavailable(const char* call);
+
 class AsyncScheduler {
 public:
     using Clock    = std::chrono::steady_clock;
@@ -48,18 +51,19 @@ public:
 
     // Fire `cb` once after `seconds`. Returns a task id (for cancel()).
     uint64_t after(uint64_t owner, double seconds, Callback cb) {
-        return schedule(owner, seconds, /*interval=*/0.0, std::move(cb));
+        return schedule(owner, seconds, /*interval=*/0.0, std::move(cb), "Node::callAfterAsync()");
     }
 
     // Fire `cb` every `seconds`, starting one interval from now.
     uint64_t every(uint64_t owner, double seconds, Callback cb) {
         if (seconds < 0.0) seconds = 0.0;
-        return schedule(owner, seconds, /*interval=*/seconds, std::move(cb));
+        return schedule(owner, seconds, /*interval=*/seconds, std::move(cb), "Node::callEveryAsync()");
     }
 
     // Cancel one task. Blocks until its callback finishes if it is executing
     // right now (unless called from inside the callback itself).
     void cancel(uint64_t id) {
+        if (id == 0) return; // rejected scheduling has no task to wait for
         std::unique_lock<std::mutex> lk(mtx_);
         eraseIf([id](const Task& t) { return t.id == id; });
         wakeWorker();
@@ -100,7 +104,13 @@ private:
             std::chrono::duration<double>(seconds));
     }
 
-    uint64_t schedule(uint64_t owner, double delay, double interval, Callback cb) {
+    uint64_t schedule(uint64_t owner, double delay, double interval, Callback cb, const char* call) {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        logThreadsUnavailable(call);
+        return 0;
+#else
+        (void)call;
+#endif
         if (delay < 0.0) delay = 0.0;
         uint64_t id   = nextId_.fetch_add(1, std::memory_order_relaxed);
         auto     when = Clock::now() + toDuration(delay);
