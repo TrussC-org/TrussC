@@ -2229,7 +2229,7 @@ self-contained copy-paste-able RectNode), and a plain code lambda.
 
 ### TCP / UDP networking? (brief)
 
-Core has `TcpClient` / `TcpServer` / `UdpSocket`. It's event-driven — `listen()` to their `Event<T>` members, and `connect` / `send` to transmit. `TcpClient` has `onConnect` / `onReceive` / `onDisconnect` / `onError` / `onSendComplete`; `TcpServer` has `onClientConnect` / `onReceive` / `onClientDisconnect` / `onError` / `onSendComplete`; `UdpSocket` has `onReceive` / `onError`. Most of them fire on a network thread: see "Which thread does my callback run on?".
+On native platforms, core has `TcpClient` / `TcpServer` / `UdpSocket`. It's event-driven — `listen()` to their `Event<T>` members, and `connect` / `send` to transmit. `TcpClient` has `onConnect` / `onReceive` / `onDisconnect` / `onError` / `onSendComplete`; `TcpServer` has `onClientConnect` / `onReceive` / `onClientDisconnect` / `onError` / `onSendComplete`; `UdpSocket` has `onReceive` / `onError`. Most of them fire on a network thread: see "Which thread does my callback run on?".
 - TCP: `client.connectAsync(host, port)` → after a successful `onConnect`, `client.sendAsync("...")`. Server: `server.start(port)`, `server.broadcastAsync(...)` to all clients. Use the async send variants on the main thread so a peer that stops reading cannot stall the frame. Check `SendResult` / `error` (including `QueueFull`) and the accepted-client count from `broadcastAsync()`; queued does not mean delivered.
 - UDP: `udp.bind(port)` (receive thread auto-starts) → `udp.sendTo(host, port, data)`. Broadcast (`setBroadcast`) and multicast (`joinMulticastGroup` / `setMulticastTTL`) supported.
 
@@ -2246,9 +2246,21 @@ Two receive patterns, pick by use:
 
 (Not knowing these two options makes OSC hard to use well.)
 
-### Does OSC/UDP work on wasm? (async caveat)
+### Does OSC/UDP work in a browser (wasm)?
 
-Yes. But wasm (Emscripten) has **no background threads**, so the "async" callback (`onMessageReceived` etc.) actually **fires on the main thread during the update loop** (the socket is polled non-blockingly each frame). It is **not broken** — the same code as native runs, and no mutex is needed on wasm. Only where the work happens (which thread) differs.
+No. Browsers cannot open raw UDP or TCP sockets, so `UdpSocket`, `TcpClient`, `TcpServer`, and OSC over UDP (`tcxOsc`) do not provide browser networking in the default build. Emscripten maps socket calls to WebSocket connections, but TrussC configures no relay. Polling sockets from the update loop without receive threads does not provide a working transport.
+
+Use **`tcxWebSocket`**, which uses the browser WebSocket API. Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 
 ### Stand up an HTTP server (settings/log panel from a phone)?
 
