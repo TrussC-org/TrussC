@@ -1,4 +1,5 @@
 #pragma once
+#include "tc/utils/tcAnnotations.h"
 #include "tc/utils/tcThreadName.h"
 
 // =============================================================================
@@ -249,7 +250,7 @@ inline void readThread() {
 
 /// Enable stdin command delivery (opt-in; call in setup()).
 /// The first call starts the process's only reader; later calls reuse it.
-inline void start() {
+TC_PLATFORMS("macos,windows,linux,android,ios") inline void start() {
 #ifdef __EMSCRIPTEN__
     // Console input is not available on web (no stdin/threads)
     logNotice("Console") << "console::start() is not available on web platform";

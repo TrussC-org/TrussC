@@ -251,7 +251,9 @@ void tcxLuaGenShard_07(const std::shared_ptr<sol::state>& lua) {
         t["setSize"] = &trussc::Window::setSize;
         t["setTitle"] = &trussc::Window::setTitle;
         t["setUpdateWhileHidden"] = &trussc::Window::setUpdateWhileHidden;
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
         t["setVisible"] = &trussc::Window::setVisible;
+#endif
         t["toggleFullscreen"] = &trussc::Window::toggleFullscreen;
     }
     lua->new_usertype<trussc::WindowType>("WindowType",

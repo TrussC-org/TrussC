@@ -101,7 +101,7 @@ struct TcpServerErrorEventArgs {
 // =============================================================================
 // TcpServer class
 // =============================================================================
-class TC_PLATFORMS("macos,windows,linux,android") TcpServer {
+class TC_PLATFORMS("macos,windows,linux,android,ios") TcpServer {
     friend struct internal::TcpServerTestAccess;
     friend struct internal::TcpServerBindAddressTestAccess;
     struct State : std::enable_shared_from_this<State> {

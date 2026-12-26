@@ -22,13 +22,15 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     lua->set_function("abs", [](float x) { return std::abs(x); });
     lua->set_function("acos", [](float x) { return std::acos(x); });
     lua->set_function("addLight", [](trussc::Light & light) { return trussc::addLight(light); });
-#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__EMSCRIPTEN__)
     lua->set_function("alertDialog", [](const std::string & title, const std::string & message) { return trussc::alertDialog(title, message); });
 #endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__EMSCRIPTEN__)
     lua->set_function("alertDialogAsync", sol::overload(
         [](const std::string & title, const std::string & message) { return trussc::alertDialogAsync(title, message); },
         [](const std::string & title, const std::string & message, std::function<void ()> callback) { return trussc::alertDialogAsync(title, message, callback); }
     ));
+#endif
     lua->set_function("angleDifference", [](float angle1, float angle2) { return trussc::angleDifference(angle1, angle2); });
     lua->set_function("angleDifferenceDeg", [](float deg1, float deg2) { return trussc::angleDifferenceDeg(deg1, deg2); });
     lua->set_function("appendArc", sol::overload(
@@ -109,10 +111,12 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](float L, float a_lab, float b_lab, float alpha) { return trussc::colorFromOKLab(L, a_lab, b_lab, alpha); }
     ));
     lua->set_function("compressBound", [](std::size_t nbytes, trussc::Codec codec) { return trussc::compressBound(nbytes, codec); });
-#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__EMSCRIPTEN__)
     lua->set_function("confirmDialog", [](const std::string & title, const std::string & message) { return trussc::confirmDialog(title, message); });
 #endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__EMSCRIPTEN__)
     lua->set_function("confirmDialogAsync", [](const std::string & title, const std::string & message, std::function<void (bool)> callback) { return trussc::confirmDialogAsync(title, message, callback); });
+#endif
     lua->set_function("cos", [](float x) { return std::cos(x); });
     lua->set_function("createBox", sol::overload(
         [](float width, float height, float depth) { return trussc::createBox(width, height, depth); },
@@ -431,7 +435,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("getLocalIps", []() { return trussc::getLocalIps(); });
 #endif
-#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("getLocation", []() { return trussc::getLocation(); });
 #endif
     lua->set_function("getLogger", []() -> decltype(auto) { return trussc::getLogger(); });
@@ -473,7 +477,9 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
 #endif
     lua->set_function("getSystemTimeMicros", []() { return trussc::getSystemTimeMicros(); });
     lua->set_function("getSystemTimeMillis", []() { return trussc::getSystemTimeMillis(); });
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("getSystemVolume", []() { return trussc::getSystemVolume(); });
+#endif
     lua->set_function("getTempPath", sol::overload(
         []() { return trussc::getTempPath(); },
         [](const fs::path & path) { return trussc::getTempPath(path); }
@@ -562,7 +568,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("listSystemFonts", []() { return trussc::listSystemFonts(); });
 #endif
-#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__)
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("loadDialog", sol::overload(
         []() { return trussc::loadDialog(); },
         [](const std::string & title) { return trussc::loadDialog(title); },
@@ -572,10 +578,12 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, const std::vector<std::string> & extensions) { return trussc::loadDialog(title, message, defaultPath, folderSelection, extensions); }
     ));
 #endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__EMSCRIPTEN__)
     lua->set_function("loadDialogAsync", sol::overload(
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) { return trussc::loadDialogAsync(title, message, defaultPath, folderSelection, callback); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::loadDialogAsync(title, message, defaultPath, folderSelection, extensions, callback); }
     ));
+#endif
     lua->set_function("loadErrorName", [](trussc::LoadError e) { return trussc::loadErrorName(e); });
     lua->set_function("loadJson", [](const fs::path & path) { return trussc::loadJson(path); });
     lua->set_function("loadMatrix", [](const trussc::Mat4 & mat) { return trussc::loadMatrix(mat); });
@@ -717,7 +725,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     ));
     lua->set_function("runtime", []() -> decltype(auto) { return trussc::runtime(); });
     lua->set_function("sameSubnet", [](const std::string & a, const std::string & b, const std::string & netmask) { return trussc::sameSubnet(a, b, netmask); });
-#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__)
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("saveDialog", sol::overload(
         []() { return trussc::saveDialog(); },
         [](const std::string & title) { return trussc::saveDialog(title); },
@@ -727,10 +735,12 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions) { return trussc::saveDialog(title, message, defaultPath, defaultName, extensions); }
     ));
 #endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__EMSCRIPTEN__)
     lua->set_function("saveDialogAsync", sol::overload(
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, callback); },
         [](const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, const std::vector<std::string> & extensions, std::function<void (const FileDialogResult &)> callback) { return trussc::saveDialogAsync(title, message, defaultPath, defaultName, extensions, callback); }
     ));
+#endif
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) || defined(__EMSCRIPTEN__)
     lua->set_function("saveFileDialogAsync", [](const std::string & title, const std::string & message, const fs::path & sourcePath, std::function<void (const FileDialogResult &)> callback) { return trussc::saveFileDialogAsync(title, message, sourcePath, callback); });
 #endif
@@ -829,11 +839,13 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     lua->set_function("setStrokeCap", [](trussc::StrokeCap cap) { return trussc::setStrokeCap(cap); });
     lua->set_function("setStrokeJoin", [](trussc::StrokeJoin join) { return trussc::setStrokeJoin(join); });
     lua->set_function("setStrokeWeight", [](float weight) { return trussc::setStrokeWeight(weight); });
-#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(__ANDROID__) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || (defined(__APPLE__) && defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
     lua->set_function("setSystemBrightness", [](float brightness) { return trussc::setSystemBrightness(brightness); });
 #endif
     lua->set_function("setSystemLogLevel", [](trussc::LogLevel level) { return trussc::setSystemLogLevel(level); });
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(__ANDROID__)
     lua->set_function("setSystemVolume", [](float volume) { return trussc::setSystemVolume(volume); });
+#endif
     lua->set_function("setTextAlign", [](trussc::Direction h, trussc::Direction v) { return trussc::setTextAlign(h, v); });
     lua->set_function("setTouchAsMouse", [](bool enabled) { return trussc::setTouchAsMouse(enabled); });
     lua->set_function("setUpdateWhileHidden", [](bool allow) { return trussc::setUpdateWhileHidden(allow); });
@@ -843,7 +855,9 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("setWindowAppearance", [](trussc::Appearance appearance) { return trussc::setWindowAppearance(appearance); });
 #endif
+#if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("setWindowDecorated", [](bool decorated) { return trussc::setWindowDecorated(decorated); });
+#endif
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     lua->set_function("setWindowPos", [](int x, int y) { return trussc::setWindowPos(x, y); });
 #endif
