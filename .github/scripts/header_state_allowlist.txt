@@ -118,3 +118,4 @@ core/include/tc/app/backend/tc_app.h _sapp_tc_win32_keep_screen_on # host-only: 
 core/include/tc/app/backend/tc_app.h _sapp_tc_x11_clipboard_transfers # host-only: compiled once in the native app implementation TU, absent from hot reload guests
 core/include/tc/app/backend/tc_app.h _sapp_tc_android_touch_event::warned # host-only: compiled once in the native app implementation TU, absent from hot reload guests
 core/include/tc/app/backend/tc_app.h _sapp_tc_emsc_touch_cb::warned # host-only: compiled once in the native app implementation TU, absent from hot reload guests
+core/include/tc/app/backend/tc_app.h _sapp_tc_process_exiting # host-only: compiled once in the native app implementation TU, absent from hot reload guests; Runtime sets it through sapp_tc_set_process_exiting

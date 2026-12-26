@@ -1,5 +1,6 @@
 #pragma once
 #include <optional>
+#include "tcAtexitState.h"
 #include "tcWindowGeometryState.h"
 #include "tcAppConstruction.h"
 #include "tcFilesOpened.h"

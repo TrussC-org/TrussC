@@ -10,6 +10,8 @@ import os, re, subprocess, sys
 root, scratch = map(Path, sys.argv[1:])
 include = Path(os.environ.get('TC_X11_TEST_INCLUDE', root/'core/include/tc/app/backend'))
 header = (include/'tc_app.h').read_text(encoding='utf-8')
+exit_state = header[header.index('static bool _sapp_tc_process_exiting;'):]
+exit_state = exit_state[:exit_state.index('\n}') + 2]
 # The event field contract applies to every window, including EGL first scroll.
 comments_ok = all('always valid' not in re.search(r'float mouse_' + axis + r';[^\n]*', header)[0]
                   for axis in ('dx', 'dy'))
@@ -179,6 +181,7 @@ static void _sapp_tc_x11_pace_periodic(_sapp_tc_window_t*, double) {}
 static void _sapp_tc_x11_swap(_sapp_tc_window_t* w) { ++presents; presented = (uintptr_t)w->drawable; }
 static void _sapp_tc_log(const sapp_logger*, int, uint32_t, int, const char*, const char*) {}
 '''
+code += exit_state + '\n'
 # Use the production surface type declaration when the guard covers both backends.
 if 'using _sapp_tc_x11_surface_t' in header:
     a = header.index('#if defined(SOKOL_GLES3)\nusing _sapp_tc_x11_surface_t')
