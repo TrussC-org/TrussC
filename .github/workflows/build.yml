@@ -1364,6 +1364,10 @@ jobs:
         if: always()
         run: python3 .github/scripts/tests/test_release_workflow.py -v
 
+      - name: Web shell WebGPU startup regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_web_shell_webgpu.py -v
+
       - name: daily web sequencing regression checks
         if: always()
         run: python3 .github/scripts/tests/test_daily_workflow.py -v
