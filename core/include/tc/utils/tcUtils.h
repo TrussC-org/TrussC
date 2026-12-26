@@ -156,7 +156,7 @@ TC_PLATFORMS("macos,ios") inline void setDataPathToResources() {
 //            (default ~/.local/share/<app>/)
 //   iOS      the app's Library/Application Support/ the app's tmp/
 //   Android  the app's internal files folder        the app's cache folder
-//   Web      /userdata/ (in memory, not kept)       /tmp/ (in memory)
+//   Web      /userdata/<app-id>/ (IDBFS)           /tmp/ (in memory)
 //
 // <id> is the bundle id; <app> is the executable name. The folder is created
 // on first use. A write whose path resolves inside the app bundle (macOS /
