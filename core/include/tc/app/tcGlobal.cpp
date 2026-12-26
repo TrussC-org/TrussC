@@ -2471,6 +2471,10 @@ void logTruncatedThreadName(const std::string& name, size_t limit) {
 }
 
 namespace internal {
+void logThreadsUnavailable(const char* call) {
+    logError() << call << ": threads are not available on Web builds";
+}
+
 // Declared in tcThread.h, which is included before tcLog.h and cannot log.
 void logThreadNotWaited() {
     // A global or static Thread still running at exit can be destroyed after
@@ -2823,6 +2827,7 @@ std::atomic<MainThreadSlot*>& mainThreadSlots() noexcept {
 }
 
 AsyncScheduler::AsyncScheduler() {
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #ifdef _WIN32
     // Same convention as HeadlessSleeper: Windows before 10 1803 rejects
     // the high-resolution flag, leaving the condition-variable fallback.
@@ -2839,6 +2844,7 @@ AsyncScheduler::AsyncScheduler() {
         closeWaitHandles();
         throw;
     }
+#endif
 }
 
 AsyncScheduler::~AsyncScheduler() {
