@@ -7,6 +7,22 @@ void tcApp::setup() { tcx::websocket::Client client; }
 ```
 Use `<tcxWebSocket.h>`; `<tcWebSocketClient.h>` remains supported.
 
+## Browser networking
+
+`tcxWebSocket` uses the browser WebSocket API on Emscripten. Browsers cannot open raw UDP or TCP sockets, so core TCP/UDP and OSC over UDP (`tcxOsc`) do not provide browser networking in the default build. TrussC configures no relay for Emscripten socket emulation. Use a WebSocket client connected to your WebSocket server:
+
+Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
+
 ## English
 
 `tcx::websocket::Client::setMaxMessageSize(size_t bytes)` sets the message allowance

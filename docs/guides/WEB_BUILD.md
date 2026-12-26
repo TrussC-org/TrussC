@@ -194,6 +194,24 @@ configure (`trusscli update`, the Hub) restores the saved project choice.
 
 ---
 
+### Networking
+
+Browsers cannot open raw UDP or TCP sockets. Core `UdpSocket`, `TcpClient`, `TcpServer`, and OSC over UDP (`tcxOsc`) do not provide browser networking in the default build. Emscripten socket emulation requires a WebSocket relay, and TrussC configures none. Use `tcxWebSocket` for browser networking.
+
+Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
+
+---
+
 ## 6. Troubleshooting
 
 - **`Emscripten not found (EMSDK is not set and emcc is not on PATH)`** — activate emsdk in the terminal
