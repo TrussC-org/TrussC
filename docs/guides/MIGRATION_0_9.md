@@ -319,7 +319,15 @@ void tcApp::setup() {
 }
 ```
 
-On Web, dropped entries are browser file names, not desktop paths; there is no API that turns those names into desktop paths. For portable display text, convert the path explicitly to UTF-8:
+On Web, `filesDropped` arrives asynchronously after the files have been copied into the in-memory file system. Each file is limited to 256 MiB; a failed or oversized file produces one warning and is omitted, while the other files are delivered together. Copies have unique paths under `/trussc-drop/`, remain readable across later drops, and are removed when the app run ends. Use the supplied path directly to load a file:
+
+```cpp
+void tcApp::filesDropped(const vector<fs::path>& files) {
+    for (const auto& file : files) previewImage.load(file);
+}
+```
+
+For portable display text, convert the filename explicitly to UTF-8:
 
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {

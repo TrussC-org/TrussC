@@ -188,6 +188,31 @@ configure (`trusscli update`, the Hub) restores the saved project choice.
   uses `TC_WEB_BACKEND` only.
 - **Page template:** the HTML page comes from `core/platform/web/shell.html`. CMake configures
   its WebGPU requirement for the selected backend; WebGL builds do not show the WebGPU message.
+- **Audio:** browsers require user activation before playback. The default page resumes audio on a
+  key press, pointer press, click, or touch; keyboard-only sketches need no preliminary click.
+  Start sound from an input callback, for example:
+
+  ```cpp
+  void tcApp::keyPressed(int key) { if (key == '1') beep(); }
+  ```
+
+---
+
+### Networking
+
+Browsers cannot open raw UDP or TCP sockets. Core `UdpSocket`, `TcpClient`, `TcpServer`, and OSC over UDP (`tcxOsc`) do not provide browser networking in the default build. Emscripten socket emulation requires a WebSocket relay, and TrussC configures none. Use `tcxWebSocket` for browser networking.
+
+Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 
 ---
 

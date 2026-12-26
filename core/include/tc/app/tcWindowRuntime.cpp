@@ -6,6 +6,7 @@
 #include "tc/app/backend/tc_app_ime.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include "internal/tcWebDrop.h"
 #endif
 
 namespace trussc {
@@ -642,6 +643,7 @@ void shutdownRuntime() noexcept {
     TeardownSteps steps;
 #ifdef __EMSCRIPTEN__
     shutdownWebFileDialogs();
+    shutdownWebDrops();
 #endif
 #if defined(__APPLE__) && TARGET_OS_OSX
     cancelMacDialogSheets();
@@ -2289,6 +2291,20 @@ VisibilityDelivery prepareWindowVisibilityDelivery(Window& window, sapp_event_ty
                 } else {
                     args.x = ctx.mouseX;  // Last mouse position
                     args.y = ctx.mouseY;
+#ifdef __EMSCRIPTEN__
+                    auto receiver = window.getApp();
+                    const std::weak_ptr<std::atomic<bool>> run = receiver ? appOwner(*receiver)->token : appRunToken();
+                    auto* destination = &window;
+                    beginWebDrop(std::move(args), [run, destination](DragDropEventArgs completed) {
+                        if (!appRunIsAlive(run) || resolveWindow() != destination) return;
+                        WindowEntryScope entry(*destination, false);
+                        if (!entry || !appRunIsAlive(run)) return;
+                        WindowCallbackTimeScope callbackTime;
+                        EntryStackGuard guard(AppEntry::Event, "filesDropped()");
+                        destination->events().filesDropped.notify(completed);
+                    });
+                    break;
+#endif
                     int numFiles = sapp_get_num_dropped_files();
                     for (int i = 0; i < numFiles; i++) {
                         args.files.push_back(utf8ToPath(sapp_get_dropped_file_path(i)));
@@ -2696,6 +2712,7 @@ void singleWindowFrame() noexcept {
     TeardownSteps steps;
 #ifdef __EMSCRIPTEN__
     steps.run("Web file dialogs", [] { pumpWebFileDialogs(); });
+    steps.run("Web file drops", [] { pumpWebDrops(); });
 #endif
     steps.run("single-window native tick binding", [&] {
         auto* window = resolveWindow();

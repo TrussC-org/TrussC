@@ -1368,6 +1368,10 @@ jobs:
         if: always()
         run: python3 .github/scripts/tests/test_web_shell_webgpu.py -v
 
+      - name: Web audio unlock regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_web_audio_unlock.py -v
+
       - name: daily web sequencing regression checks
         if: always()
         run: python3 .github/scripts/tests/test_daily_workflow.py -v

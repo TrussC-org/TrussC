@@ -11,6 +11,20 @@ Talk to other OSC apps — TouchDesigner, Max/MSP, Pure Data, Processing, VJ/lig
 software, phones — straight from a TrussC app over UDP. No external library; it's a
 self-contained encoder/decoder on top of the core `UdpSocket`.
 
+OSC over UDP is for native builds. Browsers cannot open UDP sockets, and TrussC configures no WebSocket relay for Emscripten socket emulation; compiling for wasm does not make OSC/UDP work in a browser. Use `tcxWebSocket` for browser networking; it connects to a WebSocket server, not directly to an OSC/UDP peer.
+
+Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
+
 Supports every OSC 1.0 type tag, for sending and receiving: `int32` (`i`),
 `float32` (`f`), `string` (`s`), `blob` (`b`), the booleans `T`/`F`, and the optional
 types `int64` (`h`), `float64` (`d`), timetag (`t`), symbol (`S`), char (`c`), RGBA

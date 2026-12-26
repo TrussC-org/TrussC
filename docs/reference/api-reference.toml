@@ -461,9 +461,9 @@ void tcApp::cleanup() {
 ["App::filesDropped"]
 category = "events"
 keywords = ["drop", "drag and drop", "dnd", "file drop", "dropped files", "ofApp::dragEvent", "ofDragInfo"]
-description.en = "Receives dropped filesystem paths and position in this Window; Web supplies file names."
-description.ja = "対象 Window のドロップの filesystem パスと位置を受け取ります。Web ではファイル名です。"
-description.ko = "대상 Window의 드롭 filesystem 경로와 위치를 받습니다. Web에서는 파일 이름입니다."
+description.en = "Receives readable dropped filesystem paths and position in this Window; Web copies files asynchronously."
+description.ja = "対象 Window の読み込み可能なドロップの filesystem パスと位置を受け取ります。Web ではファイルを非同期にコピーします。"
+description.ko = "대상 Window의 읽을 수 있는 드롭 filesystem 경로와 위치를 받습니다. Web에서는 파일을 비동기로 복사합니다."
 details.en = '''
 The rich callback receives filesystem paths and App coordinates; its default calls filesDropped(const vector<fs::path>&). BeforeApp listener edits reach the App; AfterApp runs afterward. Device drops use the last known mouse position; injected drops preserve the supplied position. There is no API for a more precise device position, drop-source query or cancellation. Drops are not passed to child nodes.
 ```cpp
@@ -473,10 +473,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-On Web, e.files contains browser file names, not desktop paths. Display the names as follows; TrussC has no helper to load their contents from these names.
+On Web, files are copied into the in-memory file system before one asynchronous callback per drop. The existing limit is 256 MiB per file; a failed or oversized file produces one warning and is omitted. Copies have unique paths under /trussc-drop/ and remain readable across later drops until the app run ends. Load the supplied paths directly:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 breaking change: files use vector<std::filesystem::path>, matching FilesOpenedEventArgs. Change path-only overrides to const vector<fs::path>&; old string-vector callbacks fail to compile even without override. Log path values directly for UTF-8 display on Windows.
@@ -495,10 +495,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web の e.files はブラウザのファイル名であり、デスクトップのパスではありません。次のように名前を表示します。この名前から内容を読み込む TrussC のヘルパーはありません。
+Web ではメモリ内のファイルシステムへのコピー後、ドロップごとに一度非同期で通知します。既存の上限は 1 ファイル 256 MiB です。失敗したファイルや上限を超えるファイルは警告を一度出して除外します。/trussc-drop/ 以下の一意なパスのコピーは、次のドロップ後もアプリの実行終了まで読み込めます。渡されたパスを直接読み込みます：
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 の互換性変更：files は FilesOpenedEventArgs と同じ vector<std::filesystem::path> です。パスだけのオーバーライドは const vector<fs::path>& に変更してください。古い文字列 vector のコールバックは override がなくてもコンパイルエラーになります。Windows の UTF-8 表示ではパスを直接ログに渡します。
@@ -517,10 +517,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web의 e.files에는 데스크톱 경로가 아닌 브라우저 파일 이름이 들어 있습니다. 다음과 같이 이름을 표시합니다. 이 이름으로 내용을 읽는 TrussC 도우미는 없습니다.
+Web에서는 메모리 내 파일 시스템에 복사한 후 드롭마다 한 번 비동기로 알립니다. 기존 한도는 파일당 256 MiB이며 실패하거나 한도를 넘은 파일은 경고 한 번과 함께 제외됩니다. /trussc-drop/ 아래 고유 경로의 복사본은 다음 드롭 후에도 앱 실행이 끝날 때까지 읽을 수 있습니다. 전달된 경로를 직접 로드하세요:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 호환성 변경: files는 FilesOpenedEventArgs와 같은 vector<std::filesystem::path>입니다. 경로 전용 재정의는 const vector<fs::path>&로 변경하세요. 이전 문자열 vector 콜백은 override가 없어도 컴파일 오류가 발생합니다. Windows에서 UTF-8로 표시하려면 경로를 로그에 직접 전달하세요.
@@ -532,7 +532,7 @@ void tcApp::filesDropped(const vector<fs::path>& files) {
 '''
 related = ["CoreEvents::filesDropped", "DragDropEventArgs", "getFileName", "getFileExtension", "Image::load", "FilesOpenedEventArgs", "InputEvent::filesDropped"]
 platform_note.en = '''
-Drops from the OS arrive on Windows, macOS, Linux and Web only, never on iOS or Android. On Web those are the browser's file names, not paths that you can load, and TrussC has no helper for reading the contents of dropped files. A drop sent with injectInput arrives on every platform, with the paths exactly as given.
+Drops from the OS arrive on Windows, macOS, Linux and Web only, never on iOS or Android. On Web the callback arrives asynchronously with readable in-memory paths (256 MiB per file; failed files are warned about and omitted). A drop sent with injectInput arrives on every platform, with the paths exactly as given.
 
 ```cpp
 void tcApp::setup() {
@@ -541,7 +541,7 @@ void tcApp::setup() {
 ```
 '''
 platform_note.ja = '''
-OS からのドロップが届くのは Windows / macOS / Linux / Web のみで、iOS / Android では届きません。Web で届くのはブラウザ上のファイル名であり、読み込めるパスではありません。また、ドロップされたファイルの中身を読む仕組みは TrussC にはありません。injectInput で送ったドロップはどのプラットフォームでも届き、パスは指定したとおりです。
+OS からのドロップが届くのは Windows / macOS / Linux / Web のみで、iOS / Android では届きません。Web では読み込み可能なメモリ内のパスを非同期に通知します（1 ファイル 256 MiB まで。失敗したファイルは警告して除外します）。injectInput で送ったドロップはどのプラットフォームでも届き、パスは指定したとおりです。
 
 ```cpp
 void tcApp::setup() {
@@ -550,7 +550,7 @@ void tcApp::setup() {
 ```
 '''
 platform_note.ko = '''
-OS의 드롭은 Windows / macOS / Linux / Web에서만 전달되며 iOS / Android에서는 전달되지 않습니다. Web에서 전달되는 것은 브라우저의 파일 이름이므로 로드할 수 있는 경로가 아니며, 드롭된 파일 내용을 읽는 기능도 TrussC에는 없습니다. injectInput으로 보낸 드롭은 모든 플랫폼에서 전달되며 경로는 지정한 그대로입니다.
+OS의 드롭은 Windows / macOS / Linux / Web에서만 전달되며 iOS / Android에서는 전달되지 않습니다. Web에서는 읽을 수 있는 메모리 내 경로를 비동기로 알립니다(파일당 256 MiB까지, 실패한 파일은 경고 후 제외). injectInput으로 보낸 드롭은 모든 플랫폼에서 전달되며 경로는 지정한 그대로입니다.
 
 ```cpp
 void tcApp::setup() {
@@ -7730,9 +7730,9 @@ value_desc.Baseline.en = "Text-specific: character baseline"
 
 ["DragDropEventArgs"]
 keywords = ["files", "dropped", "import"]
-description.en = "Stores copied filesystem paths for dropped files; Web supplies browser file names."
-description.ja = "ドロップされた filesystem パスのコピーを保持します。Web ではブラウザのファイル名です。"
-description.ko = "드롭된 filesystem 경로의 복사본을 저장합니다. Web에서는 브라우저 파일 이름입니다."
+description.en = "Stores readable filesystem paths for dropped files; Web supplies paths to in-memory copies."
+description.ja = "ドロップされた読み込み可能な filesystem パスを保持します。Web ではメモリ内のコピーへのパスです。"
+description.ko = "드롭된 읽을 수 있는 filesystem 경로를 저장합니다. Web에서는 메모리 내 복사본의 경로입니다."
 details.en = '''
 The rich callback receives filesystem paths and App coordinates; its default calls filesDropped(const vector<fs::path>&). BeforeApp listener edits reach the App; AfterApp runs afterward. Device drops use the last known mouse position; injected drops preserve the supplied position. There is no API for a more precise device position, drop-source query or cancellation. Drops are not passed to child nodes.
 ```cpp
@@ -7742,10 +7742,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-On Web, e.files contains browser file names, not desktop paths. Display the names as follows; TrussC has no helper to load their contents from these names.
+On Web, files are copied into the in-memory file system before one asynchronous callback per drop. The existing limit is 256 MiB per file; a failed or oversized file produces one warning and is omitted. Copies have unique paths under /trussc-drop/ and remain readable across later drops until the app run ends. Load the supplied paths directly:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 breaking change: files use vector<std::filesystem::path>, matching FilesOpenedEventArgs. Change path-only overrides to const vector<fs::path>&; old string-vector callbacks fail to compile even without override. Log path values directly for UTF-8 display on Windows.
@@ -7764,10 +7764,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web の e.files はブラウザのファイル名であり、デスクトップのパスではありません。次のように名前を表示します。この名前から内容を読み込む TrussC のヘルパーはありません。
+Web ではメモリ内のファイルシステムへのコピー後、ドロップごとに一度非同期で通知します。既存の上限は 1 ファイル 256 MiB です。失敗したファイルや上限を超えるファイルは警告を一度出して除外します。/trussc-drop/ 以下の一意なパスのコピーは、次のドロップ後もアプリの実行終了まで読み込めます。渡されたパスを直接読み込みます：
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 の互換性変更：files は FilesOpenedEventArgs と同じ vector<std::filesystem::path> です。パスだけのオーバーライドは const vector<fs::path>& に変更してください。古い文字列 vector のコールバックは override がなくてもコンパイルエラーになります。Windows の UTF-8 表示ではパスを直接ログに渡します。
@@ -7786,10 +7786,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web의 e.files에는 데스크톱 경로가 아닌 브라우저 파일 이름이 들어 있습니다. 다음과 같이 이름을 표시합니다. 이 이름으로 내용을 읽는 TrussC 도우미는 없습니다.
+Web에서는 메모리 내 파일 시스템에 복사한 후 드롭마다 한 번 비동기로 알립니다. 기존 한도는 파일당 256 MiB이며 실패하거나 한도를 넘은 파일은 경고 한 번과 함께 제외됩니다. /trussc-drop/ 아래 고유 경로의 복사본은 다음 드롭 후에도 앱 실행이 끝날 때까지 읽을 수 있습니다. 전달된 경로를 직접 로드하세요:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 호환성 변경: files는 FilesOpenedEventArgs와 같은 vector<std::filesystem::path>입니다. 경로 전용 재정의는 const vector<fs::path>&로 변경하세요. 이전 문자열 vector 콜백은 override가 없어도 컴파일 오류가 발생합니다. Windows에서 UTF-8로 표시하려면 경로를 로그에 직접 전달하세요.
@@ -7802,9 +7802,9 @@ void tcApp::filesDropped(const vector<fs::path>& files) {
 related = ["ClipboardPastedEventArgs", "FilesOpenedEventArgs", "CoreEvents::filesDropped", "InputEvent::filesDropped"]
 
 ["DragDropEventArgs::files"]
-description.en = "Stores copied filesystem paths for dropped files; Web supplies browser file names."
-description.ja = "ドロップされた filesystem パスのコピーを保持します。Web ではブラウザのファイル名です。"
-description.ko = "드롭된 filesystem 경로의 복사본을 저장합니다. Web에서는 브라우저 파일 이름입니다."
+description.en = "Stores readable filesystem paths for dropped files; Web supplies paths to in-memory copies."
+description.ja = "ドロップされた読み込み可能な filesystem パスを保持します。Web ではメモリ内のコピーへのパスです。"
+description.ko = "드롭된 읽을 수 있는 filesystem 경로를 저장합니다. Web에서는 메모리 내 복사본의 경로입니다."
 details.en = '''
 Desktop device drops contain absolute filesystem paths; injection preserves the supplied paths. The vector is empty by default. No additional file-count or path-length limit is imposed beyond memory, container and platform limits.
 ```cpp
@@ -7814,10 +7814,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-On Web, e.files contains browser file names, not desktop paths. Display the names as follows; TrussC has no helper to load their contents from these names.
+On Web, files are copied into the in-memory file system before one asynchronous callback per drop. The existing limit is 256 MiB per file; a failed or oversized file produces one warning and is omitted. Copies have unique paths under /trussc-drop/ and remain readable across later drops until the app run ends. Load the supplied paths directly:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 breaking change: files use vector<std::filesystem::path>, matching FilesOpenedEventArgs. Change path-only overrides to const vector<fs::path>&; old string-vector callbacks fail to compile even without override. Log path values directly for UTF-8 display on Windows.
@@ -7836,10 +7836,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web の e.files はブラウザのファイル名であり、デスクトップのパスではありません。次のように名前を表示します。この名前から内容を読み込む TrussC のヘルパーはありません。
+Web ではメモリ内のファイルシステムへのコピー後、ドロップごとに一度非同期で通知します。既存の上限は 1 ファイル 256 MiB です。失敗したファイルや上限を超えるファイルは警告を一度出して除外します。/trussc-drop/ 以下の一意なパスのコピーは、次のドロップ後もアプリの実行終了まで読み込めます。渡されたパスを直接読み込みます：
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 の互換性変更：files は FilesOpenedEventArgs と同じ vector<std::filesystem::path> です。パスだけのオーバーライドは const vector<fs::path>& に変更してください。古い文字列 vector のコールバックは override がなくてもコンパイルエラーになります。Windows の UTF-8 表示ではパスを直接ログに渡します。
@@ -7858,10 +7858,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web의 e.files에는 데스크톱 경로가 아닌 브라우저 파일 이름이 들어 있습니다. 다음과 같이 이름을 표시합니다. 이 이름으로 내용을 읽는 TrussC 도우미는 없습니다.
+Web에서는 메모리 내 파일 시스템에 복사한 후 드롭마다 한 번 비동기로 알립니다. 기존 한도는 파일당 256 MiB이며 실패하거나 한도를 넘은 파일은 경고 한 번과 함께 제외됩니다. /trussc-drop/ 아래 고유 경로의 복사본은 다음 드롭 후에도 앱 실행이 끝날 때까지 읽을 수 있습니다. 전달된 경로를 직접 로드하세요:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 호환성 변경: files는 FilesOpenedEventArgs와 같은 vector<std::filesystem::path>입니다. 경로 전용 재정의는 const vector<fs::path>&로 변경하세요. 이전 문자열 vector 콜백은 override가 없어도 컴파일 오류가 발생합니다. Windows에서 UTF-8로 표시하려면 경로를 로그에 직접 전달하세요.
@@ -34739,15 +34739,48 @@ of_category = "network-types"
 related = ["TcpServer", "UdpSocket", "TcpReceiveEventArgs", "TcpConnectEventArgs"]
 platform_note.en = '''
 - Uses BSD sockets on macOS, Linux, Android, and iOS, and Winsock on Windows.
-- Browser TCP requires Emscripten WebSocket socket emulation and a proxy server. On wasm, threading is forced off; `connectAsync()` performs connection work without a background thread and pending TCP connection completion is driven by `processNetwork()`.
+- Browsers cannot open raw TCP sockets. Emscripten socket emulation requires a WebSocket relay, and TrussC configures none; `TcpClient` does not provide browser networking in the default build. Use `tcxWebSocket` to connect to a WebSocket server.
+- Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 platform_note.ja = '''
 - macOS・Linux・Android・iOS では BSD ソケット、Windows では Winsock を使います。
-- ブラウザでの TCP 通信には、Emscripten の WebSocket ソケットエミュレーションとプロキシサーバーが必要です。wasm ではスレッドを強制的に無効にします。`connectAsync()` はバックグラウンドスレッドを使わずに接続処理を行い、保留中の TCP 接続の完了は `processNetwork()` で進めます。
+- ブラウザは生の TCP ソケットを開けません。Emscripten のソケットエミュレーションには WebSocket リレーが必要ですが、TrussC は設定しません。既定のブラウザビルドでは `TcpClient` で通信できません。WebSocket サーバーへの接続には `tcxWebSocket` を使ってください。
+- `addons.make` に `tcxWebSocket` を追加し、`<tcxWebSocket.h>` をインクルードして、URL を自分の WebSocket サーバーに置き換えてください。
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 platform_note.ko = '''
 - macOS·Linux·Android·iOS에서는 BSD 소켓을, Windows에서는 Winsock을 사용합니다.
-- 브라우저의 TCP 통신에는 Emscripten WebSocket 소켓 에뮬레이션과 프록시 서버가 필요합니다. wasm에서는 스레드를 강제로 끕니다. `connectAsync()`는 백그라운드 스레드 없이 연결 작업을 수행하며, 보류 중인 TCP 연결 완료는 `processNetwork()`로 진행합니다.
+- 브라우저는 원시 TCP 소켓을 열 수 없습니다. Emscripten 소켓 에뮬레이션에는 WebSocket 릴레이가 필요하지만 TrussC는 이를 설정하지 않습니다. 기본 브라우저 빌드에서 `TcpClient`로 통신할 수 없습니다. WebSocket 서버에 연결하려면 `tcxWebSocket`을 사용하세요.
+- `addons.make`에 `tcxWebSocket`을 추가하고 `<tcxWebSocket.h>`를 포함한 뒤 URL을 자신의 WebSocket 서버로 바꾸세요.
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 details.en = '''
 - External Main delivery is unlimited by default. Use `event.setMainThreadDeliveryLimit(count)` to limit queued and executing copies across that event’s listeners; 0 restores unlimited delivery. Each copy beyond an explicit limit is dropped; a Warning is logged when the backlog reaches the limit, and again only after the backlog has fully drained and fills up again. TCP stays connected, so an app that sets a limit must handle gaps in its received data. Application `notify()` calls are unaffected.
@@ -35860,15 +35893,48 @@ of_category = "network-types"
 related = ["TcpClient", "TcpServerClient", "TcpServerReceiveEventArgs", "TcpClientConnectEventArgs"]
 platform_note.en = '''
 - Uses native BSD/Winsock sockets, with an accept thread and per-client receive and writer threads, on macOS, Windows, Linux, Android, and iOS.
-- The default browser build cannot provide a raw TCP listening server: browser sockets cannot accept incoming TCP connections, and this implementation requires worker threads.
+- Browsers cannot accept incoming raw TCP connections, and this implementation requires worker threads. `TcpServer` cannot host a TCP server in a browser. Use `tcxWebSocket` as a browser client connecting to a WebSocket server.
+- Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 platform_note.ja = '''
 - macOS・Windows・Linux・Android・iOS では、ネイティブの BSD/Winsock ソケットと、接続受付スレッドおよびクライアントごとの受信・送信スレッドを使います。
-- 既定のブラウザビルドでは、生の TCP 待ち受けサーバーとして使えません。ブラウザのソケットは外部からの TCP 接続を受け入れられず、この実装にはワーカースレッドも必要です。
+- ブラウザは外部からの生の TCP 接続を受け入れられず、この実装にはワーカースレッドも必要です。`TcpServer` はブラウザで TCP サーバーを提供できません。ブラウザから WebSocket サーバーへ接続するには `tcxWebSocket` クライアントを使ってください。
+- `addons.make` に `tcxWebSocket` を追加し、`<tcxWebSocket.h>` をインクルードして、URL を自分の WebSocket サーバーに置き換えてください。
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 platform_note.ko = '''
 - macOS·Windows·Linux·Android·iOS에서는 네이티브 BSD/Winsock 소켓과 연결 수락 스레드, 클라이언트별 수신·송신 스레드를 사용합니다.
-- 기본 브라우저 빌드에서는 원시 TCP 수신 대기 서버로 사용할 수 없습니다. 브라우저 소켓은 외부 TCP 연결을 수락할 수 없으며 이 구현에는 워커 스레드도 필요합니다.
+- 브라우저는 외부의 원시 TCP 연결을 수락할 수 없으며 이 구현에는 워커 스레드도 필요합니다. `TcpServer`는 브라우저에서 TCP 서버를 제공할 수 없습니다. 브라우저에서 WebSocket 서버에 연결하려면 `tcxWebSocket` 클라이언트를 사용하세요.
+- `addons.make`에 `tcxWebSocket`을 추가하고 `<tcxWebSocket.h>`를 포함한 뒤 URL을 자신의 WebSocket 서버로 바꾸세요.
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 
 ["TcpServer::broadcast"]
@@ -40625,15 +40691,48 @@ of_category = "network-types"
 related = ["TcpClient", "TcpServer", "UdpReceiveEventArgs", "Event<T>"]
 platform_note.en = '''
 - Uses BSD sockets on macOS, Linux, Android, and iOS, and Winsock on Windows, with datagram send/receive, broadcast, IPv4 multicast group joining and leaving, TTL, loopback, interface selection, and address/port reuse.
-- The API also compiles for Wasm, but the implementation provides no browser-native UDP transport; treat it as native-only in practice. Wasm disables receive threads and processes reception through `processNetwork()` on update events; `setUseThread(true)` logs a warning and leaves threading disabled.
+- Browsers cannot open UDP sockets. Although the API compiles for wasm, Emscripten socket emulation requires a WebSocket relay and TrussC configures none; UDP and OSC over UDP do not work in the default browser build. Polling on update events without receive threads does not supply a transport. Use `tcxWebSocket` to connect to a WebSocket server.
+- Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 platform_note.ja = '''
 - macOS、Linux、Android、iOS では BSD ソケット、Windows では Winsock を使い、データグラムの送受信、ブロードキャスト、IPv4 マルチキャストの参加と脱退、TTL、ループバック、インターフェース選択、アドレスとポートの再利用に対応します。
-- API は Wasm でもコンパイルできますが、ブラウザで直接 UDP 通信するための実装はないため、実用上はネイティブ専用として扱ってください。Wasm では受信スレッドを無効にし、update イベントの `processNetwork()` で受信を処理します。`setUseThread(true)` は警告を記録し、スレッドを無効のままにします。
+- ブラウザは UDP ソケットを開けません。API は wasm でもコンパイルできますが、Emscripten のソケットエミュレーションに必要な WebSocket リレーを TrussC は設定しないため、既定のブラウザビルドでは UDP や UDP 上の OSC は動作しません。受信スレッドなしで update イベントからポーリングしても通信手段にはなりません。WebSocket サーバーへの接続には `tcxWebSocket` を使ってください。
+- `addons.make` に `tcxWebSocket` を追加し、`<tcxWebSocket.h>` をインクルードして、URL を自分の WebSocket サーバーに置き換えてください。
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 platform_note.ko = '''
 - macOS, Linux, Android, iOS에서는 BSD 소켓을, Windows에서는 Winsock을 사용하며 데이터그램 송수신, 브로드캐스트, IPv4 멀티캐스트 가입과 탈퇴, TTL, 루프백, 인터페이스 선택, 주소와 포트 재사용을 지원합니다.
-- API는 Wasm에서도 컴파일되지만 브라우저에서 직접 UDP 통신을 수행하는 구현은 제공하지 않으므로 실용적으로는 네이티브 전용으로 취급해야 합니다. Wasm에서는 수신 스레드를 비활성화하고 update 이벤트의 `processNetwork()`로 수신을 처리합니다. `setUseThread(true)`는 경고를 기록하고 스레드를 비활성 상태로 유지합니다.
+- 브라우저는 UDP 소켓을 열 수 없습니다. API는 wasm으로 컴파일되지만 Emscripten 소켓 에뮬레이션에 필요한 WebSocket 릴레이를 TrussC가 설정하지 않으므로 기본 브라우저 빌드에서 UDP와 UDP 기반 OSC는 작동하지 않습니다. 수신 스레드 없이 update 이벤트에서 폴링해도 전송 수단이 제공되지는 않습니다. WebSocket 서버에 연결하려면 `tcxWebSocket`을 사용하세요.
+- `addons.make`에 `tcxWebSocket`을 추가하고 `<tcxWebSocket.h>`를 포함한 뒤 URL을 자신의 WebSocket 서버로 바꾸세요.
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
 '''
 snippet = '''
 struct tcApp : App {

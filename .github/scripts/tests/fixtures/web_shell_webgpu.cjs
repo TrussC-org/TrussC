@@ -19,7 +19,8 @@ function load(requiresWebGPU, hasGPU, html = template) {
     const listeners = {};
     let adapterRequests = 0;
     const context = {navigator: hasGPU ? {gpu: {requestAdapter() { ++adapterRequests; }}} : {},
-        document: {getElementById: id => ({status, loading, canvas})[id]},
+        document: {getElementById: id => ({status, loading, canvas})[id],
+                   addEventListener() {}, removeEventListener() {}},
         console: {log() {}, error() {}}, Event: class {constructor(type) { this.type = type; }},
         window: {addEventListener: (type, fn) => { listeners[type] = fn; },
             dispatchEvent: event => listeners[event.type]?.(event)}};
