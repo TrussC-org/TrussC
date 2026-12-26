@@ -32,9 +32,9 @@ struct FileDialogResult {
 // title: Bold header text
 // message: Body text
 // -----------------------------------------------------------------------------
-TC_PLATFORMS("macos,windows,linux,android,web") void alertDialog(const std::string& title, const std::string& message);
+TC_PLATFORMS("macos,windows,linux,web") void alertDialog(const std::string& title, const std::string& message);
 
-void alertDialogAsync(const std::string& title,
+TC_PLATFORMS("macos,windows,linux,ios,web") void alertDialogAsync(const std::string& title,
                       const std::string& message,
                       std::function<void()> callback = nullptr);
 
@@ -42,9 +42,9 @@ void alertDialogAsync(const std::string& title,
 // Confirm dialog (Yes/No)
 // Returns true if user clicked Yes
 // -----------------------------------------------------------------------------
-TC_PLATFORMS("macos,windows,linux,android,web") bool confirmDialog(const std::string& title, const std::string& message);
+TC_PLATFORMS("macos,windows,linux,web") bool confirmDialog(const std::string& title, const std::string& message);
 
-void confirmDialogAsync(const std::string& title,
+TC_PLATFORMS("macos,windows,linux,ios,web") void confirmDialogAsync(const std::string& title,
                         const std::string& message,
                         std::function<void(bool)> callback);
 
@@ -52,12 +52,12 @@ void confirmDialogAsync(const std::string& title,
 // File open dialog
 // folderSelection: true for folder selection mode
 // -----------------------------------------------------------------------------
-TC_PLATFORMS("macos,windows,linux,android") FileDialogResult loadDialog(const std::string& title = "",
+TC_PLATFORMS("macos,windows,linux") FileDialogResult loadDialog(const std::string& title = "",
                             const std::string& message = "",
                             const fs::path& defaultPath = {},
                             bool folderSelection = false);
 
-void loadDialogAsync(const std::string& title,
+TC_PLATFORMS("macos,windows,linux,ios,web") void loadDialogAsync(const std::string& title,
                      const std::string& message,
                      const fs::path& defaultPath,
                      bool folderSelection,
@@ -67,12 +67,12 @@ void loadDialogAsync(const std::string& title,
 // File save dialog
 // defaultName: Initial filename
 // -----------------------------------------------------------------------------
-TC_PLATFORMS("macos,windows,linux,android") FileDialogResult saveDialog(const std::string& title = "",
+TC_PLATFORMS("macos,windows,linux") FileDialogResult saveDialog(const std::string& title = "",
                             const std::string& message = "",
                             const fs::path& defaultPath = {},
                             const fs::path& defaultName = {});
 
-void saveDialogAsync(const std::string& title,
+TC_PLATFORMS("macos,windows,linux,ios,web") void saveDialogAsync(const std::string& title,
                      const std::string& message,
                      const fs::path& defaultPath,
                      const fs::path& defaultName,
@@ -89,22 +89,22 @@ TC_PLATFORMS("macos,windows,linux,ios,web") void saveFileDialogAsync(
 // Matching ignores case. Empty lists preserve the unfiltered behavior.
 // Folder selection ignores extensions. Save appends the first extension when
 // none matches, before confirming replacement of an existing destination.
-TC_PLATFORMS("macos,windows,linux,android") FileDialogResult loadDialog(
+TC_PLATFORMS("macos,windows,linux") FileDialogResult loadDialog(
     const std::string& title, const std::string& message,
     const fs::path& defaultPath, bool folderSelection,
     const std::vector<std::string>& extensions);
 
-void loadDialogAsync(const std::string& title, const std::string& message,
+TC_PLATFORMS("macos,windows,linux,ios,web") void loadDialogAsync(const std::string& title, const std::string& message,
     const fs::path& defaultPath, bool folderSelection,
     const std::vector<std::string>& extensions,
     std::function<void(const FileDialogResult&)> callback);
 
-TC_PLATFORMS("macos,windows,linux,android") FileDialogResult saveDialog(
+TC_PLATFORMS("macos,windows,linux") FileDialogResult saveDialog(
     const std::string& title, const std::string& message,
     const fs::path& defaultPath, const fs::path& defaultName,
     const std::vector<std::string>& extensions);
 
-void saveDialogAsync(const std::string& title, const std::string& message,
+TC_PLATFORMS("macos,windows,linux,ios,web") void saveDialogAsync(const std::string& title, const std::string& message,
     const fs::path& defaultPath, const fs::path& defaultName,
     const std::vector<std::string>& extensions,
     std::function<void(const FileDialogResult&)> callback);

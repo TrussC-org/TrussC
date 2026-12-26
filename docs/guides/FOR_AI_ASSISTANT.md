@@ -2793,11 +2793,11 @@ void translate(Vec3 pos) [+2]  // Move the origin of subsequent drawing.
 ### Window & Input
 
 ```cpp
-void alertDialog(const std::string & title, const std::string & message) [macos,windows,linux,android,web]  // Shows an alert dialog.
-void alertDialogAsync(const std::string & title, const std::string & message, std::function<void ()> callback = std::function<void ()>(nullptr))  // Shows an alert dialog with a completion callback.
+void alertDialog(const std::string & title, const std::string & message) [macos,windows,linux,web]  // Shows an alert dialog.
+void alertDialogAsync(const std::string & title, const std::string & message, std::function<void ()> callback = std::function<void ()>(nullptr)) [macos,windows,linux,ios,web]  // Shows an alert dialog with a completion callback.
 void bindCursorImage(Cursor cursor, int width, int height, const unsigned char * pixels, int hotspotX = 0, int hotspotY = 0) [+1]  // Assigns an image to a mouse cursor slot.
-bool confirmDialog(const std::string & title, const std::string & message) [macos,windows,linux,android,web]  // Shows a confirmation dialog.
-void confirmDialogAsync(const std::string & title, const std::string & message, std::function<void (bool)> callback)  // Shows a confirmation dialog with a result callback.
+bool confirmDialog(const std::string & title, const std::string & message) [macos,windows,linux,web]  // Shows a confirmation dialog.
+void confirmDialogAsync(const std::string & title, const std::string & message, std::function<void (bool)> callback) [macos,windows,linux,ios,web]  // Shows a confirmation dialog with a result callback.
 CoreEvents & events()  // Returns the events of the window the current App is in.
 Cursor getCursor()  // Returns the selected mouse cursor shape.
 Vec2 getGlobalMousePos()  // Returns the mouse position in the current window.
@@ -2822,10 +2822,10 @@ bool isOverlayFocused()  // Report whether an overlay claims keyboard input.
 bool isOverlayHovered()  // Report whether an overlay claims mouse input.
 bool isShiftPressed()  // Returns whether either Shift key is recorded as pressed.
 bool isSuperPressed()  // Returns whether either Super, Command, or Windows key is recorded as pressed.
-FileDialogResult loadDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), bool folderSelection = false) [+1] [macos,windows,linux,android]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
-void loadDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) [+1]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
-FileDialogResult saveDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), const fs::path & defaultName = fs::path()) [+1] [macos,windows,linux,android]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
-void saveDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) [+1]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
+FileDialogResult loadDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), bool folderSelection = false) [+1] [macos,windows,linux]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
+void loadDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios,web]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
+FileDialogResult saveDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), const fs::path & defaultName = fs::path()) [+1] [macos,windows,linux]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
+void saveDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios,web]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
 void saveFileDialogAsync(const std::string & title, const std::string & message, const fs::path & sourcePath, std::function<void (const FileDialogResult &)> callback) [macos,windows,linux,ios,web]  // Saves an existing file through an asynchronous save picker or browser download.
 void setCursor(Cursor cursor)  // Sets the mouse cursor shape.
 void setTouchAsMouse(bool enabled)  // Controls whether touch input also generates mouse events.
@@ -2870,16 +2870,16 @@ float getCompassHeading() [android,ios]  // Returns the device compass heading.
 Quaternion getDeviceOrientation() [android,ios]  // Returns the device attitude as a quaternion.
 Vec3 getGyroscope() [android,ios]  // Returns the latest gyroscope reading.
 bool getImmersiveMode() [android,ios]  // Returns the immersive-mode setting.
-Location getLocation() [macos,android,ios]  // Returns the latest location fix.
+Location getLocation() [macos,ios]  // Returns the latest location fix.
 float getSystemBrightness() [macos,android,ios]  // Returns the screen brightness.
-float getSystemVolume()  // Returns the system output volume.
+float getSystemVolume() [macos,android,ios]  // Returns the system output volume.
 ThermalState getThermalState() [macos,ios,android]  // Returns the device thermal state.
 float getThermalTemperature() []  // Queries the device temperature.
 bool isBatteryCharging() [macos,android,ios]  // Returns the battery charging status.
 bool isProximityClose() [android,ios]  // Reports whether the proximity sensor detects a nearby object.
 void setImmersiveMode(bool enabled) [android,ios]  // Controls whether system bars are hidden for immersive display.
-void setSystemBrightness(float brightness) [macos,android,ios]  // Sets the screen brightness.
-void setSystemVolume(float volume)  // Sets the system output volume.
+void setSystemBrightness(float brightness) [macos,ios]  // Sets the screen brightness.
+void setSystemVolume(float volume) [macos,android]  // Sets the system output volume.
 ```
 
 ### Graphics Backend
@@ -3043,7 +3043,7 @@ void setIndependentFps(float updateFps, float drawFps)  // Sets separate update 
 void setKeepScreenOn(bool enabled) [macos,windows,linux,android,ios,web]  // Requests that the display stay on and the screen saver stay inactive.
 void setMaxUpdateSteps(int steps)  // Sets the maximum number of fixed update steps per loop pass.
 void setOrientation(Orientation mask) [android,ios]  // Sets the allowed screen orientations.
-void setWindowDecorated(bool decorated)  // Shows or hides window decorations while keeping the client size on Windows, macOS and X11.
+void setWindowDecorated(bool decorated) [macos,windows,linux]  // Shows or hides window decorations while keeping the client size on Windows, macOS and X11.
 void setWindowPos(int x, int y) [macos,windows,linux]  // Moves the window to a screen position.
 void setWindowPosition(int x, int y) ⚠️deprecated [macos,windows,linux]  // Deprecated: use setWindowPos instead. Removed in v1.0.0.
 void setWindowSize(int width, int height)  // Resizes the window in the current coordinate units.
@@ -3330,7 +3330,7 @@ void mcp::addInstructions(const std::string & text)  // Adds app guidance to MCP
 void mcp::alert(const std::string & msg)  // Logs and queues an operator alert.
 void mcp::deferToolResultTwoStage(std::function<std::function<json ()> ()> mainStage, const void * targetWindow = nullptr)  // Defers a tool result through main-thread and HTTP-worker stages.
 void mcp::deferToolResultUntilAfterFrame(std::function<json ()> produce, const void * targetWindow = nullptr)  // Defers a tool result producer until after a window presents a frame.
-void mcp::enableDebugger() ⚠️deprecated [macos,windows,linux,ios,android]  // Provides a deprecated compatibility function that does nothing.
+void mcp::enableDebugger() ⚠️deprecated []  // Provides a deprecated compatibility function that does nothing.
 AdmissionLimits mcp::getAdmissionLimits()  // Returns the current MCP admission limits.
 int mcp::getHttpPort() [macos,windows,linux,ios,android]  // Returns the MCP HTTP listener's bound port.
 ToolLevel mcp::getToolLevel()  // Returns the host's current MCP tool access level.
@@ -3342,7 +3342,7 @@ void mcp::registerDebuggerTools() ⚠️deprecated  // Sets control access throu
 void mcp::registerInspectionTools() ⚠️deprecated  // Sets inspection access through a deprecated compatibility alias.
 ResourceBuilder mcp::resource(const std::string & uri, const std::string & name)  // Creates a builder for registering a URI-addressed MCP resource.
 bool mcp::setAdmissionLimits(const AdmissionLimits & limits)  // Replaces the MCP admission limits.
-void mcp::setToolLevel(ToolLevel level)  // Sets the host's MCP tool access level.
+void mcp::setToolLevel(ToolLevel level) [macos,windows,linux,ios,android,web]  // Sets the host's MCP tool access level.
 void mcp::startHttpServer(int port = 0, const std::string & host = std::string("127.0.0.1"), const std::string & token = std::string("")) [macos,windows,linux,ios,android]  // Explicitly starts the MCP HTTP listener.
 void mcp::status(const std::string & name, std::function<double ()> getter) [+1]  // Publishes a named numeric or string status getter.
 void mcp::statusGraph(const std::string & name, std::function<double ()> getter)  // Publishes a numeric status getter with a time-series plotting hint.
@@ -3355,7 +3355,7 @@ ToolBuilder mcp::tool(const std::string & name, const std::string & desc)  // Cr
 
 ```cpp
 bool console::isEnabled()  // Reports whether standard-input command delivery is enabled.
-void console::start()  // Enables command delivery from standard input.
+void console::start() [macos,windows,linux,android,ios]  // Enables command delivery from standard input.
 void console::stop()  // Disables command delivery from standard input.
 ```
 
@@ -4628,7 +4628,7 @@ uint64_t Node::callAfterAsync(double delay, std::function<void ()> callback) [ma
 uint64_t Node::callEvery(double interval, std::function<void ()> callback)  // Schedules a callback to run repeatedly at an interval.
 uint64_t Node::callEveryAsync(double interval, std::function<void ()> callback) [macos,windows,linux,android,ios]  // Schedules a repeating callback on the background scheduler.
 uint64_t Node::callEveryCatchUp(double interval, std::function<void ()> callback, int maxCatchUp)  // Schedules a repeating callback that catches up on missed intervals.
-void Node::cancelAllAsyncTimers() [macos,windows,linux,android,ios]  // Cancels all background scheduler timers owned by this node.
+void Node::cancelAllAsyncTimers()  // Cancels all background scheduler timers owned by this node.
 void Node::cancelAllTimers()  // Cancels all frame timers on this node.
 void Node::cancelAsyncTimer(uint64_t id) [macos,windows,linux,android,ios]  // Cancels a background scheduler timer by ID.
 void Node::cancelTimer(uint64_t id)  // Cancels a frame timer by ID.
@@ -5451,25 +5451,25 @@ std::shared_ptr<State> TcpClient::state() const [macos,windows,linux,android,ios
 ### TcpServer — Accepts TCP clients and sends data to them.
 
 ```cpp
-void TcpServer::broadcast(const void * data, size_t size) [+2] [macos,windows,linux,android]  // Sends data to all connected clients.
-int TcpServer::broadcastAsync(const void * data, size_t size) [+2] [macos,windows,linux,android]  // Queues data for all connected clients.
-void TcpServer::disconnectAllClients() [macos,windows,linux,android]  // Disconnects all connected clients.
-void TcpServer::disconnectClient(int clientId) [macos,windows,linux,android]  // Disconnects the specified client.
-const TcpServerClient * TcpServer::getClient(int clientId) const [macos,windows,linux,android]  // Returns information about the specified client.
-int TcpServer::getClientCount() const [macos,windows,linux,android]  // Returns the number of connected clients.
-std::vector<int> TcpServer::getClientIds() const [macos,windows,linux,android]  // Returns the IDs of connected clients.
-int TcpServer::getPort() const [macos,windows,linux,android]  // Returns the server's stored listening port.
-size_t TcpServer::getSendAsyncBufferSize() const [macos,windows,linux,android]  // Returns the send queue threshold.
-size_t TcpServer::getSendAsyncPendingBytes(int clientId) const [macos,windows,linux,android]  // Returns a client's unfinished send byte count.
-bool TcpServer::isRunning() const [macos,windows,linux,android]  // Returns whether the server is running.
-bool TcpServer::send(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android]  // Sends data to a specified client.
-SendResult TcpServer::sendAsync(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android]  // Queues data for a specified client.
-void TcpServer::setBindAddress(const std::string & address) [macos,windows,linux,android]  // Chooses the local IPv4 address for TCP connections.
-void TcpServer::setReceiveBufferSize(size_t size) [macos,windows,linux,android]  // Sets the client receive buffer size.
-void TcpServer::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android]  // Sets the per-client send high-water mark.
-void TcpServer::setSendTimeout(float seconds) [macos,windows,linux,android]  // Sets the send inactivity timeout.
-bool TcpServer::start(int port, int maxClients = 64) [macos,windows,linux,android]  // Starts listening for TCP connections.
-void TcpServer::stop() [macos,windows,linux,android]  // Stops the TCP server.
+void TcpServer::broadcast(const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Sends data to all connected clients.
+int TcpServer::broadcastAsync(const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues data for all connected clients.
+void TcpServer::disconnectAllClients() [macos,windows,linux,android,ios]  // Disconnects all connected clients.
+void TcpServer::disconnectClient(int clientId) [macos,windows,linux,android,ios]  // Disconnects the specified client.
+const TcpServerClient * TcpServer::getClient(int clientId) const [macos,windows,linux,android,ios]  // Returns information about the specified client.
+int TcpServer::getClientCount() const [macos,windows,linux,android,ios]  // Returns the number of connected clients.
+std::vector<int> TcpServer::getClientIds() const [macos,windows,linux,android,ios]  // Returns the IDs of connected clients.
+int TcpServer::getPort() const [macos,windows,linux,android,ios]  // Returns the server's stored listening port.
+size_t TcpServer::getSendAsyncBufferSize() const [macos,windows,linux,android,ios]  // Returns the send queue threshold.
+size_t TcpServer::getSendAsyncPendingBytes(int clientId) const [macos,windows,linux,android,ios]  // Returns a client's unfinished send byte count.
+bool TcpServer::isRunning() const [macos,windows,linux,android,ios]  // Returns whether the server is running.
+bool TcpServer::send(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Sends data to a specified client.
+SendResult TcpServer::sendAsync(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues data for a specified client.
+void TcpServer::setBindAddress(const std::string & address) [macos,windows,linux,android,ios]  // Chooses the local IPv4 address for TCP connections.
+void TcpServer::setReceiveBufferSize(size_t size) [macos,windows,linux,android,ios]  // Sets the client receive buffer size.
+void TcpServer::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android,ios]  // Sets the per-client send high-water mark.
+void TcpServer::setSendTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the send inactivity timeout.
+bool TcpServer::start(int port, int maxClients = 64) [macos,windows,linux,android,ios]  // Starts listening for TCP connections.
+void TcpServer::stop() [macos,windows,linux,android,ios]  // Stops the TCP server.
 ```
 
 ### TcpServerClient — Provides read-only information about a client connected to TcpServer.
@@ -6016,7 +6016,7 @@ void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window a
 void Window::setSize(int width, int height)  // Resizes this window's content area.
 void Window::setTitle(const std::string & title)  // Sets this window's title.
 void Window::setUpdateWhileHidden(bool allow)  // Controls updates while hidden: pause desktop work or opt in to Android background CPU work; iOS opt-in is not supported yet.
-void Window::setVisible(bool visible)  // Hides or shows this window without closing it.
+void Window::setVisible(bool visible) [macos,windows,linux]  // Hides or shows this window without closing it.
 void Window::toggleFullscreen()  // Toggles this window's fullscreen mode.
 ```
 

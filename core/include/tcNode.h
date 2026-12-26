@@ -1803,7 +1803,7 @@ public:
         internal::AsyncScheduler::get().cancel(id);
     }
 
-    TC_PLATFORMS("macos,windows,linux,android,ios") TC_LUA_SKIP void cancelAllAsyncTimers() {
+    TC_LUA_SKIP void cancelAllAsyncTimers() {
         if (asyncOwner_) internal::AsyncScheduler::get().cancelOwner(asyncOwner_);
     }
 
