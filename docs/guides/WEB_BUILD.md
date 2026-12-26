@@ -184,6 +184,13 @@ configure (`trusscli update`, the Hub) restores the saved project choice.
 - **Graphics backend:** the Graphics setting of a native build (`TC_GFX_BACKEND`) does not apply. Web
   uses `TC_WEB_BACKEND` only.
 - **Page template:** the HTML page comes from `core/platform/web/shell.html`.
+- **Audio:** browsers require user activation before playback. The default page resumes audio on a
+  key press, pointer press, click, or touch; keyboard-only sketches need no preliminary click.
+  Start sound from an input callback, for example:
+
+  ```cpp
+  void tcApp::keyPressed(int key) { if (key == '1') beep(); }
+  ```
 
 ---
 

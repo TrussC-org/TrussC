@@ -82,6 +82,50 @@
             canvasElement.focus();
         });
 
+        // Extend miniaudio's click/touch unlock to keyboard and pointer presses.
+        (function installAudioUnlock() {
+            var events = ['keydown', 'pointerdown', 'click', 'touchend'];
+            var watchedContexts = new Set();
+            function activeContexts() {
+                var audio = window.miniaudio;
+                if (!audio) return [];
+                return audio.devices.filter(function(device) {
+                    return device && device.webaudio && device.state === audio.device_state.started;
+                }).map(function(device) { return device.webaudio; });
+            }
+            function stopWhenRunning() {
+                var contexts = activeContexts();
+                if (!contexts.length || !contexts.every(function(context) {
+                    return context.state === 'running';
+                })) return;
+                events.forEach(function(event) { document.removeEventListener(event, unlockAudio); });
+                watchedContexts.forEach(function(context) {
+                    context.removeEventListener('statechange', stopWhenRunning);
+                });
+                watchedContexts.clear();
+            }
+            function unlockAudio() {
+                var contexts = activeContexts();
+                if (!contexts.length) return;
+                if (contexts.every(function(context) { return context.state === 'running'; })) {
+                    stopWhenRunning();
+                    return;
+                }
+                contexts.forEach(function(context) {
+                    if (!watchedContexts.has(context)) {
+                        context.addEventListener('statechange', stopWhenRunning);
+                        watchedContexts.add(context);
+                    }
+                });
+                // Keep miniaudio's device-unlocked notification and failure handling.
+                window.miniaudio.unlock();
+            }
+            // Bubble after the app callback, which may create its first audio device.
+            // Retain click/touch retries: touch pointerdown may lack user activation,
+            // and miniaudio removes its own listeners even if resume is still pending.
+            events.forEach(function(event) { document.addEventListener(event, unlockAudio); });
+        })();
+
         var Module = {
             canvas: canvasElement,
             print: function(text) {
