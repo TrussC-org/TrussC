@@ -29,6 +29,7 @@
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
 #include "internal/tcHotReloadScan.h"
+#include "internal/tcAtexitState.h"
 #include "internal/tcPipelinePoolLog.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -1561,6 +1562,10 @@ RenderTarget* drawingApiTarget() {
 }
 CoreEvents& processCoreEvents() { return *nonWindowContext().coreEvents; }
 RenderContext& processRenderContext() { return *nonWindowContext().render; }
+AtexitState& atexitState() noexcept {
+    static AtexitState state;
+    return state;
+}
 void prepareRuntimeExit() {
     // Register after every host dependency so std::exit follows the same
     // App-before-backing ending while registries, services and logger are alive.
@@ -1578,6 +1583,7 @@ void prepareRuntimeExit() {
         (void)mcp::internal::getHttpThread(); // state/exit hook only; no thread or listener starts
 #endif
         if (std::atexit([] {
+            if (!runtimeEnding()) atexitState().ending = true;
             shutdownRuntime();
             endFrameworkLifetime();
         }) != 0) throw std::runtime_error("Unable to register Runtime ending");

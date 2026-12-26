@@ -677,7 +677,7 @@ void shutdownRuntime() noexcept {
         else state.owners.pop_back();
     }
     if (state.runToken) state.runToken->store(false);
-    if (sg_isvalid()) sapp_tc_gl_activate_idle();
+    if (!atexitState().ending && sg_isvalid()) sapp_tc_gl_activate_idle();
     windows.clear();
     while (!attachments.empty()) { auto retired = attachments.extract(attachments.first()); }
     if (!state.sessionCommitted) cancelLogoutWatchdog();

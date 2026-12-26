@@ -2597,6 +2597,7 @@ SOKOL_APP_API_DECL const void* sapp_tc_window_x11_get_window(sapp_tc_window win)
 #define TC_APP_IMPL_DONE (1)
 
 #include "../tcExit.h"
+#include "../internal/tcAtexitState.h"
 #if defined(__APPLE__) && TARGET_OS_OSX
 #include "../internal/tcFilesOpened.h" // [TrussC #1061] native open requests
 #endif
@@ -12618,6 +12619,7 @@ static bool _sapp_tc_egl_init(void) {
 
 #if !defined(SOKOL_VULKAN)
 static bool _sapp_tc_x11_make_current(_sapp_tc_window_t* w) {
+    if (trussc::internal::atexitState().ending) return true;
     // Host services have no Window; use the existing idle drawable.
     if (!w) return sapp_tc_gl_activate_idle();
 #if defined(SOKOL_GLES3)
@@ -12682,6 +12684,7 @@ struct _sapp_tc_x11_surface_scope {
     uint32_t read_window = display == _sapp_tc.display ? _sapp_tc_x11_surface_window_id(read) : 0;
 #endif
     ~_sapp_tc_x11_surface_scope() {
+        if (trussc::internal::atexitState().ending) return;
         // A callback may close the caller. Never reactivate its destroyed surface.
         if (!_sapp_tc_x11_saved_surface_alive(draw_window, draw) ||
             !_sapp_tc_x11_saved_surface_alive(read_window, read)) {
