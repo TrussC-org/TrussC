@@ -20,6 +20,38 @@ spec.loader.exec_module(runner)
 
 
 class AddonSelectionTests(unittest.TestCase):
+    def test_example_discovery_accepts_both_prefix_styles(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            root = Path(temp)
+            addon = root / 'addons/tcxLua'
+            for name in ('example-basic', 'exampleBasic', 'example', 'bindcheck', 'tests',
+                         'notExample', 'nested/exampleHidden'):
+                (addon / name / 'src').mkdir(parents=True)
+            (addon / 'exampleNoSource').mkdir()
+            (addon / 'exampleSourceFile').mkdir()
+            (addon / 'exampleSourceFile/src').touch()
+            self.assertEqual(runner.find_examples(str(root)),
+                             [str(addon / name) for name in
+                              ('example', 'example-basic', 'exampleBasic')])
+            self.assertEqual(runner.find_examples(str(root), exclude_addons=['tcxLua']), [])
+
+    def test_one_per_addon_includes_hyphenless_examples(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            root = Path(temp)
+            for name in ('tcxLua/exampleTypes', 'tcxLua/exampleBasic',
+                         'tcxLua/bindcheck', 'tcxOther/example-basic'):
+                (root / 'addons' / name / 'src').mkdir(parents=True)
+            with patch.object(runner, 'ROOT_DIR', str(root)), \
+                    patch.object(sys, 'argv', ['build_all.py', '--one-per-addon', '--verbose']), \
+                    patch.object(runner, 'find_project_generator', return_value='pg'), \
+                    patch.object(runner, 'build_example', return_value=None) as build, \
+                    patch('builtins.print'), self.assertRaises(SystemExit) as raised:
+                runner.main()
+            self.assertEqual(raised.exception.code, 0)
+            self.assertEqual([call.args[0] for call in build.call_args_list],
+                             [str(root / 'addons' / name) for name in
+                              ('tcxLua/exampleBasic', 'tcxOther/example-basic')])
+
     def test_path_selection(self):
         for paths, expected in [
             (['core/include/tc/network/tcUdpSocket.h'], sorted(selector.NETWORK_ADDONS)),
