@@ -461,9 +461,9 @@ void tcApp::cleanup() {
 ["App::filesDropped"]
 category = "events"
 keywords = ["drop", "drag and drop", "dnd", "file drop", "dropped files", "ofApp::dragEvent", "ofDragInfo"]
-description.en = "Receives dropped filesystem paths and position in this Window; Web supplies file names."
-description.ja = "対象 Window のドロップの filesystem パスと位置を受け取ります。Web ではファイル名です。"
-description.ko = "대상 Window의 드롭 filesystem 경로와 위치를 받습니다. Web에서는 파일 이름입니다."
+description.en = "Receives readable dropped filesystem paths and position in this Window; Web copies files asynchronously."
+description.ja = "対象 Window の読み込み可能なドロップの filesystem パスと位置を受け取ります。Web ではファイルを非同期にコピーします。"
+description.ko = "대상 Window의 읽을 수 있는 드롭 filesystem 경로와 위치를 받습니다. Web에서는 파일을 비동기로 복사합니다."
 details.en = '''
 The rich callback receives filesystem paths and App coordinates; its default calls filesDropped(const vector<fs::path>&). BeforeApp listener edits reach the App; AfterApp runs afterward. Device drops use the last known mouse position; injected drops preserve the supplied position. There is no API for a more precise device position, drop-source query or cancellation. Drops are not passed to child nodes.
 ```cpp
@@ -473,10 +473,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-On Web, e.files contains browser file names, not desktop paths. Display the names as follows; TrussC has no helper to load their contents from these names.
+On Web, files are copied into the in-memory file system before one asynchronous callback per drop. The existing limit is 256 MiB per file; a failed or oversized file produces one warning and is omitted. Copies have unique paths under /trussc-drop/ and remain readable across later drops until the app run ends. Load the supplied paths directly:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 breaking change: files use vector<std::filesystem::path>, matching FilesOpenedEventArgs. Change path-only overrides to const vector<fs::path>&; old string-vector callbacks fail to compile even without override. Log path values directly for UTF-8 display on Windows.
@@ -495,10 +495,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web の e.files はブラウザのファイル名であり、デスクトップのパスではありません。次のように名前を表示します。この名前から内容を読み込む TrussC のヘルパーはありません。
+Web ではメモリ内のファイルシステムへのコピー後、ドロップごとに一度非同期で通知します。既存の上限は 1 ファイル 256 MiB です。失敗したファイルや上限を超えるファイルは警告を一度出して除外します。/trussc-drop/ 以下の一意なパスのコピーは、次のドロップ後もアプリの実行終了まで読み込めます。渡されたパスを直接読み込みます：
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 の互換性変更：files は FilesOpenedEventArgs と同じ vector<std::filesystem::path> です。パスだけのオーバーライドは const vector<fs::path>& に変更してください。古い文字列 vector のコールバックは override がなくてもコンパイルエラーになります。Windows の UTF-8 表示ではパスを直接ログに渡します。
@@ -517,10 +517,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web의 e.files에는 데스크톱 경로가 아닌 브라우저 파일 이름이 들어 있습니다. 다음과 같이 이름을 표시합니다. 이 이름으로 내용을 읽는 TrussC 도우미는 없습니다.
+Web에서는 메모리 내 파일 시스템에 복사한 후 드롭마다 한 번 비동기로 알립니다. 기존 한도는 파일당 256 MiB이며 실패하거나 한도를 넘은 파일은 경고 한 번과 함께 제외됩니다. /trussc-drop/ 아래 고유 경로의 복사본은 다음 드롭 후에도 앱 실행이 끝날 때까지 읽을 수 있습니다. 전달된 경로를 직접 로드하세요:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 호환성 변경: files는 FilesOpenedEventArgs와 같은 vector<std::filesystem::path>입니다. 경로 전용 재정의는 const vector<fs::path>&로 변경하세요. 이전 문자열 vector 콜백은 override가 없어도 컴파일 오류가 발생합니다. Windows에서 UTF-8로 표시하려면 경로를 로그에 직접 전달하세요.
@@ -532,7 +532,7 @@ void tcApp::filesDropped(const vector<fs::path>& files) {
 '''
 related = ["CoreEvents::filesDropped", "DragDropEventArgs", "getFileName", "getFileExtension", "Image::load", "FilesOpenedEventArgs", "InputEvent::filesDropped"]
 platform_note.en = '''
-Drops from the OS arrive on Windows, macOS, Linux and Web only, never on iOS or Android. On Web those are the browser's file names, not paths that you can load, and TrussC has no helper for reading the contents of dropped files. A drop sent with injectInput arrives on every platform, with the paths exactly as given.
+Drops from the OS arrive on Windows, macOS, Linux and Web only, never on iOS or Android. On Web the callback arrives asynchronously with readable in-memory paths (256 MiB per file; failed files are warned about and omitted). A drop sent with injectInput arrives on every platform, with the paths exactly as given.
 
 ```cpp
 void tcApp::setup() {
@@ -541,7 +541,7 @@ void tcApp::setup() {
 ```
 '''
 platform_note.ja = '''
-OS からのドロップが届くのは Windows / macOS / Linux / Web のみで、iOS / Android では届きません。Web で届くのはブラウザ上のファイル名であり、読み込めるパスではありません。また、ドロップされたファイルの中身を読む仕組みは TrussC にはありません。injectInput で送ったドロップはどのプラットフォームでも届き、パスは指定したとおりです。
+OS からのドロップが届くのは Windows / macOS / Linux / Web のみで、iOS / Android では届きません。Web では読み込み可能なメモリ内のパスを非同期に通知します（1 ファイル 256 MiB まで。失敗したファイルは警告して除外します）。injectInput で送ったドロップはどのプラットフォームでも届き、パスは指定したとおりです。
 
 ```cpp
 void tcApp::setup() {
@@ -550,7 +550,7 @@ void tcApp::setup() {
 ```
 '''
 platform_note.ko = '''
-OS의 드롭은 Windows / macOS / Linux / Web에서만 전달되며 iOS / Android에서는 전달되지 않습니다. Web에서 전달되는 것은 브라우저의 파일 이름이므로 로드할 수 있는 경로가 아니며, 드롭된 파일 내용을 읽는 기능도 TrussC에는 없습니다. injectInput으로 보낸 드롭은 모든 플랫폼에서 전달되며 경로는 지정한 그대로입니다.
+OS의 드롭은 Windows / macOS / Linux / Web에서만 전달되며 iOS / Android에서는 전달되지 않습니다. Web에서는 읽을 수 있는 메모리 내 경로를 비동기로 알립니다(파일당 256 MiB까지, 실패한 파일은 경고 후 제외). injectInput으로 보낸 드롭은 모든 플랫폼에서 전달되며 경로는 지정한 그대로입니다.
 
 ```cpp
 void tcApp::setup() {
@@ -7730,9 +7730,9 @@ value_desc.Baseline.en = "Text-specific: character baseline"
 
 ["DragDropEventArgs"]
 keywords = ["files", "dropped", "import"]
-description.en = "Stores copied filesystem paths for dropped files; Web supplies browser file names."
-description.ja = "ドロップされた filesystem パスのコピーを保持します。Web ではブラウザのファイル名です。"
-description.ko = "드롭된 filesystem 경로의 복사본을 저장합니다. Web에서는 브라우저 파일 이름입니다."
+description.en = "Stores readable filesystem paths for dropped files; Web supplies paths to in-memory copies."
+description.ja = "ドロップされた読み込み可能な filesystem パスを保持します。Web ではメモリ内のコピーへのパスです。"
+description.ko = "드롭된 읽을 수 있는 filesystem 경로를 저장합니다. Web에서는 메모리 내 복사본의 경로입니다."
 details.en = '''
 The rich callback receives filesystem paths and App coordinates; its default calls filesDropped(const vector<fs::path>&). BeforeApp listener edits reach the App; AfterApp runs afterward. Device drops use the last known mouse position; injected drops preserve the supplied position. There is no API for a more precise device position, drop-source query or cancellation. Drops are not passed to child nodes.
 ```cpp
@@ -7742,10 +7742,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-On Web, e.files contains browser file names, not desktop paths. Display the names as follows; TrussC has no helper to load their contents from these names.
+On Web, files are copied into the in-memory file system before one asynchronous callback per drop. The existing limit is 256 MiB per file; a failed or oversized file produces one warning and is omitted. Copies have unique paths under /trussc-drop/ and remain readable across later drops until the app run ends. Load the supplied paths directly:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 breaking change: files use vector<std::filesystem::path>, matching FilesOpenedEventArgs. Change path-only overrides to const vector<fs::path>&; old string-vector callbacks fail to compile even without override. Log path values directly for UTF-8 display on Windows.
@@ -7764,10 +7764,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web の e.files はブラウザのファイル名であり、デスクトップのパスではありません。次のように名前を表示します。この名前から内容を読み込む TrussC のヘルパーはありません。
+Web ではメモリ内のファイルシステムへのコピー後、ドロップごとに一度非同期で通知します。既存の上限は 1 ファイル 256 MiB です。失敗したファイルや上限を超えるファイルは警告を一度出して除外します。/trussc-drop/ 以下の一意なパスのコピーは、次のドロップ後もアプリの実行終了まで読み込めます。渡されたパスを直接読み込みます：
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 の互換性変更：files は FilesOpenedEventArgs と同じ vector<std::filesystem::path> です。パスだけのオーバーライドは const vector<fs::path>& に変更してください。古い文字列 vector のコールバックは override がなくてもコンパイルエラーになります。Windows の UTF-8 表示ではパスを直接ログに渡します。
@@ -7786,10 +7786,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web의 e.files에는 데스크톱 경로가 아닌 브라우저 파일 이름이 들어 있습니다. 다음과 같이 이름을 표시합니다. 이 이름으로 내용을 읽는 TrussC 도우미는 없습니다.
+Web에서는 메모리 내 파일 시스템에 복사한 후 드롭마다 한 번 비동기로 알립니다. 기존 한도는 파일당 256 MiB이며 실패하거나 한도를 넘은 파일은 경고 한 번과 함께 제외됩니다. /trussc-drop/ 아래 고유 경로의 복사본은 다음 드롭 후에도 앱 실행이 끝날 때까지 읽을 수 있습니다. 전달된 경로를 직접 로드하세요:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 호환성 변경: files는 FilesOpenedEventArgs와 같은 vector<std::filesystem::path>입니다. 경로 전용 재정의는 const vector<fs::path>&로 변경하세요. 이전 문자열 vector 콜백은 override가 없어도 컴파일 오류가 발생합니다. Windows에서 UTF-8로 표시하려면 경로를 로그에 직접 전달하세요.
@@ -7802,9 +7802,9 @@ void tcApp::filesDropped(const vector<fs::path>& files) {
 related = ["ClipboardPastedEventArgs", "FilesOpenedEventArgs", "CoreEvents::filesDropped", "InputEvent::filesDropped"]
 
 ["DragDropEventArgs::files"]
-description.en = "Stores copied filesystem paths for dropped files; Web supplies browser file names."
-description.ja = "ドロップされた filesystem パスのコピーを保持します。Web ではブラウザのファイル名です。"
-description.ko = "드롭된 filesystem 경로의 복사본을 저장합니다. Web에서는 브라우저 파일 이름입니다."
+description.en = "Stores readable filesystem paths for dropped files; Web supplies paths to in-memory copies."
+description.ja = "ドロップされた読み込み可能な filesystem パスを保持します。Web ではメモリ内のコピーへのパスです。"
+description.ko = "드롭된 읽을 수 있는 filesystem 경로를 저장합니다. Web에서는 메모리 내 복사본의 경로입니다."
 details.en = '''
 Desktop device drops contain absolute filesystem paths; injection preserves the supplied paths. The vector is empty by default. No additional file-count or path-length limit is imposed beyond memory, container and platform limits.
 ```cpp
@@ -7814,10 +7814,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-On Web, e.files contains browser file names, not desktop paths. Display the names as follows; TrussC has no helper to load their contents from these names.
+On Web, files are copied into the in-memory file system before one asynchronous callback per drop. The existing limit is 256 MiB per file; a failed or oversized file produces one warning and is omitted. Copies have unique paths under /trussc-drop/ and remain readable across later drops until the app run ends. Load the supplied paths directly:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 breaking change: files use vector<std::filesystem::path>, matching FilesOpenedEventArgs. Change path-only overrides to const vector<fs::path>&; old string-vector callbacks fail to compile even without override. Log path values directly for UTF-8 display on Windows.
@@ -7836,10 +7836,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web の e.files はブラウザのファイル名であり、デスクトップのパスではありません。次のように名前を表示します。この名前から内容を読み込む TrussC のヘルパーはありません。
+Web ではメモリ内のファイルシステムへのコピー後、ドロップごとに一度非同期で通知します。既存の上限は 1 ファイル 256 MiB です。失敗したファイルや上限を超えるファイルは警告を一度出して除外します。/trussc-drop/ 以下の一意なパスのコピーは、次のドロップ後もアプリの実行終了まで読み込めます。渡されたパスを直接読み込みます：
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 の互換性変更：files は FilesOpenedEventArgs と同じ vector<std::filesystem::path> です。パスだけのオーバーライドは const vector<fs::path>& に変更してください。古い文字列 vector のコールバックは override がなくてもコンパイルエラーになります。Windows の UTF-8 表示ではパスを直接ログに渡します。
@@ -7858,10 +7858,10 @@ void tcApp::filesDropped(const DragDropEventArgs& e) {
     }
 }
 ```
-Web의 e.files에는 데스크톱 경로가 아닌 브라우저 파일 이름이 들어 있습니다. 다음과 같이 이름을 표시합니다. 이 이름으로 내용을 읽는 TrussC 도우미는 없습니다.
+Web에서는 메모리 내 파일 시스템에 복사한 후 드롭마다 한 번 비동기로 알립니다. 기존 한도는 파일당 256 MiB이며 실패하거나 한도를 넘은 파일은 경고 한 번과 함께 제외됩니다. /trussc-drop/ 아래 고유 경로의 복사본은 다음 드롭 후에도 앱 실행이 끝날 때까지 읽을 수 있습니다. 전달된 경로를 직접 로드하세요:
 ```cpp
 void tcApp::filesDropped(const DragDropEventArgs& e) {
-    for (const auto& path : e.files) logNotice() << path.filename();
+    for (const auto& path : e.files) { Image image; image.load(path); }
 }
 ```
 v0.9.0 호환성 변경: files는 FilesOpenedEventArgs와 같은 vector<std::filesystem::path>입니다. 경로 전용 재정의는 const vector<fs::path>&로 변경하세요. 이전 문자열 vector 콜백은 override가 없어도 컴파일 오류가 발생합니다. Windows에서 UTF-8로 표시하려면 경로를 로그에 직접 전달하세요.
