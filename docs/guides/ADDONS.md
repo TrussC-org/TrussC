@@ -500,7 +500,7 @@ All fields are optional — an empty `{}` is valid and signals "this is a TrussC
   "category":       "physics",
   "screenshot":     "docs/preview.png",
   "demo_url":       "https://trussc.org/sketch/?example=tcxFoo",
-  "platforms":      ["macos", "win", "linux", "web"],
+  "platforms":      ["macos", "windows", "linux", "web"],
   "keywords":       ["2d", "collision"],
 
   "dependencies": [
@@ -527,7 +527,7 @@ All fields are optional — an empty `{}` is valid and signals "this is a TrussC
 | `category` | string | Top-level grouping. See [Categories](#categories). Unknown or omitted values fall back to `"misc"`. |
 | `screenshot` | string | Relative path or absolute URL to a preview image. Relative paths are resolved against the repo's default branch. |
 | `demo_url` | string | Link to a live demo (e.g., a TrussSketch page or a web build). |
-| `platforms` | string[] | Supported platforms. Allowed values: `"macos"`, `"win"`, `"linux"`, `"web"`, `"android"`, `"ios"`. Omit the field if untested — empty array means "no supported platforms". |
+| `platforms` | string[] | Supported platforms. Canonical names: `"macos"`, `"windows"`, `"linux"`, `"web"`, `"ios"`, `"android"`. An empty array or an omitted field means supported everywhere. Raspberry Pi uses `"linux"`. |
 | `keywords` | string[] | Free-form tags for fine-grained filtering inside a category (e.g., a `graphics` addon may use `"shader"`, `"glitch"`, `"color-grading"`). |
 | `dependencies` | (string \| object)[] | Other addons this addon depends on. See below. |
 
@@ -619,7 +619,7 @@ Each addon entry in `registry.json` looks like:
   "trussc_version": ">=0.5.0",
   "screenshot": "https://github.com/.../raw/HEAD/docs/preview.png",
   "demo_url": "https://...",
-  "platforms": ["macos", "win", "linux", "web"],
+  "platforms": ["macos", "windows", "linux", "web"],
   "keywords": ["..."],
   "dependencies": [...]
 }

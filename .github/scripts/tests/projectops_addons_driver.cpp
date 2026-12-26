@@ -1,5 +1,6 @@
 #include "ProjectAddons.h"
 #include "GeneratedFile.h"
+#include "picker.h"
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -20,6 +21,10 @@ int main(int argc, char** argv) {
     input.projectPath = argv[2];
     std::string mode = argv[3];
     Json report;
+    std::vector<std::string> warnings;
+    projectOps::ScopedDiagnostics diagnostics([&](const std::string& message, projectOps::MessageKind kind) {
+        if (kind == projectOps::MessageKind::Warning) warnings.push_back(message);
+    });
     if (mode == "add-configure") {
         report["configure"] = Json::array();
         input.configureOutput = [&](const std::string&, const std::string&, const std::string& output, int) {
@@ -31,7 +36,7 @@ int main(int argc, char** argv) {
             std::string reason;
             bool enabled = projectOps::canPullAddon(input.tcRoot, argv[4], &reason);
             report = {{"enabled", enabled}, {"reason", reason}};
-        } else if (mode == "list") {
+        } else if (mode == "list" || mode == "list-diagnostics") {
             report = Json::array();
             for (const auto& row : projectOps::listAddons(input.projectPath, input.tcRoot)) {
                 report.push_back({{"name", row.name}, {"owner", row.owner}, {"ref", row.ref},
@@ -39,7 +44,15 @@ int main(int argc, char** argv) {
                     {"kind", static_cast<int>(row.kind)}, {"state", static_cast<int>(row.state)},
                     {"explicit", row.explicitSelection}, {"requiredBy", row.requiredBy},
                     {"path", row.path}, {"localPath", row.localPath}, {"supported", row.supportedHere},
-                    {"platforms", row.platforms}, {"description", row.description}});
+                    {"platforms", row.platforms}, {"description", row.description},
+                    {"pickerSupported", pickerSupported(row)}});
+            }
+            if (mode == "list-diagnostics") {
+                // Repeat metadata reads as nested operations do within one command.
+                projectOps::ScopedDiagnostics nested(projectOps::diagnosticCallback);
+                projectOps::listAddons(input.projectPath, input.tcRoot);
+                projectOps::officialAddons(input.tcRoot);
+                report = {{"rows", report}, {"warnings", warnings}};
             }
         } else if (mode == "registry") {
             auto cache = projectOps::readRegistryCache();
