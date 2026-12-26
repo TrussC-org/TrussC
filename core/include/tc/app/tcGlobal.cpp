@@ -1583,7 +1583,10 @@ void prepareRuntimeExit() {
         (void)mcp::internal::getHttpThread(); // state/exit hook only; no thread or listener starts
 #endif
         if (std::atexit([] {
-            if (!runtimeEnding()) atexitState().ending = true;
+            if (!runtimeEnding()) {
+                atexitState().ending = true;
+                sapp_tc_set_process_exiting(true);
+            }
             shutdownRuntime();
             endFrameworkLifetime();
         }) != 0) throw std::runtime_error("Unable to register Runtime ending");

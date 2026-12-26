@@ -30,6 +30,8 @@ def main():
     markers = [line for line in before.splitlines() if line.startswith('static ') and line.endswith('{')]
     # Helper ordering matches the snapshot; the role selector is new.
     current = '\n\n'.join(body(source, marker) for marker in markers)
+    current = ('static bool _sapp_tc_process_exiting;\n' +
+               body(source, 'extern "C" void sapp_tc_set_process_exiting(') + '\n' + current)
     insertion = 'static void _sapp_tc_x11_tick(_sapp_tc_window_t* w) {'
     current = current.replace(insertion, body(source, 'static _sapp_tc_window_t* _sapp_tc_x11_update_pacer(void) {') + '\n' + insertion)
     template = (FIXTURES / 'probe.cpp').read_text(encoding='utf-8')
