@@ -1316,6 +1316,9 @@ jobs:
       - name: header-inline state check
         run: python3 .github/scripts/check_header_state.py
 
+      - name: Web user-data persistence regression checks
+        run: python3 .github/scripts/tests/test_web_userdata.py -v
+
       - name: standalone file I/O and serial headers
         run: python3 .github/scripts/tests/test_standalone_headers.py -v
 

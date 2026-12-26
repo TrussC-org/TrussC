@@ -187,7 +187,40 @@ configure (`trusscli update`, the Hub) restores the saved project choice.
 
 ---
 
-## 6. Troubleshooting
+## 6. User files across visits
+
+`getUserDataPath()` uses IndexedDB on Web. Saved files are restored before `setup()`
+runs, then changes are saved with a short debounce and when the page is hidden or
+left. Use it for small files such as settings and scores:
+
+```cpp
+class tcApp : public tc::App {
+    void setup() override { tc::saveTextFile(tc::getUserDataPath("score.txt"), "42"); }
+};
+```
+
+Storage is best effort: the browser or user can clear it, private windows start
+empty, and quota or blocked storage can prevent saving. Failures log a warning;
+the app continues with in-memory files. There is no API to guarantee browser
+storage durability or to wait for a final save when closing a page. A failed or
+stalled initial load starts empty for that visit and leaves the stored database
+untouched. The startup wait is limited to 15 seconds; there is no file-size cap.
+Large collections make synchronization slower, so keep settings and scores here
+as in the example above.
+
+Storage is separate per origin and app ID. The app ID is the hex-encoded CMake
+project name, stable across rebuilds and page-path changes. Different project
+names have separate folders and databases. Apps with the same project name on
+the same origin share files (including concurrent-tab conflicts); give independent
+apps different CMake project names. Renaming a project selects a new, empty store.
+There is no C++ API to change this storage ID. Only `/userdata/<app-id>/` persists:
+`getDataPath()` (preloaded `bin/data`), `getTempPath()`, and paths outside this mount
+stay in memory. Overriding the user-data root outside this mount does not make it
+persistent; use the default path as in the example above.
+
+---
+
+## 7. Troubleshooting
 
 - **`Emscripten not found (EMSDK is not set and emcc is not on PATH)`** — activate emsdk in the terminal
   (see above), or add it to your shell profile so the Hub can find it.
