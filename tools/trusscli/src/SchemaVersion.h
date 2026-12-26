@@ -1,6 +1,8 @@
 #pragma once
 
 #include "OperationLog.h"
+#include "AddonPlatforms.h"
+#include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
 
@@ -19,7 +21,10 @@ inline std::string warning(const nlohmann::json& data, const std::string& filena
     }
     return {};
 }
-inline void warn(const nlohmann::json& data, const std::string& filename) {
+inline void warn(const nlohmann::json& data, const std::string& filename, const std::string& addonName = {}) {
+    const auto path = std::filesystem::path(filename);
+    if (path.filename() == "addon.json")
+        projectOps::warnAddonPlatforms(data, addonName.empty() ? path.parent_path().filename().string() : addonName);
     const auto message = warning(data, filename);
     if (!message.empty()) projectOps::diagnostic(message, projectOps::MessageKind::Warning);
 }

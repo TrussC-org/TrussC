@@ -1149,11 +1149,19 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         set(_TC_SHELL_FILE "${CMAKE_CURRENT_BINARY_DIR}/trussc-shell.html")
         configure_file("${TC_ROOT}/core/platform/web/shell.html" "${_TC_SHELL_FILE}" @ONLY)
         set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS "${_TC_SHELL_FILE}")
+        # Hex encoding preserves project-name identity without JS/path escaping.
+        string(HEX "${PROJECT_NAME}" _TC_WEB_APP_ID)
+        configure_file("${TC_ROOT}/core/platform/web/userdata.js.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js" @ONLY)
+        set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+            "${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js")
         # Common Emscripten link options
         target_link_options(${PROJECT_NAME} PRIVATE
             -sALLOW_MEMORY_GROWTH=1
             -sALLOW_TABLE_GROWTH=1
             -sFETCH=1
+            -lidbfs.js
+            --pre-js=${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js
             -sASYNCIFY=1
             --shell-file=${_TC_SHELL_FILE}
         )

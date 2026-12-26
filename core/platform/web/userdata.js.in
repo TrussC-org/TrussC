@@ -1,0 +1,178 @@
+// Linked into each app before startup. Only this mount is persistent.
+Module['trusscUserDataRoot'] = '/userdata/@_TC_WEB_APP_ID@';
+if (typeof Module['preRun'] === 'function') Module['preRun'] = [Module['preRun']];
+Module['preRun'] = Module['preRun'] || [];
+Module['preRun'].push(function () {
+    const root = Module['trusscUserDataRoot'];
+    const dependency = 'trussc-userdata';
+    const warn = error => console.warn('[TrussC userdata] Persistence failed; using in-memory files:', error);
+    let ready = false, dirty = false, busy = false, timer = null;
+    let loading = true, transaction = null, completePopulate = null;
+    const validPath = path => typeof path === 'string' && path.startsWith(root + '/') &&
+        path.slice(root.length + 1).split('/').every(part => part && part !== '.' && part !== '..') &&
+        !path.includes('\0');
+    const validTime = time => time instanceof Date && Number.isFinite(time.getTime());
+
+    function flush() {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        if (!ready || busy || !dirty) return;
+        dirty = false;
+        busy = true;
+        let completed = false;
+        function done(error) {
+            if (completed) return;
+            completed = true;
+            busy = false;
+            if (error) { dirty = true; warn(error); }
+            // Changes during a sync need another pass; a failed sync retries on
+            // the next change or lifecycle event, without a tight retry loop.
+            else if (dirty) schedule();
+        }
+        try { FS.syncfs(false, done); } catch (error) { done(error); }
+    }
+    function schedule() {
+        if (timer === null) timer = setTimeout(flush, 100);
+    }
+    function changed() {
+        if (!ready) return;
+        dirty = true;
+        schedule();
+    }
+    function track(node) {
+        node.node_ops = Object.assign({}, node.node_ops);
+        node.stream_ops = Object.assign({}, node.stream_ops);
+        for (const name of ['setattr', 'mknod', 'symlink', 'rename', 'unlink', 'rmdir']) {
+            const original = node.node_ops[name];
+            if (!original) continue;
+            node.node_ops[name] = function (...args) {
+                const result = original.apply(this, args);
+                if (name === 'mknod' || name === 'symlink') track(result);
+                changed();
+                return result;
+            };
+        }
+        for (const name of ['write', 'allocate', 'msync']) {
+            const original = node.stream_ops[name];
+            if (!original) continue;
+            node.stream_ops[name] = function (...args) {
+                const result = original.apply(this, args);
+                changed();
+                return result;
+            };
+        }
+        return node;
+    }
+
+    // Read one record at a time, validating storage before giving it to FS.
+    // A deadline bounds startup waiting (including a blocked IndexedDB open),
+    // not the amount of app data. Late callbacks cannot touch the live mount.
+    function populate(mount, callback) {
+        IDBFS.getDB(root, function (error, db) {
+            if (!loading) return;
+            if (error) { callback(error); return; }
+            try {
+                transaction = db.transaction([IDBFS.DB_STORE_NAME], 'readonly');
+                transaction.onerror = transaction.onabort = event => {
+                    event.preventDefault();
+                    if (loading) callback(transaction.error || new Error('Storage transaction aborted'));
+                };
+                transaction.oncomplete = () => { if (loading) callback(null); };
+                transaction.objectStore(IDBFS.DB_STORE_NAME).openCursor().onsuccess = event => {
+                    if (!loading) return;
+                    const cursor = event.target.result;
+                    if (!cursor) return;
+                    try {
+                        const path = cursor.primaryKey, entry = cursor.value;
+                        if (!validPath(path) || !entry || !validTime(entry.timestamp) ||
+                            !Number.isInteger(entry.mode) || entry.mode < 0 || entry.mode > 0xffff ||
+                            !(FS.isDir(entry.mode) || FS.isFile(entry.mode) || FS.isLink(entry.mode)) ||
+                            (FS.isFile(entry.mode) && (!ArrayBuffer.isView(entry.contents) || entry.contents instanceof DataView)) ||
+                            (FS.isLink(entry.mode) && typeof entry.link !== 'string')) {
+                            throw new Error('Invalid stored file');
+                        }
+                        // IDBFS can store signed or other typed arrays. Restore the
+                        // exact view bytes, including its offset and byte length.
+                        if (FS.isFile(entry.mode)) {
+                            entry.contents = new Uint8Array(entry.contents.buffer,
+                                entry.contents.byteOffset, entry.contents.byteLength);
+                        }
+                        // Do not follow stored symlinks when restoring child records.
+                        let parent = root;
+                        for (const part of path.slice(root.length + 1).split('/').slice(0, -1)) {
+                            parent += '/' + part;
+                            try {
+                                if (!FS.isDir(FS.lstat(parent).mode)) throw new Error('Invalid stored directory');
+                            } catch (caught) {
+                                if (caught.errno !== 44) throw caught; // ENOENT
+                                FS.mkdir(parent);
+                            }
+                        }
+                        IDBFS.storeLocalEntry(path, entry, failure => { if (failure) throw failure; });
+                        cursor.continue();
+                    } catch (caught) { callback(caught); }
+                };
+            } catch (caught) { callback(caught); }
+        });
+    }
+    const filesystem = {
+        mount: mount => track(IDBFS.mount(mount)),
+        syncfs: function (mount, populateFromStorage, callback) {
+            if (populateFromStorage) {
+                let completed = false;
+                completePopulate = error => {
+                    if (completed) return;
+                    completed = true;
+                    callback(error);
+                };
+                try { populate(mount, completePopulate); } catch (error) { completePopulate(error); }
+                return;
+            }
+            // Validate remote metadata too: another tab can change the database.
+            IDBFS.getLocalSet(mount, function (error, local) {
+                if (error) { callback(error); return; }
+                IDBFS.getRemoteSet(mount, function (failure, remote) {
+                    if (failure) { callback(failure); return; }
+                    try {
+                        for (const [path, entry] of Object.entries(remote.entries)) {
+                            if (!validPath(path) || !validTime(entry.timestamp)) throw new Error('Invalid stored file metadata');
+                        }
+                        IDBFS.reconcile(local, remote, callback);
+                    } catch (caught) { callback(caught); }
+                });
+            });
+        }
+    };
+    addRunDependency(dependency);
+    const deadline = setTimeout(() => {
+        const error = new Error('Initial storage load timed out');
+        if (completePopulate) completePopulate(error);
+        else finish(error);
+    }, 15000);
+    let mounted = false;
+    function finish(error) {
+        if (!loading) return;
+        loading = false;
+        clearTimeout(deadline);
+        if (error) {
+            warn(error);
+            if (transaction) { try { transaction.abort(); } catch (_) {} }
+            // Discard a partial restore and keep the stored database untouched.
+            // Failed storage is memory-only for this visit.
+            if (mounted) { FS.unmount(root); FS.mount(MEMFS, {}, root); }
+        } else {
+            ready = true;
+            if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'hidden') flush();
+            });
+            if (typeof window !== 'undefined') window.addEventListener('pagehide', flush);
+        }
+        removeRunDependency(dependency);
+    }
+    try {
+        FS.mkdirTree(root);
+        FS.mount(filesystem, {}, root);
+        mounted = true;
+        FS.syncfs(true, finish);
+    } catch (error) { finish(error); }
+});

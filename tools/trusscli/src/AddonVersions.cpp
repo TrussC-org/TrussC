@@ -33,10 +33,10 @@ Spec parse(const std::string& text) {
     return result;
 }
 
-static Json manifest(const fs::path& path) {
+static Json manifest(const fs::path& path, const std::string& addonName = {}) {
     // Bound (untrusted manifests): cap each file at 16 MiB before JSON parsing.
     auto data = fs::exists(path) ? Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024)) : Json::object();
-    if (path.filename() == "addon.json") manifestSchema::warn(data, path.string());
+    if (path.filename() == "addon.json") manifestSchema::warn(data, path.string(), addonName);
     return data;
 }
 
@@ -283,7 +283,7 @@ Paths resolve(const fs::path& project, const fs::path& trussc, bool fetch, const
         result[spec.name] = path.generic_string();
         Json meta = Json::object();
         try {
-            meta = manifest(path / "addon.json");
+            meta = manifest(path / "addon.json", spec.name);
             if (inspect && !meta.is_object()) meta = Json::object();
         } catch (const std::exception&) {
             if (!inspect) throw;

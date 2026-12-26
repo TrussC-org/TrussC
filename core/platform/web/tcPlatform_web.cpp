@@ -151,10 +151,16 @@ fs::path getExecutableDir() {
     return fs::path("/");
 }
 
-// User data / temp folders: the browser has no persistent file system here,
-// so both live in Emscripten's in-memory file system and are gone on reload.
+// The preRun IDBFS mount is loaded before main/setup. Temp remains in memory.
+EM_JS_DEPS(userDataRootDeps, "$stringToNewUTF8");
+EM_JS(char*, webUserDataRoot, (), {
+    return stringToNewUTF8(Module['trusscUserDataRoot']);
+});
 fs::path internal::platformUserDataRoot() {
-    return fs::path("/userdata");
+    char* root = webUserDataRoot();
+    fs::path result(root);
+    std::free(root);
+    return result;
 }
 
 fs::path internal::platformTempRoot() {
