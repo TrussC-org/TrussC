@@ -54061,7 +54061,12 @@ details.en = '''
 - Omit `path` or pass an empty path to get the root as `fs::path`; relative paths are joined to it, and absolute paths are returned unchanged. Use the same path for saving and reading back.
 - On macOS the default is `~/Library/Application Support/<bundle id>/`, using the executable name if no bundle ID exists. On Windows it is `%LOCALAPPDATA%/<app>/`, falling back to `%USERPROFILE%/AppData/Local/<app>/`; `<app>` is the executable name without `.exe`.
 - On Linux the default is `$XDG_DATA_HOME/<app>/`, or `~/.local/share/<app>/` when `XDG_DATA_HOME` is missing or relative; `<app>` is the executable name. Windows and Linux fall back to the temporary root if no user-data base can be found.
-- On iOS the default is the app's `Library/Application Support/`; on Android it is the app's internal files folder. On web it is in-memory `/userdata/` and disappears on reload.
+- On iOS the default is the app's `Library/Application Support/`; on Android it is the app's internal files folder. On Web it is `/userdata/<app-id>/`, restored from IndexedDB before `setup()`. Storage is best effort (private windows start empty, and the browser or user can clear it); failures log a warning and keep the app running with in-memory files. Use it for small settings and scores. The app ID is the hex-encoded CMake project name; the same origin plus the same name shares storage. No API guarantees browser storage durability.
+```cpp
+class tcApp : public tc::App {
+    void setup() override { tc::saveTextFile(tc::getUserDataPath("score.txt"), "42"); }
+};
+```
 - For this function and `getTempPath`, the default root is cached on first use and shared across the process. Root state is synchronized for calls from multiple threads.
 - For a relative or empty `path`, the root directory is created on first use, but subdirectories in `path` are not created. Creation errors are logged and the path is still returned; absolute paths bypass root initialization and creation.
 '''
@@ -54070,7 +54075,12 @@ details.ja = '''
 - `path` を省略するか空にするとルートを `fs::path` で返します。相対パスはその下につなげ、絶対パスはそのまま返します。保存と読み戻しには同じパスを使ってください。
 - macOS の既定値は `~/Library/Application Support/<bundle id>/` で、バンドル ID がない場合は実行ファイル名を使います。Windows は `%LOCALAPPDATA%/<app>/` で、取得できない場合は `%USERPROFILE%/AppData/Local/<app>/` を使います。`<app>` は `.exe` を除いた実行ファイル名です。
 - Linux の既定値は `$XDG_DATA_HOME/<app>/` で、`XDG_DATA_HOME` が未設定または相対パスの場合は `~/.local/share/<app>/` を使います。`<app>` は実行ファイル名です。Windows と Linux ではユーザーデータの基準フォルダを取得できない場合、一時フォルダのルートを使います。
-- iOS の既定値はアプリの `Library/Application Support/`、Android はアプリの内部ファイルフォルダです。web はメモリ上の `/userdata/` で、再読み込み時に消えます。
+- iOS の既定値はアプリの `Library/Application Support/`、Android はアプリの内部ファイルフォルダです。Web は `/userdata/<app-id>/` を使い、`setup()` の前に IndexedDB から復元します。保存はベストエフォートです（プライベートウィンドウは空から始まり、ブラウザやユーザーが消去できます）。失敗時は警告を出し、メモリ上のファイルで動作を続けます。小さな設定やスコアに使ってください。アプリ ID は CMake プロジェクト名の hex 表現で、同一 origin と同一名は保存領域を共有します。ブラウザでの保存を保証する API はありません。
+```cpp
+class tcApp : public tc::App {
+    void setup() override { tc::saveTextFile(tc::getUserDataPath("score.txt"), "42"); }
+};
+```
 - この関数と `getTempPath` は、既定のルートを初回使用時にキャッシュし、プロセス全体で共有します。ルートの状態は複数スレッドからの呼び出しに対して同期されます。
 - `path` が相対パスまたは空の場合、初回使用時にルートディレクトリを作成しますが、`path` 内のサブディレクトリは作成しません。作成エラーはログに記録し、パス自体は返します。絶対パスの場合はルートの初期化と作成を行いません。
 '''
@@ -54079,7 +54089,12 @@ details.ko = '''
 - `path`를 생략하거나 비우면 루트를 `fs::path`로 반환합니다. 상대 경로는 그 아래에 연결하고 절대 경로는 그대로 반환합니다. 저장과 다시 읽기에 같은 경로를 사용하세요.
 - macOS의 기본값은 `~/Library/Application Support/<bundle id>/`이며 번들 ID가 없으면 실행 파일 이름을 사용합니다. Windows는 `%LOCALAPPDATA%/<app>/`이며 얻을 수 없으면 `%USERPROFILE%/AppData/Local/<app>/`을 사용합니다. `<app>`은 `.exe`를 제외한 실행 파일 이름입니다.
 - Linux의 기본값은 `$XDG_DATA_HOME/<app>/`이며 `XDG_DATA_HOME`이 없거나 상대 경로이면 `~/.local/share/<app>/`을 사용합니다. `<app>`은 실행 파일 이름입니다. Windows와 Linux에서 사용자 데이터의 기준 폴더를 찾을 수 없으면 임시 루트를 사용합니다.
-- iOS의 기본값은 앱의 `Library/Application Support/`이며 Android는 앱의 내부 파일 폴더입니다. 웹에서는 메모리상의 `/userdata/`를 사용하며 새로고침하면 사라집니다.
+- iOS의 기본값은 앱의 `Library/Application Support/`이며 Android는 앱의 내부 파일 폴더입니다. 웹에서는 `/userdata/<app-id>/`를 사용하며 `setup()` 전에 IndexedDB에서 복원합니다. 저장은 최선형입니다(비공개 창은 빈 상태로 시작하고 브라우저나 사용자가 지울 수 있습니다). 실패하면 경고를 남기고 메모리상의 파일로 계속 실행합니다. 작은 설정과 점수에 사용하세요. 앱 ID는 CMake 프로젝트 이름의 hex 표현이며 같은 origin과 같은 이름은 저장소를 공유합니다. 브라우저 저장을 보장하는 API는 없습니다.
+```cpp
+class tcApp : public tc::App {
+    void setup() override { tc::saveTextFile(tc::getUserDataPath("score.txt"), "42"); }
+};
+```
 - 이 함수와 `getTempPath`는 기본 루트를 처음 사용할 때 캐시하고 프로세스 전체에서 공유합니다. 루트 상태는 여러 스레드의 호출에 대해 동기화됩니다.
 - `path`가 상대 경로이거나 비어 있으면 처음 사용할 때 루트 디렉터리를 생성하지만 `path`에 포함된 하위 디렉터리는 생성하지 않습니다. 생성 오류는 로그에 기록하며 경로 자체는 반환합니다. 절대 경로는 루트 초기화와 생성을 건너뜁니다.
 '''
