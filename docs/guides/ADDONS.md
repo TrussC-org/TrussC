@@ -696,12 +696,12 @@ events. Shapes use v3 ids; World supplies mouse drag helpers. See the
 
 ### tcxCurl
 
-HTTPS client using libcurl (FetchContent).
+HTTPS client using libcurl on desktop and JavaScript fetch with Asyncify on Web.
 
 **Features:**
 - HTTP/HTTPS GET, POST, PUT, DELETE
 - Header and body handling
-- Async requests
+- Synchronous requests (Web suspends through Asyncify)
 
 ### tcxGltf
 

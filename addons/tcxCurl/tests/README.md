@@ -77,3 +77,27 @@ on real same-origin and cross-origin hops. Verify the Java mirror and its use wi
 ```bash
 python3 addons/tcxCurl/tests/test_redirect_policy.py
 ```
+
+## Web fetch regression checks
+
+`node addons/tcxCurl/tests/test_web_fetch.js` (from the repository root) executes
+the actual Web bridge with real byte streams and mocked fetch, without a browser
+or network. It checks binary request bytes, multipart files, exact/over limits,
+tiny chunks, exposed metadata limits, timeout/fetch/allocation failures, cleanup,
+and detection of an existing Asyncify wait. Source checks guard option admission
+and the shared warning path for requests and uploads.
+
+`python3 addons/tcxCurl/tests/loopback_server.py --port 20885` starts the
+standard-library-only fixture on 127.0.0.1. Endpoints: `/200`, `/404`, `/redirect`,
+`/slow`, `/over-limit`, `/no-cors`, and `/echo` for POST/PUT/PATCH/DELETE.
+`--run <tests-curl-binary>` runs the native checks with an ephemeral port; the
+ordinary tests-curl lane also invokes this fixture. The server accepts at most
+1 MiB of request data.
+
+For the browser, serve example-curl on a different loopback port, open it with
+`?tcCurlLoopback=http://127.0.0.1:20885`, and press T. The example logs each
+result and a final `tcxCurl loopback PASS`. It covers the browser-only CORS
+failure, body overflow, multipart, timeout, nested Asyncify refusal and recovery.
+For requests and uploads, verbose alone succeeds with one Warning per call;
+custom CA certificates or disabled redirects reject with one Warning per call,
+including when verbose is also enabled.

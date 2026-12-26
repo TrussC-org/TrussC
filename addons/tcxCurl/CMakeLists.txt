@@ -30,7 +30,8 @@ target_include_directories(tcxCurl PUBLIC
 )
 
 if(EMSCRIPTEN)
-    # WASM: use Emscripten Fetch API
+    # Web: JavaScript streaming fetch, waited on through Asyncify
+    target_sources(tcxCurl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/tcxCurl_web.cpp)
     target_compile_definitions(tcxCurl PUBLIC TCX_HTTP_EMSCRIPTEN=1)
     target_link_options(tcxCurl PUBLIC -sFETCH=1)
 elseif(NOT WIN32)
