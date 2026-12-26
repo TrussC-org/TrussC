@@ -4,7 +4,7 @@
 // tcxCurl - HTTP client for TrussC
 // =============================================================================
 // Native: libcurl (macOS/Linux/Windows), Android: java.net.HttpURLConnection
-// via JNI, WASM: Emscripten Fetch API (TODO).
+// via JNI, Web: JavaScript fetch with Asyncify.
 //
 // The public API (curl::HttpClient / curl::HttpResponse) is the same on every backend so
 // consumers like tcxOpenStreetMap don't need any #ifdef. On Android there is
@@ -448,7 +448,7 @@ public:
     // ASCII whitespace is ignored. Values must not contain CR, LF or NUL.
     // An invalid header fails the request before anything is sent: statusCode 0,
     // empty body and response.error set. Names and values share one Warning per
-    // client on the first invalid-header request. The Web stub sends nothing.
+    // client on the first invalid-header request, including on Web.
     void addHeader(const std::string& key, const std::string& value) {
         // Overwrite if key already exists
         for (auto& h : headers_) {
@@ -478,8 +478,9 @@ public:
     void setTimeout(long seconds) { timeoutSeconds_ = seconds; }
 
     // Redirects are followed by default on every backend (v0.8 change); false
-    // returns the 3xx itself. The Web backend is still a stub.
-    // Follow at most 5 redirects, to http/https only, with no https->http downgrade.
+    // returns the 3xx itself on native; Web rejects this unsupported option.
+    // Native: at most 5 redirects, to http/https only, with no https->http downgrade.
+    // Web uses browser redirect and credential policies.
     // On a different origin (scheme, host, port, IPv6 zone), omit Authorization,
     // Proxy-Authorization, X-Api-Key, Api-Key, X-Auth-Token and Cookie for the
     // remaining hops of this request.
@@ -487,7 +488,7 @@ public:
 
     // Per-client response limit, default 64 MiB (67,108,864 bytes), for the whole
     // request including redirect hops and upload replies. Applies to decoded
-    // bytes and independently to wire bytes. No effect on the Web stub.
+    // bytes and independently to wire bytes on native. Web bounds the final decoded body.
     // Bound: a server controls response size. Exceeding the limit fails the whole
     // response: statusCode 0, empty body, error set; one first-loss Warning shared
     // across clients. Zero is ignored, preserving the limit, with a once Warning.
@@ -1037,19 +1038,7 @@ inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::s
 
 #elif defined(TCX_HTTP_EMSCRIPTEN)
 
-// TODO: Emscripten Fetch API implementation
-inline HttpResponse HttpClient::request(const std::string& method, const std::string& path,
-                                        const std::string& body, const std::string& contentType) {
-    HttpResponse response;
-    response.error = "Emscripten HTTP not yet implemented";
-    return response;
-}
-
-inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::string& filePath) {
-    HttpResponse response;
-    response.error = "Emscripten upload not yet implemented";
-    return response;
-}
+// Implementations live in src/tcxCurl_web.cpp (JavaScript fetch + Asyncify).
 
 #elif defined(TCX_HTTP_ANDROID)
 

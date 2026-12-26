@@ -1436,6 +1436,29 @@ static void testCaCertificate(const fs::path& dir, const string& python) {
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     printf("tcxCurl tests (%s)\n", curl_version());
+    if (argc == 3 && string(argv[1]) == "--web-loopback") {
+        tcx::curl::HttpClient http;
+        http.setBaseUrl(argv[2]);
+        auto response = http.get("/200");
+        check("loopback 200 body", response.statusCode == 200 && response.body == "tcxCurl loopback OK");
+        check("loopback 404", http.get("/404").statusCode == 404);
+        check("loopback redirect", http.get("/redirect").body == "tcxCurl loopback OK");
+        for (const auto* method : {"POST", "PUT", "PATCH", "DELETE"}) {
+            response = http.request(method, "/echo", string("a\0b", 3));
+            check(string("loopback ") + method, response.ok() && response.body == string("a\0b", 3));
+        }
+        http.setResponseLimit(131072);
+        response = http.get("/over-limit");
+        check("loopback body limit", response.statusCode == 0 && response.body.empty() &&
+            response.error == "HTTP response exceeded its memory limit");
+        http.setTimeout(1);
+        response = http.get("/slow");
+        check("loopback timeout", response.statusCode == 0 && !response.error.empty());
+        // Native has no CORS restriction; this endpoint fails only in browsers.
+        check("loopback no CORS header (native)", http.get("/no-cors").ok());
+        printf("tcxCurl loopback %s\n", g_failures ? "FAIL" : "PASS");
+        return g_failures ? 1 : 0;
+    }
     testHandlePool();
     testConcurrentHandlePool();
     testTlsOptions();
@@ -1451,11 +1474,6 @@ int main(int argc, char** argv) {
         return g_failures ? 1 : 0;
     }
 
-    if (run(string("openssl version > ") + kNull + " 2>&1") != 0) {
-        printf("  [SKIP] no openssl command on PATH: HTTPS handshake checks skipped\n");
-        fs::remove_all(dir);
-        return g_failures ? 1 : 0;
-    }
     string python;
     for (const char* name : {"python3", "python"}) {
         if (run(string(name) + " -c \"import ssl\" > " + kNull + " 2>&1") == 0) {
@@ -1469,6 +1487,14 @@ int main(int argc, char** argv) {
         return g_failures ? 1 : 0;
     }
 
+    const fs::path webFixture = fs::path(__FILE__).parent_path() / "../../tests/loopback_server.py";
+    check("Web loopback fixture (native)", run(python + " " + quoted(webFixture) +
+        " --run " + quoted(fs::absolute(argv[0]))) == 0);
+    if (run(string("openssl version > ") + kNull + " 2>&1") != 0) {
+        printf("  [SKIP] no openssl command on PATH: HTTPS handshake checks skipped\n");
+        fs::remove_all(dir);
+        return g_failures ? 1 : 0;
+    }
     testCaCertificate(dir, python);
     std::error_code ec;
     fs::remove_all(dir, ec);
