@@ -106,6 +106,7 @@ static vector<RegistryEntry> parseRegistry(const string& out) {
         for (const auto& a : data["addons"]) {
             RegistryEntry info;
             info.name        = a.value("name", "");
+            warnAddonPlatforms(a, info.name);
             info.owner       = a.value("owner", "");
             info.url         = a.value("url", "");
             info.bundled     = a.value("bundled", false);
@@ -503,11 +504,11 @@ Result refreshRegistry(const LogCallback& callback) {
     });
 }
 
-static Json readJson(const fs::path& path) {
+static Json readJson(const fs::path& path, const string& addonName = {}) {
     try {
         if (!fs::is_regular_file(path)) return Json::object();
         auto data = Json::parse(trusscVersion::readBounded(path, 16 * 1024 * 1024));
-        if (path.filename() == "addon.json") manifestSchema::warn(data, path.string());
+        if (path.filename() == "addon.json") manifestSchema::warn(data, path.string(), addonName);
         return data.is_object() ? data : Json::object();
     } catch (const exception&) {
         return Json::object();
@@ -613,7 +614,7 @@ vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
         entry.state = exists ? AddonEntry::State::Ready :
             (entry.kind == AddonEntry::Kind::External ? AddonEntry::State::NotDownloaded : AddonEntry::State::Missing);
         if (exists) {
-            auto meta = readJson(fs::path(entry.path) / "addon.json");
+            auto meta = readJson(fs::path(entry.path) / "addon.json", entry.name);
             if (meta.contains("description")) {
                 entry.description = meta.at("description").is_string() ? meta.at("description").get<string>() : "";
             }
@@ -633,14 +634,7 @@ vector<AddonEntry> listAddons(const string& project, const string& tcRoot) {
             if (ref.size() == 40 && trusscVersion::parse(ref).commit && entry.kind != AddonEntry::Kind::Local) entry.resolvedCommit = ref;
             else if (entry.kind != AddonEntry::Kind::Local && fs::is_directory(savedPath)) entry.resolvedCommit = trusscVersion::commitAt(savedPath);
         }
-#ifdef _WIN32
-        const string platform = "windows";
-#elif defined(__APPLE__)
-        const string platform = "macos";
-#else
-        const string platform = "linux";
-#endif
-        entry.supportedHere = entry.platforms.empty() || find(entry.platforms.begin(), entry.platforms.end(), platform) != entry.platforms.end();
+        entry.supportedHere = addonSupportsCurrentPlatform(entry.platforms);
         result.push_back(std::move(entry));
     }
     return result;
