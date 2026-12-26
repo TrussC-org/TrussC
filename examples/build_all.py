@@ -477,9 +477,9 @@ def find_examples(root_dir, exclude_addons=()):
             addon_path = os.path.join(addons_dir, addon)
             if os.path.isdir(addon_path):
                 for item in os.listdir(addon_path):
-                    if item.startswith("example-"):
+                    if item.startswith("example"):
                         example_path = os.path.join(addon_path, item)
-                        if os.path.exists(os.path.join(example_path, "src")):
+                        if os.path.isdir(os.path.join(example_path, "src")):
                             example_paths.append(example_path)
 
     return sorted(list(set(example_paths)))
@@ -1179,7 +1179,7 @@ def main():
     parser.add_argument('--web', action='store_true', help="Also build for WebAssembly")
     parser.add_argument('--web-only', action='store_true', help="Build for WebAssembly only (skip native build)")
     parser.add_argument('--test-only', action='store_true', help="Build ONLY AllFeaturesExample for quick CI check")
-    parser.add_argument('--one-per-addon', action='store_true', help="Build the first example-* of each bundled addon (per-addon dependency compile coverage)")
+    parser.add_argument('--one-per-addon', action='store_true', help="Build the first example* of each bundled addon (per-addon dependency compile coverage)")
     parser.add_argument('--addon-tests-only', action='store_true', help="Build AND RUN every addons/*/tests/ harness (console, non-zero exit fails). No-op if none exist. Harnesses with a daily-only marker are skipped unless --include-daily is given.")
     parser.add_argument('--exclude-addons', nargs='+', default=[], help="Skip named addons in example and addon-test discovery")
     parser.add_argument('--addons', nargs='+', help="With --addon-tests-only: select addon names instead of the full suite")
