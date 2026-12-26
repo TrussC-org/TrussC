@@ -1,0 +1,1 @@
+# Link-time wrappers count real native GL binds in this test binary only.

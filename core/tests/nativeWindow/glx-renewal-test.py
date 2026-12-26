@@ -69,6 +69,8 @@ static void _sapp_tc_x11_set_swapinterval(_sapp_tc_window_t*,int){}
 static _sapp_tc_window_t* _sapp_tc_lookup(sapp_tc_window h){auto*w=_sapp_tc.windows[0];return w&&h.id==w->win_id?w:nullptr;}
 using _sapp_tc_x11_surface_t=GLXDrawable;
 '''
+code += 'static bool _sapp_tc_process_exiting;\n'
+code += body('extern "C" void sapp_tc_set_process_exiting(') + '\n'
 code += '\n'.join(body(marker) for marker in (
     'static int _sapp_tc_x11_error_handler(',
     'static void _sapp_tc_x11_grab_error_handler(',
