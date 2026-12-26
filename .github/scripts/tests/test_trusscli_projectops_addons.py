@@ -27,6 +27,12 @@ class AddonOperationTests(unittest.TestCase):
             '#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 13\n'
             '#pragma GCC diagnostic ignored "-Wdangling-reference"\n#endif\n'
             'namespace tc { using Json = nlohmann::json; }\n', encoding="utf-8")
+        gui = (ROOT / "tools/trusscli/src/hub/main.cpp").read_text(encoding="utf-8")
+        picker_start = gui.index("            auto supported =")
+        picker_end = gui.index("            auto visible =", picker_start)
+        (scratch / "picker.h").write_text(
+            'inline bool pickerSupported(const projectOps::AddonEntry& entry) {\n' +
+            gui[picker_start:picker_end] + 'return supported(entry);\n}\n', encoding="utf-8")
         cls.driver = scratch / "driver"
         sources = ["ProjectAddons", "ProjectOps", "ProjectGenerator", "ProjectState",
                    "IdeHelper", "VsDetector", "AddonVersions", "TrussCVersion", "ProcessCapture"]
@@ -60,6 +66,76 @@ class AddonOperationTests(unittest.TestCase):
 
     def rows(self):
         return {entry["name"]: entry for entry in self.operate("list")}
+
+    def test_platform_names_and_hub_picker_share_support_rule(self):
+        (self.project / "addons.make").write_text("tcxBundled\n", encoding="utf-8")
+        metadata = self.source / "addons/tcxBundled/addon.json"
+        cases = [(None, True), ([], True), (["win"], False), (["osx"], False),
+                 (["imaginary"], False), (["Linux"], False)]
+        cases += [([name], name == versions.NATIVE)
+                  for name in ("macos", "windows", "linux", "web", "ios", "android")]
+        cases += [(["win", versions.NATIVE], True)]
+        for platforms, expected in cases:
+            with self.subTest(platforms=platforms):
+                data = {} if platforms is None else {"platforms": platforms}
+                metadata.write_text(json.dumps(data), encoding="utf-8")
+                row = self.rows()["tcxBundled"]
+                self.assertEqual(row["supported"], expected)
+                self.assertEqual(row["pickerSupported"], expected)
+        # A Pi's display name must never become a platform metadata token.
+        gui = (ROOT / "tools/trusscli/src/hub/main.cpp").read_text(encoding="utf-8")
+        picker = gui[gui.index("            auto supported ="):gui.index("            auto visible =")]
+        self.assertNotIn("graphicsPlatform", picker)
+        self.assertIn("addonSupportsCurrentPlatform", picker)
+
+    def test_cached_platform_metadata_uses_shared_rule_and_warns(self):
+        (self.project / "addons.make").write_text("alice/tcxAbsent@unfetched\n", encoding="utf-8")
+        self.env["GIT_ALLOW_PROTOCOL"] = ""
+        for data, expected, warning_count in (({}, True, 0), ({"platforms": []}, True, 0),
+                ({"platforms": [versions.NATIVE]}, True, 0), ({"platforms": ["win"]}, False, 1)):
+            with self.subTest(data=data):
+                entry = dict(data, name="tcxAbsent", owner="alice")
+                self.registry_path().write_text(json.dumps({"addons": [entry]}), encoding="utf-8")
+                result = self.operate("list-diagnostics")
+                row = result["rows"][0]
+                self.assertEqual(row["supported"], expected)
+                self.assertEqual(row["pickerSupported"], expected)
+                self.assertEqual(len(result["warnings"]), warning_count)
+                if warning_count:
+                    self.assertIn("tcxAbsent", result["warnings"][0])
+                    self.assertIn("'win'", result["warnings"][0])
+
+    def test_local_override_warning_uses_addon_name(self):
+        local = self.base / "arbitrary-checkout-directory"
+        local.mkdir()
+        (local / "addon.json").write_text('{"platforms": ["win"]}', encoding="utf-8")
+        (self.project / "addons.make").write_text("tcxBundled\n", encoding="utf-8")
+        presets = self.project / "CMakePresets.json"
+        data = json.loads(presets.read_text(encoding="utf-8"))
+        data["vendor"]["trussc"]["addonLocalPaths"] = {"tcxBundled": str(local)}
+        presets.write_text(json.dumps(data), encoding="utf-8")
+        result = self.operate("list-diagnostics")
+        self.assertEqual(len(result["warnings"]), 1)
+        self.assertIn("tcxBundled", result["warnings"][0])
+        self.assertNotIn("arbitrary-checkout-directory", result["warnings"][0])
+
+    def test_unknown_platform_warning_once_per_addon_per_command(self):
+        (self.project / "addons.make").write_text("tcxBundled\n", encoding="utf-8")
+        metadata = self.source / "addons/tcxBundled/addon.json"
+        metadata.write_text(json.dumps({"platforms": ["win", "osx"]}), encoding="utf-8")
+        for _ in range(2):
+            result = self.operate("list-diagnostics")
+            self.assertFalse(result["rows"][0]["supported"])
+            self.assertEqual(len(result["warnings"]), 1, result)
+            warning = result["warnings"][0]
+            for part in ("tcxBundled", "'win'", "'osx'",
+                         "accepted names: macos, windows, linux, web, ios, android"):
+                self.assertIn(part, warning)
+        for data in ({}, {"platforms": []}, {"platforms": [versions.NATIVE]}):
+            metadata.write_text(json.dumps(data), encoding="utf-8")
+            result = self.operate("list-diagnostics")
+            self.assertTrue(result["rows"][0]["supported"])
+            self.assertEqual(result["warnings"], [])
 
     def test_can_pull_addon_checks_git_marker_and_missing_folder(self):
         clone = self.source / "addons/tcxClone"

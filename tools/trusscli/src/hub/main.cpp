@@ -2377,7 +2377,7 @@ class HubApp : public App {
             const float footer = ImGui::GetFrameHeightWithSpacing();
             ImGui::BeginChild("##picker-list", ImVec2(0, (std::max)(40.0f, ImGui::GetContentRegionAvail().y - footer)));
             auto supported = [&](const auto& entry) {
-                return entry.platforms.empty() || std::any_of(entry.platforms.begin(), entry.platforms.end(), [&](const auto& platform) { return lower(platform) == lower(graphicsPlatform()); });
+                return projectOps::addonSupportsCurrentPlatform(entry.platforms);
             };
             auto visible = [&](const auto& entry) {
                 return lower(entry.name + " " + entry.description).find(lower(addonSearch)) != std::string::npos && (showUnsupported || supported(entry));
