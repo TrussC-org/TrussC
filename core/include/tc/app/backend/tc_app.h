@@ -7259,7 +7259,7 @@ SOKOL_API_IMPL void sapp_html5_fetch_dropped_file(const sapp_html5_fetch_request
                 request->buffer.size,
                 request->user_data,
                 _SAPP_TC_MAX_DROP_CONTENT_SIZE,
-                _SAPP_TC_MAX_DROP_READERS);
+                _SAPP_TC_MAX_DROP_READERS, 0);
         }
     #else
         (void)request;
@@ -15906,7 +15906,7 @@ SOKOL_API_IMPL void sapp_html5_fetch_dropped_file(const sapp_html5_fetch_request
                 request->buffer.size,
                 request->user_data,
                 _SAPP_TC_MAX_DROP_CONTENT_SIZE,
-                _SAPP_TC_MAX_DROP_READERS);
+                _SAPP_TC_MAX_DROP_READERS, 0);
         }
     #else
         (void)request;
@@ -16891,6 +16891,20 @@ EMSCRIPTEN_KEEPALIVE void _sapp_tc_emsc_invoke_fetch_cb(int index, int success, 
     callback(&response);
 }
 
+// [TrussC] Runtime copies report one warning with the filename and limit.
+EMSCRIPTEN_KEEPALIVE void _sapp_tc_emsc_invoke_drop_fetch_cb(int index, int success, int error_code, _sapp_tc_html5_fetch_callback callback, uint32_t fetched_size, void* buf_ptr, uint32_t buf_size, void* user_data) {
+    sapp_html5_fetch_response response = {};
+    response.succeeded = (0 != success);
+    response.error_code = (sapp_html5_fetch_error)error_code;
+    response.file_index = index;
+    response.data.ptr = buf_ptr;
+    response.data.size = fetched_size;
+    response.buffer.ptr = buf_ptr;
+    response.buffer.size = buf_size;
+    response.user_data = user_data;
+    callback(&response);
+}
+
 // will be called after the request/exitFullscreen promise rejects
 // to restore the _sapp_tc.fullscreen flag to the actual fullscreen state
 EMSCRIPTEN_KEEPALIVE void _sapp_tc_emsc_set_fullscreen_flag(int f) {
@@ -17008,9 +17022,11 @@ EM_JS(double, _sapp_tc_js_dropped_file_size, (int index), {
     }
 })
 
-EM_JS(void, _sapp_tc_js_fetch_dropped_file, (int index, _sapp_tc_html5_fetch_callback callback, void* buf_ptr, uint32_t buf_size, void* user_data, uint32_t max_content_size, int max_readers), {
+EM_JS(void, _sapp_tc_js_fetch_dropped_file, (int index, _sapp_tc_html5_fetch_callback callback, void* buf_ptr, uint32_t buf_size, void* user_data, uint32_t max_content_size, int max_readers, const void* source), {
     buf_size = buf_size >>> 0;
-    const files = Module.sokol_dropped_files;
+    // [TrussC] A runtime drop retains its File objects while queued behind older drops.
+    const files = source ? Module.trussc_drop_sources.get(source) : Module.sokol_dropped_files;
+    const invoke = source ? __sapp_tc_emsc_invoke_drop_fetch_cb : __sapp_tc_emsc_invoke_fetch_cb;
     const file = files && files[index];
     const active = Module.sokol_active_drop_readers || 0;
     let error = 0;
@@ -17022,7 +17038,7 @@ EM_JS(void, _sapp_tc_js_fetch_dropped_file, (int index, _sapp_tc_html5_fetch_cal
         error = 2; // SAPP_HTML5_FETCH_ERROR_OTHER
     }
     if (error !== 0) {
-        __sapp_tc_emsc_invoke_fetch_cb(index, 0, error, callback, 0, buf_ptr, buf_size, user_data);
+        invoke(index, 0, error, callback, 0, buf_ptr, buf_size, user_data);
         return;
     }
     // The pending set also identifies this run; retained handlers cannot affect a later run.
@@ -17054,7 +17070,7 @@ EM_JS(void, _sapp_tc_js_fetch_dropped_file, (int index, _sapp_tc_html5_fetch_cal
         if ((Module.sokol_pending_drop_readers !== pending) || !release()) {
             return;
         }
-        __sapp_tc_emsc_invoke_fetch_cb(index, success, error_code, callback, size, buf_ptr, buf_size, user_data);
+        invoke(index, success, error_code, callback, size, buf_ptr, buf_size, user_data);
     };
     pending.add(cancel);
     try {
@@ -17079,6 +17095,13 @@ EM_JS(void, _sapp_tc_js_fetch_dropped_file, (int index, _sapp_tc_html5_fetch_cal
         finish(0, 2, 0); // SAPP_HTML5_FETCH_ERROR_OTHER
     }
 })
+
+// [TrussC] Private runtime bridge; no public API or change to direct fetch callers.
+extern "C" void tc_fetch_web_drop_snapshot(const sapp_html5_fetch_request* request, const void* source) {
+    _sapp_tc_js_fetch_dropped_file(request->dropped_file_index, request->callback,
+        (void*)request->buffer.ptr, request->buffer.size, request->user_data,
+        _SAPP_TC_MAX_DROP_CONTENT_SIZE, _SAPP_TC_MAX_DROP_READERS, source);
+}
 
 EM_JS(void, _sapp_tc_js_cancel_dropped_file_reads, (void), {
     const pending = Module.sokol_pending_drop_readers;
@@ -18518,7 +18541,7 @@ SOKOL_API_IMPL void sapp_html5_fetch_dropped_file(const sapp_html5_fetch_request
                 request->buffer.size,
                 request->user_data,
                 _SAPP_TC_MAX_DROP_CONTENT_SIZE,
-                _SAPP_TC_MAX_DROP_READERS);
+                _SAPP_TC_MAX_DROP_READERS, 0);
         }
     #else
         (void)request;

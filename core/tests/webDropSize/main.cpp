@@ -26,7 +26,7 @@ static void _sapp_tc_emsc_invoke_fetch_cb(int, int, int, _sapp_tc_html5_fetch_ca
     uint32_t, void*, uint32_t, void*);
 static void _sapp_tc_js_fetch_dropped_file(int index,
     void (*callback)(const sapp_html5_fetch_response*), void* buffer,
-    uint32_t capacity, void* user, uint32_t = 0, int = 0) {
+    uint32_t capacity, void* user, uint32_t = 0, int = 0, const void* = nullptr) {
     ++readers;
     pending = {index, callback, {buffer, capacity}, user};
 }
@@ -97,6 +97,15 @@ EM_JS(void, finishTwice, (), {
     onload(event);
 });
 EM_JS(void, setThrow, (int mode), { Module.testThrow = mode; });
+EM_JS(void, installSnapshot, (const void* source), {
+    Module.trussc_drop_sources = new Map([[source, Array.from({length: 6}, () => ({size: 4}))]]);
+    Module.sokol_dropped_files = [{size: 100}]; // A later native drop replaces the live list.
+});
+EM_JS(int, snapshotReaderMatches, (const void* source, int index), {
+    return Module.testReaders[Module.testReaders.length - 1].file === Module.trussc_drop_sources.get(source)[index];
+});
+EM_JS(void, releaseSnapshot, (const void* source), { Module.trussc_drop_sources.delete(source); });
+
 EM_JS(void, finishAll, (), {
     for (const reader of Module.testReaders) {
         if (reader.onerror) reader.onerror();
@@ -283,6 +292,30 @@ int main() {
     before = callbacks;
     finishRead(5);
     check("empty file completes successfully", callbacks == before + 1 && last.succeeded && last.data.size == 0);
+
+    // The runtime's private snapshot route preserves the original File objects,
+    // including entries beyond the active-reader count and live native path count.
+    const void* source = &user;
+    installSnapshot(source);
+    request.callback = receive;
+    for (int index = 0; index < 6; ++index) {
+        request.dropped_file_index = index;
+        before = callbacks;
+        tc_fetch_web_drop_snapshot(&request, source);
+        check("snapshot fetch retains original File after another drop",
+            snapshotReaderMatches(source, index) && callbacks == before);
+        finishRead(0);
+        check("sequential snapshot entry completes", callbacks == before + 1 && last.succeeded);
+    }
+    const int quietWarnings = warnings;
+    setThrow(1);
+    before = callbacks;
+    tc_fetch_web_drop_snapshot(&request, source);
+    check("snapshot error reaches runtime without duplicate backend warning",
+        callbacks == before + 1 && !last.succeeded && warnings == quietWarnings);
+    setThrow(0);
+    releaseSnapshot(source);
+    request.dropped_file_index = 0;
 
     // Exercise the actual quit frame and C state teardown, then reuse this Web module.
     setFile(4);

@@ -3481,7 +3481,7 @@ void App::audioIn(const AudioInBuffer & buf)  // Called inline on the native cap
 void App::audioOut(AudioOutBuffer & buf)  // Called on the audio thread once per device buffer, so you can add your own sound to the output.
 void App::charInput(const CharEventArgs & e)  // Called for one typed character in this Window.
 void App::exit()  // Called once when the App ends, right before cleanup().
-void App::filesDropped(const DragDropEventArgs & e) [+1]  // Receives dropped filesystem paths and position in this Window; Web supplies file names.
+void App::filesDropped(const DragDropEventArgs & e) [+1]  // Receives readable dropped filesystem paths and position in this Window; Web copies files asynchronously.
 Window * App::getWindow() const  // Returns the window this App is attached to, or nullptr.
 bool App::isExitRequested() const ⚠️deprecated  // Returns whether the deprecated requestExit() has been called on this App.
 void App::keyPressed(const KeyEventArgs & e) [+1]  // Called when a key is pressed, and again on each auto-repeat while it is held.
@@ -3791,7 +3791,7 @@ void ComputeShader::setUniform(int slot, float value) [+9]  // Copies an entire 
 ```cpp
 ```
 
-### DragDropEventArgs — Stores copied filesystem paths for dropped files; Web supplies browser file names.
+### DragDropEventArgs — Stores readable filesystem paths for dropped files; Web supplies paths to in-memory copies.
 
 ```cpp
 ```
