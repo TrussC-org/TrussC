@@ -57,7 +57,7 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}
+    {"indexedVertices", 0}, {"fontLineHeightEm", 0}
 };
 int failures = 0;
 bool completed = false;
@@ -172,6 +172,7 @@ class RegressionApp : public App {
     EventListener after_, afterUi_;
     Json samples_ = Json::object();
     Json scissorEvidence_ = Json::object();
+    std::array<tc::Font, 3> lineHeightFonts_;
     size_t scene_ = 0;
     int phase_ = 0, variant_ = 0, settleFrames_ = 0;
     int logicalW_ = 256, logicalH_ = 192;
@@ -254,6 +255,13 @@ class RegressionApp : public App {
         endShadowPass();
     }
     void drawScene(float w, float h, bool offscreen) {
+        if (is("fontLineHeightEm")) {
+            setColor(1, 1, 1);
+            for (int i = 0; i < 3; ++i)
+                lineHeightFonts_[i].drawString("A\nA", 24.f + 72.f * i, 32,
+                                              Direction::Left, Direction::Baseline);
+            return;
+        }
         if (is("pushShaderDraws")) {
             // Small #1825 sketch: identical probes on the window and an Fbo.
             setColor(1,1,1);
@@ -462,6 +470,18 @@ class RegressionApp : public App {
         const std::string label = name() + (offscreen ? ".fbo" : ".screen");
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
+        if (is("fontLineHeightEm")) {
+            for (int i = 0; i < 3; ++i) {
+                const float x = 27.f + 72.f * i;
+                const float pitch = i == 2 ? 72.f : 36.f;
+                expect(px, offscreen, label+" first baseline "+std::to_string(i), x, 29,
+                       {255,255,255,255}, s, 0);
+                expect(px, offscreen, label+" em second baseline "+std::to_string(i), x, 26+pitch,
+                       {255,255,255,255}, s, 0);
+                expect(px, offscreen, label+" default spacing absent "+std::to_string(i), x, 29+pitch/2,
+                       {0,0,0,255}, s, 0);
+            }
+        }
         assertFollowupScene(px, offscreen, label, s);
         assertLightScene(px, offscreen, label, s);
         if (is("defaultDepth")) {
@@ -856,6 +876,15 @@ public:
         receiver_ = createPlane(160,112);
         light_.setShadowArea(Vec3(128,96,0),128);
         camera_.setDistance(180);
+        const auto lineHeightFixture = fs::path(__FILE__).parent_path() / "../../renderTargetState/src/fixture.ttf";
+        lineHeightFonts_[0].setLineHeightEm(2.f);
+        for (auto& font : lineHeightFonts_) {
+            font.setGridFit(false);
+            check("line height fixture loads", bool(font.load(lineHeightFixture, 18)));
+        }
+        lineHeightFonts_[1].setLineHeightEm(2.f);
+        lineHeightFonts_[2].setLineHeightEm(2.f);
+        check("line height fixture reloads", bool(lineHeightFonts_[2].load(lineHeightFixture, 36)));
         setupFollowupScenes();
         setupNormalScenes();
         prepare();

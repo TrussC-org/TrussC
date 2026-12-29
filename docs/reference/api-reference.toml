@@ -12104,19 +12104,25 @@ description.en = "Returns the current line spacing."
 description.ja = "現在の行送りを返す。"
 description.ko = "현재 줄 간격을 반환한다."
 details.en = '''
-- Returns the custom line height when it is positive; otherwise returns `getDefaultLineHeight()`.
-- A positive custom value is returned even when no font is loaded; without a positive override or loaded font, the result is zero.
+- Returns the effective spacing in logical pixels: a positive pixel setting, or the current `getDefaultLineHeight()` multiplied by the stored positive em setting; otherwise returns the default.
+- A positive pixel setting is returned even when no font is loaded; an em setting needs a loaded font and returns zero until then. See `Font::setLineHeightEm` for usage.
 - Controls row spacing in horizontal writing and column spacing in vertical writing; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
-- 明示的に設定した行の高さが正なら、その値を返します。それ以外は `getDefaultLineHeight()` を返します。
-- 正の設定値はフォントが未読み込みでも返します。正の設定値も読み込み済みフォントもなければ、結果は 0 です。
+- 実際に使う間隔を論理ピクセル単位で返します。正のピクセル指定値、または現在の `getDefaultLineHeight()` に保存済みの正の倍率を掛けた値です。それ以外は既定値を返します。
+- 正のピクセル指定値はフォント未読み込みでも返します。倍率指定では読み込み済みフォントが必要で、それまでは 0 を返します。使用例は `Font::setLineHeightEm` を参照してください。
 - 横書きでは行の間隔、縦書きでは列の間隔を制御します。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
-- 사용자 지정 줄 높이가 양수이면 그 값을 반환하고, 그렇지 않으면 `getDefaultLineHeight()`를 반환합니다.
-- 양수인 사용자 지정 값은 폰트가 로드되지 않았어도 반환합니다. 양수인 설정값도 로드된 폰트도 없으면 결과는 0입니다.
+- 실제 간격을 논리 픽셀 단위로 반환합니다. 양수인 픽셀 설정값 또는 현재 `getDefaultLineHeight()`에 저장된 양수 배수를 곱한 값이며, 그 외에는 기본값을 반환합니다.
+- 양수인 픽셀 설정값은 폰트가 로드되지 않았어도 반환합니다. 배수 설정에는 로드된 폰트가 필요하며 그때까지 0을 반환합니다. 사용 예는 `Font::setLineHeightEm`를 참조하세요.
 - 가로쓰기에서는 행 간격, 세로쓰기에서는 열 간격을 제어합니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+'''
+
+snippet = '''
+void tcApp::setup() {
+    Font font; font.setLineHeightEm(1.5f); font.load(TC_FONT_SANS, 24);
+}
 '''
 
 ["Font::getLoadedGlyphCount"]
@@ -12425,15 +12431,15 @@ description.en = "Restores the font's default line spacing."
 description.ja = "行間隔をフォントの既定値に戻す。"
 description.ko = "줄 간격을 폰트 기본값으로 되돌린다."
 details.en = '''
-- Clears the custom line height so `getLineHeight()` uses the loaded font's default, or returns 0 when no font is loaded.
+- Clears both pixel and multiplier settings so `getLineHeight()` uses the loaded font's default, or returns 0 when no font is loaded.
 - This spacing separates baselines in horizontal text and columns in vertical text; see `Font::setLineHeight`.
 '''
 details.ja = '''
-- 行の高さの指定を解除し、`getLineHeight()` が読み込み済みフォントの既定値を使うようにします。未読み込みの場合は 0 を返します。
+- ピクセル指定と倍率指定を両方解除し、`getLineHeight()` が読み込み済みフォントの既定値を使うようにします。未読み込みの場合は 0 を返します。
 - この間隔は横書きではベースライン間、縦書きでは列間に使います。`Font::setLineHeight` を参照してください。
 '''
 details.ko = '''
-- 사용자 지정 줄 높이를 해제하여 `getLineHeight()`가 로드된 폰트의 기본값을 사용하도록 합니다. 로드되지 않았으면 0을 반환합니다.
+- 픽셀 및 배수 설정을 모두 해제하여 `getLineHeight()`가 로드된 폰트의 기본값을 사용하도록 합니다. 로드되지 않았으면 0을 반환합니다.
 - 이 간격은 가로쓰기에서는 베이스라인 사이에, 세로쓰기에서는 열 사이에 사용합니다. `Font::setLineHeight`를 참조하세요.
 '''
 
@@ -12542,19 +12548,27 @@ description.en = "Sets line spacing as a multiple of the font's default line hei
 description.ja = "フォントの既定の行の高さに対する倍率で行間隔を設定する。"
 description.ko = "폰트 기본 줄 높이의 배수로 줄 간격을 설정한다."
 details.en = '''
-- Stores `getDefaultLineHeight() * multiplier` as a fixed logical-pixel value: `1.0f` uses the current default and `1.5f` uses 1.5 times that height. This is a multiple of default line height, not font size.
-- The multiplier is not retained or reapplied after loading another font. Calling before a font is loaded stores 0; a nonpositive result uses the default.
+- Stores the multiplier and resolves it against `getDefaultLineHeight()` when the spacing is read, so it works before `load()` and follows the current font after reloading at another size.
+- `1.0f` uses the default line height and `1.5f` uses 1.5 times that height; this multiplies default line height rather than font size. A nonpositive multiplier selects the default; without a loaded font the effective height is 0.
+- `setLineHeight(pixels)` and `setLineHeightEm(multiplier)` set the same spacing: the last call wins, and `resetLineHeight()` clears both settings.
 - Horizontal and vertical spacing behavior is described in `Font::setLineHeight`.
 '''
 details.ja = '''
-- `getDefaultLineHeight() * multiplier` を固定の論理ピクセル値として保存します。`1.0f` は現在の既定値、`1.5f` はその 1.5 倍です。フォントサイズではなく、既定の行の高さに対する倍率です。
-- 倍率自体は保持せず、別のフォントを読み込んでも再計算しません。フォントの読み込み前に呼ぶと 0 を保存します。計算結果が 0 以下の場合は既定値を使います。
+- 倍率を保存し、間隔を取得するときに `getDefaultLineHeight()` に掛けます。`load()` 前でも設定でき、別サイズで読み直すと現在のフォントの行の高さに追従します。
+- `1.0f` は既定の行の高さ、`1.5f` はその 1.5 倍です。フォントサイズではなく既定の行の高さに対する倍率です。0 以下の倍率は既定値を選び、フォント未読み込み時の実際の高さは 0 です。
+- `setLineHeight(pixels)` と `setLineHeightEm(multiplier)` は同じ間隔を設定し、最後の呼び出しが優先され、`resetLineHeight()` は両方の設定を解除します。
 - 横書きと縦書きでの間隔の扱いは `Font::setLineHeight` を参照してください。
 '''
 details.ko = '''
-- `getDefaultLineHeight() * multiplier`를 고정된 논리 픽셀 값으로 저장합니다. `1.0f`는 현재 기본값, `1.5f`는 그 높이의 1.5배입니다. 폰트 크기가 아니라 기본 줄 높이에 대한 배수입니다.
-- 배수 자체는 보관하지 않으며 다른 폰트를 로드해도 다시 계산하지 않습니다. 폰트를 로드하기 전에 호출하면 0을 저장합니다. 계산 결과가 0 이하이면 기본값을 사용합니다.
+- 배수를 저장하고 간격을 읽을 때 `getDefaultLineHeight()`에 곱하므로 `load()` 전에 설정할 수 있고 다른 크기로 다시 로드하면 현재 폰트의 줄 높이를 따릅니다.
+- `1.0f`는 기본 줄 높이, `1.5f`는 그 높이의 1.5배입니다. 폰트 크기가 아니라 기본 줄 높이에 대한 배수입니다. 0 이하의 배수는 기본값을 선택하며 폰트를 로드하지 않으면 실제 높이는 0입니다.
+- `setLineHeight(pixels)`와 `setLineHeightEm(multiplier)`는 같은 간격을 설정하며 마지막 호출이 우선하고 `resetLineHeight()`는 두 설정을 모두 해제합니다.
 - 가로쓰기와 세로쓰기의 간격 동작은 `Font::setLineHeight`를 참조하세요.
+'''
+snippet = '''
+void tcApp::setup() {
+    Font font; font.setLineHeightEm(1.5f); font.load(TC_FONT_SANS, 24);
+}
 '''
 
 ["Font::setMaxLineLength"]

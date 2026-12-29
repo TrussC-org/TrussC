@@ -162,3 +162,8 @@ checkerboard of a UInt16 buffer and a UInt32 buffer whose indices carry +65536.
 Exact pixels check each instance's color, the UInt32 cells' blue marker and the
 black gaps. It is the last scene, so it is reported as `NEW` against bases
 recorded before it and leaves the existing captures unchanged.
+
+`fontLineHeightEm` (#1925) draws the synthetic triangle font with a multiplier
+set before loading, after loading, and before reloading at twice the size.
+Exact white and black probes check both baselines and the absence of default
+spacing on the screen and Fbo. It adds two captures; existing scenes are unchanged.
