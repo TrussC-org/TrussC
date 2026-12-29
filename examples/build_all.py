@@ -15,6 +15,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/scripts"))
 from check_build_warnings import run_build
 from core_test_shards import assign_shards
+from run_example_self_checks import discover_examples as discover_self_check_examples
 
 # =============================================================================
 # Configuration & Constants
@@ -1106,6 +1107,40 @@ def run_test_suite(tests, label, pg_bin, platform_info, args, builder=build_and_
     Colors.print(f"{label.capitalize()} tests completed." if skipped else f"All {label} tests passed!", Colors.GREEN)
     return 0
 
+def clean_example_builds(example_dir, platform_info, args, keep_binary=False):
+    # Keep self-check binaries and source data in bin/, and shared core/dependency
+    # caches for subsequent projects. Preserve build-directory symlinks too.
+    example = Path(example_dir)
+    outputs = []
+    if not args.web_only and not keep_binary:
+        suffix = {'windows': '.exe', 'macos': '.app'}.get(platform_info['os'], '')
+        outputs.extend(example / 'bin' / (name + suffix)
+                       for name in (example.name, example.name + '_debug'))
+        if platform_info['os'] == 'windows':
+            outputs.extend(example / 'bin' / (example.name + suffix) for suffix in ('.pdb', '.ilk'))
+        elif platform_info['os'] == 'macos':
+            outputs.append(example / 'bin' / (example.name + '.app.dSYM'))
+    if args.web:
+        outputs.extend(example / 'bin' / (example.name + suffix)
+                       for suffix in ('.html', '.js', '.wasm', '.data', '.worker.js', '.js.map', '.wasm.map'))
+    for output in outputs:
+        if output.is_dir() and not output.is_symlink():
+            shutil.rmtree(output)
+        elif output.exists() or output.is_symlink():
+            output.unlink()
+    directories = [] if args.web_only else [platform_info['build_dir']]
+    if args.web:
+        directories.append('build-web')
+    for name in directories:
+        directory = Path(example_dir) / name
+        if directory.is_dir():
+            for child in directory.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+
+
 def build_example(example_dir, example_name, pg_bin, platform_info, args):
     # trusscli update + native and/or web configure + build of one example.
     # Returns the stage that failed, or None.
@@ -1176,6 +1211,7 @@ def main():
     configure_output()
     parser = argparse.ArgumentParser(description="TrussC Batch Build Script")
     parser.add_argument('--clean', action='store_true', help="Clean build directories before building")
+    parser.add_argument('--clean-after-build', action='store_true', help="Remove each example's CMake build output and generated binaries after its build attempt to limit disk use; keep self-check binaries, source data and shared caches. Default: keep build output.")
     parser.add_argument('--web', action='store_true', help="Also build for WebAssembly")
     parser.add_argument('--web-only', action='store_true', help="Build for WebAssembly only (skip native build)")
     parser.add_argument('--test-only', action='store_true', help="Build ONLY AllFeaturesExample for quick CI check")
@@ -1382,6 +1418,8 @@ def main():
     success_count = 0
     failed_count = 0
     failed_list = []
+    self_check_examples = {str(path) for path in discover_self_check_examples(ROOT_DIR)} \
+        if args.clean_after_build and not args.web_only else set()
     progress = None
     if not args.verbose:
         progress = Progress(f"Building {total} examples")
@@ -1397,7 +1435,12 @@ def main():
             Colors.print(f"[{i+1}/{total}] Updating & Building: {example_name}", Colors.YELLOW)
 
         with unit_log(example_dir, ".web" if args.web_only else ""):
-            stage = build_example(example_dir, example_name, pg_bin, platform_info, args)
+            try:
+                stage = build_example(example_dir, example_name, pg_bin, platform_info, args)
+            finally:
+                if args.clean_after_build:
+                    clean_example_builds(example_dir, platform_info, args,
+                                         keep_binary=example_dir in self_check_examples)
         if stage:
             failed_count += 1
             failed_list.append(f"{example_name} ({stage})")
