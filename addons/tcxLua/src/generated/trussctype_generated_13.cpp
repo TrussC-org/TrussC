@@ -230,8 +230,7 @@ void tcxLuaGenShard_13(const std::shared_ptr<sol::state>& lua) {
         "AccessDenied", sol::var(trussc::SaveError::AccessDenied),
         "NoSpace", sol::var(trussc::SaveError::NoSpace),
         "WriteFailed", sol::var(trussc::SaveError::WriteFailed),
-        "Unknown", sol::var(trussc::SaveError::Unknown),
-        "WindowMinimized", sol::var(trussc::SaveError::WindowMinimized));
+        "Unknown", sol::var(trussc::SaveError::Unknown));
 #if (defined(__APPLE__) && (!defined(TARGET_OS_IPHONE) || !TARGET_OS_IPHONE)) || defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__ANDROID__)
     {
         auto constructors = tcxLuaConstructors<trussc::Serial

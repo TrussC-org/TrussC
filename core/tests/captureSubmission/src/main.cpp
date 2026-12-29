@@ -87,10 +87,10 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     sandbox = fs::absolute("screenshot-smoke");
     fs::remove_all(sandbox);
     fs::create_directories(sandbox);
-    // After the run ends, teardown cancellation is reported by Error instead
+    // After the run ends, teardown cancellation is reported by Warning instead
     // of delivering another screenshot completion to the app.
     exitLog = getLogger().onLog.listen([](LogEventArgs& args) {
-        if (args.level == LogLevel::Error &&
+        if (args.level == LogLevel::Warning &&
             args.message.find((sandbox / "exit.png").string()) != string::npos)
             exitWriteFailed = true;
     });

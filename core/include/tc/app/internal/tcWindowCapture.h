@@ -1,5 +1,4 @@
 #pragma once
-#include "tc/utils/tcSaveResult.h"
 #include <array>
 #include <functional>
 #include <memory>
@@ -34,7 +33,6 @@ struct WindowCaptureRequest {
     int width = 0;
     bool done = false;
     bool waitWhileHidden = false;
-    SaveError failure = SaveError::WriteFailed;
     std::function<void(std::shared_ptr<WindowCaptureBuffer>)> completed;
     std::shared_ptr<WindowCaptureBuffer> image;
     std::shared_ptr<void> admission;

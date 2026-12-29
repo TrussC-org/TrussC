@@ -104,19 +104,18 @@ bool windowCaptureMinimized(const WindowContext& ctx) {
 void failWindowCaptures(WindowContext& ctx, bool includeWaiting) noexcept {
     auto& queue = ctx.windowCaptures;
     TeardownSteps steps;
-    // Minimize rejects even app requests that otherwise wait while hidden.
-    const bool minimized = !includeWaiting && windowCaptureMinimized(ctx);
-    auto fail = [&](WindowCaptureRequest& request) {
-        if (minimized) request.failure = SaveError::WindowMinimized;
-        finishWindowCapture(request);
-    };
+    includeWaiting |= ctx.hostWindow && WindowRequestAccess::closeRequested(*ctx.hostWindow);
+    // Keep both queued and active transfers intact until restore. Native
+    // staging buffers/results survive without polling; close must still win.
+    if (!includeWaiting && windowCaptureMinimized(ctx) &&
+        !WindowRequestAccess::closeRequested(*ctx.hostWindow)) return;
     for (auto& weak : queue.pending) if (auto request = weak.lock()) {
-        if (includeWaiting || minimized || !request->waitWhileHidden) steps.run("capture cancellation", [&] { fail(*request); });
+        if (includeWaiting || !request->waitWhileHidden) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
     }
     queue.pending.erase(std::remove_if(queue.pending.begin(), queue.pending.end(), [](auto& weak) {
         auto request = weak.lock(); return !request || request->done;
     }), queue.pending.end());
-    for (auto& request : queue.active) steps.run("capture cancellation", [&] { fail(*request); });
+    for (auto& request : queue.active) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
 }
 void cancelWindowCaptures(WindowContext& ctx) noexcept {
     if (auto* windows = captureWindows()) windows->erase(&ctx);
@@ -147,6 +146,7 @@ void advanceWindowCaptures(const void* target, bool frameAvailable) {
     auto& ctx = *found->second;
     auto& queue = ctx.windowCaptures;
     if (queue.pending.empty() && queue.active.empty()) return;
+    if (windowCaptureMinimized(ctx) && !WindowRequestAccess::closeRequested(*ctx.hostWindow)) return;
     if (ctx.hostWindow && (!ctx.hostWindow->isVisible() || ctx.hostWindow->isOccluded() ||
                            WindowRequestAccess::closeRequested(*ctx.hostWindow))) {
         failWindowCaptures(ctx, false);

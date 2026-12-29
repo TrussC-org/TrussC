@@ -6162,7 +6162,7 @@ enum PointStyle { Square, Round, Pixel }  // Defines the shape used to draw poin
 enum PrimitiveMode { Triangles, TriangleStrip, TriangleFan, Lines, LineStrip, LineLoop, Points }  // Selects how a mesh connects its vertices into drawing primitives.
 enum PrimitiveType { Points, Lines, LineStrip, Triangles, TriangleStrip, Quads }  // Selects the primitive topology used by vertex writers.
 enum ProfilePhase { Setup, Prelude, Event, Update, Draw, Submit, Present, Idle, Cleanup, Count }  // The active framework dispatch phase; indexes byPhase arrays.
-enum SaveError { None, AccessDenied, NoSpace, WriteFailed, Unknown, WindowMinimized }  // Identifies a save error.
+enum SaveError { None, AccessDenied, NoSpace, WriteFailed, Unknown }  // Identifies a save error.
 enum SendError { None, ClientNotFound, Disconnected, Timeout, QueueFull, NotRunning, AllocationFailed }  // Describes a send queue rejection or a completed send's outcome.
 enum SoundSource::Kind { Eager, Stream }  // Identifies how a sound source supplies audio data.
 enum StencilTest { Always, Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual }  // Selects the comparison between masked reference and stored stencil bytes.
