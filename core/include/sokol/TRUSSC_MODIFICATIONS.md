@@ -132,7 +132,8 @@ device destruction. Pixel-level stencil verification still needs Vulkan readback
   and semaphores; metadata is sampled after acquisition. Debug enables
   `VK_EXT_debug_utils`, as in 2b. Win32 host logs identify the chosen GPU, each
   completed swapchain creation, non-success acquire/present results and completed
-  teardown for device verification.
+  teardown for device verification. The shared host also logs the chosen GPU
+  on X11, using the same startup line as Win32 (#1981).
   These logs do not claim native object leak counts; Khronos validation observes
   device destruction. D3D11 stays the default; the explicit Vulkan build switch
   selects Windows sources and links the installed Vulkan loader. No gfx change.
