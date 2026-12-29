@@ -5,6 +5,7 @@
 #include "../../common/tcDisplayTest.h"
 #include "regression.glsl.h"
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -57,7 +58,7 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}
+    {"indexedVertices", 0}, {"pointBlendModes", 0}
 };
 int failures = 0;
 bool completed = false;
@@ -206,7 +207,9 @@ class RegressionApp : public App {
     #include "defaultLightScene.h"
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
+    #include "pointBlendScene.h"
     void prepare() {
+        if (is("pointBlendModes")) afterUi_.disconnect();
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -254,6 +257,7 @@ class RegressionApp : public App {
         endShadowPass();
     }
     void drawScene(float w, float h, bool offscreen) {
+        if (is("pointBlendModes")) { drawPointBlendScene(w,h); return; }
         if (is("pushShaderDraws")) {
             // Small #1825 sketch: identical probes on the window and an Fbo.
             setColor(1,1,1);
@@ -598,6 +602,8 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" PBR", w/2, h/2, {231,0,0,255}, s, 2);
             expect(px, offscreen,label+" lit receiver",80,80,{128,128,128,255},s,2);
             expect(px, offscreen,label+" shadow receiver",140,104,{42,42,42,255},s,2);
+        } else if (is("pointBlendModes")) {
+            assertPointBlendScene(px,offscreen,label,s);
         } else if (is("pointMeshTransform")) {
             expect(px, offscreen, label+" old GPU point origin", 24, 24, {0,0,0,255}, s);
             expect(px, offscreen, label+" transformed green point", 67, 69, {0,255,0,255}, s);
@@ -904,12 +910,17 @@ public:
         exitApp(failures ? 1 : 0);
     }
 };
+#include "pointBenchmark.h"
 } // namespace
 
 TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (argc == 1) {
         std::printf("SKIP: renderRegression needs a GPU/window; use --self-check, --record <dir>, or --compare <dir>\n");
         return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--point-benchmark") {
+        WindowSettings settings; settings.setSize(256,192); settings.setSwapInterval(0);
+        return tcCoreTest::runDisplayTest<PointBenchmarkApp>(settings, failures);
     }
     mode = argv[1];
     if (!((mode == "--self-check" && argc == 2) ||
