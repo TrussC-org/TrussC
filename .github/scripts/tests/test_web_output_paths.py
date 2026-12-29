@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build real Web examples and reject build-machine paths in published files.
+"""Build real Web examples and reject machine paths and unexpanded HTML tokens.
 
 Run in the Web lane after emsdk setup. Local callers can wrap this whole script
 in their build guard and pass --work-dir to retain artifacts and --cmake-arg
@@ -34,11 +34,16 @@ def check_outputs(project, build, has_data):
     assert any(path.suffix == ".data" for path in files) == has_data, project
     for path in files:
         content = path.read_bytes()
+        if path.suffix == ".html":
+            assert b"{{{" not in content, f"{path}: contains an unexpanded shell placeholder"
+            assert f"<title>{project.name}</title>".encode("utf-8") in content, \
+                f"{path}: missing project title"
         for needle in needles:
             # Also check Windows paths serialized in JavaScript/JSON strings.
             for spelling in {needle, needle.replace("\\", "/"), needle.replace("\\", "\\\\")}:
                 assert spelling.encode("utf-8") not in content, f"{path}: contains {spelling}"
-    print(f"PASS {project.name}: {len(files)} generated files contain no machine paths", flush=True)
+    print(f"PASS {project.name}: {len(files)} generated files contain no machine paths; "
+          "HTML has a project title and no shell placeholders", flush=True)
 
 
 def check(work, cmake_args):
