@@ -300,6 +300,10 @@ class WarningTests(unittest.TestCase):
                             invocations += 1
             self.assertEqual(invocations, 1, name)
         batch = (ROOT / 'tools/build_win.bat').read_bytes()
+        self.assertIn(
+            b'`"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe" '
+            b'-latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 '
+            b'-property installationPath`', batch)
         self.assertEqual(batch.count(b'\n'), batch.count(b'\r\n'))
         self.assertIn(b'if not defined TC_NO_LAUNCH (\r\n', batch)
         self.assertIn(b'    start "" "%SOURCE_DIR%\\bin\\trusscli.exe"\r\n)', batch)
