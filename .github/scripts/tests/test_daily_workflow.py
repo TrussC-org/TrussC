@@ -48,6 +48,36 @@ def should_run(step, outcomes, cancelled=False):
 
 
 class DailyWebWorkflowTests(unittest.TestCase):
+    def test_example_cleanup_and_disk_diagnostics_in_every_daily_lane(self):
+        workflow = yaml.load((ROOT / '.github/workflows/daily.yml').read_text(encoding='utf-8'),
+                             Loader=yaml.BaseLoader)
+        for job, example_id, core_id in (('sweep', 'daily_examples_native', 'daily_core_tests'),
+                                        ('sweep-web', 'web_examples', 'daily_core_tests_web')):
+            with self.subTest(job=job):
+                steps = workflow['jobs'][job]['steps']
+                example = next(s for s in steps if s.get('id') == example_id)
+                commands = [line.strip() for line in example['run'].splitlines()
+                            if line.strip().startswith('./examples/build_all.py')]
+                self.assertEqual(len(commands), 2 if job == 'sweep-web' else 1)
+                for command in commands:
+                    self.assertIn('--clean-after-build', command)
+                    self.assertIn('--exclude-addons tcxBox2d', command)
+                    self.assertNotIn('--test-only', command)
+                    self.assertNotIn('--one-per-addon', command)
+                before = next(s for s in steps if s.get('name') == 'Disk space before examples')
+                after = next(s for s in steps if s.get('name') == 'Disk space after examples')
+                core = next(s for s in steps if s.get('id') == core_id)
+                self.assertEqual(before['run'], 'df -h')
+                self.assertEqual(after['run'], 'df -h')
+                self.assertLess(steps.index(before), steps.index(example))
+                self.assertLess(steps.index(example), steps.index(after))
+                self.assertLess(steps.index(after), steps.index(core))
+                self.assertTrue(core['run'].startswith('df -h\n'))
+                for outcome in ('success', 'failure'):
+                    self.assertTrue(should_run(after, {example_id: outcome}))
+                self.assertFalse(should_run(after, {example_id: 'skipped'}))
+                self.assertNotIn('--clean-after-build', core['run'])
+
     def setUp(self):
         workflow = yaml.load((ROOT / '.github/workflows/daily.yml').read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.steps = workflow['jobs']['sweep-web']['steps']

@@ -236,6 +236,10 @@ jobs:
           echo 'set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON CACHE BOOL "" FORCE)' > "$tc_tmp/daily-no-pch.cmake"
           echo "CMAKE_TOOLCHAIN_FILE=$tc_tmp/daily-no-pch.cmake" >> "$GITHUB_ENV"
 
+      - name: Disk space before examples
+        shell: bash
+        run: df -h
+
       - name: Build every example
         id: daily_examples_native
         env:
@@ -245,8 +249,13 @@ jobs:
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/daily_examples_native.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
-          ./examples/build_all.py --verbose --exclude-addons tcxBox2d
+          ./examples/build_all.py --verbose --clean-after-build --exclude-addons tcxBox2d
           TC_BUILD
+
+      - name: Disk space after examples
+        if: always() && steps.daily_examples_native.outcome != 'skipped'
+        shell: bash
+        run: df -h
 
       - name: Check build warnings (daily_examples_native)
         if: always() && steps.daily_examples_native.outcome != 'skipped'
@@ -276,6 +285,7 @@ jobs:
           VERBOSE: ${{ runner.os == 'Windows' && '1' || '' }}
         shell: bash
         run: |
+          df -h
           if [ "$RUNNER_OS" != "Windows" ]; then unset VERBOSE; fi
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/daily_core_tests.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           ./examples/build_all.py --core-tests-only --include-daily --verbose
@@ -432,6 +442,10 @@ jobs:
         shell: bash
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/daily_tools_web.log"
 
+      - name: Disk space before examples
+        shell: bash
+        run: df -h
+
       - name: Build every example (Web)
         id: web_examples
         shell: bash
@@ -439,9 +453,14 @@ jobs:
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/web_examples.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           chmod +x examples/build_all.py
           # emcc fetches emdawnwebgpu lazily; retry once after a transient download failure.
-          ./examples/build_all.py --web-only --verbose --exclude-addons tcxBox2d ||
-            ./examples/build_all.py --web-only --verbose --exclude-addons tcxBox2d
+          ./examples/build_all.py --web-only --verbose --clean-after-build --exclude-addons tcxBox2d ||
+            ./examples/build_all.py --web-only --verbose --clean-after-build --exclude-addons tcxBox2d
           TC_BUILD
+
+      - name: Disk space after examples
+        if: always() && steps.web_examples.outcome != 'skipped'
+        shell: bash
+        run: df -h
 
       - name: Check build warnings (web_examples)
         if: always() && steps.web_examples.outcome != 'skipped'
@@ -459,6 +478,7 @@ jobs:
         if: ${{ !cancelled() && steps.web_examples.outcome != 'skipped' }}
         shell: bash
         run: |
+          df -h
           python3 .github/scripts/check_build_warnings.py --capture-builds "$RUNNER_TEMP/daily_core_tests_web.log" -- "$BASH" -eo pipefail <<'TC_BUILD'
           # emcc fetches emdawnwebgpu lazily; retry once after a transient download failure.
           ./examples/build_all.py --web-only --core-tests-only --include-daily --verbose ||
