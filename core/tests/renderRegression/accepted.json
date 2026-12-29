@@ -1,5 +1,5 @@
 {
-  "blendModes.screen": {"maxPixels": 2084, "reason": "window captures export alpha 255 for opaque windows (#1740); RGB unchanged"},
+  "blendModes.screen": {"maxPixels": 238, "reason": "#1824: add six bitmap glyph probes; bitmap text now follows the current blend mode. Same-fixture before/after changes 216 pixels; the original blank strips gain 238 pixels."},
   "fboClearLoad.screen": {"maxPixels": 47616, "reason": "window captures export alpha 255 for opaque windows (#1740); RGB unchanged"},
   "cpuNormalMirror.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},
   "cpuNormalNonUniform.fbo": {"maxPixels": 1, "reason": "y-down rasterization in GL Fbos rounds one interpolated shading value by 1 LSB"},
@@ -24,5 +24,6 @@
   "fboCopyStraightAlpha.fbo": {"maxPixels": 4096, "reason": "#1819/#1820: correct faded Fbo tint and upload copied Image pixels with matching straight-alpha metadata; evidence/display-base and evidence/display-head"},
   "defaultDepth.0.fbo": {"maxPixels": 3763, "reason": "#1834: Fbo entry now depth-tests like the window; the near red box occludes the far blue box without an explicit depth setter"},
   "pushShaderDraws.fbo": {"maxPixels": 9216, "reason": "Texture/Image/Fbo geometry and Mesh UVs now reach the active shader (#1825); recorded with the same reproduction fixture on origin/main draw headers."},
-  "pushShaderDraws.screen": {"maxPixels": 9216, "reason": "Texture/Image/Fbo geometry and Mesh UVs now reach the active shader (#1825); recorded with the same reproduction fixture on origin/main draw headers."}
+  "pushShaderDraws.screen": {"maxPixels": 9216, "reason": "Texture/Image/Fbo geometry and Mesh UVs now reach the active shader (#1825); recorded with the same reproduction fixture on origin/main draw headers."},
+  "blendModes.fbo": {"maxPixels": 238, "reason": "#1824: add six bitmap glyph probes; bitmap text now follows the current blend mode. Same-fixture before/after changes 216 pixels; the original blank strips gain 238 pixels."}
 }

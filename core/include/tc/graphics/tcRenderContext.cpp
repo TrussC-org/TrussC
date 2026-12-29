@@ -304,7 +304,7 @@ bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text,
         sgl_translate(offset.x, offset.y, 0.0f);
     }
 
-    internal::loadTemporaryPipeline(internal::activeFill2D());
+    internal::loadTemporaryPipeline(internal::active2D(internal::currentTarget().currentBlendMode));
     sgl_enable_texture();
     sgl_texture(atlas.view, atlas.sampler);
 
@@ -405,7 +405,7 @@ void internal::RenderContext::drawBitmapString2D(const std::string& text, float 
     }
     if (scale != 1.0f) sgl_scale(scale, scale, 1.0f);
 
-    internal::loadTemporaryPipeline(internal::activeFill2D());
+    internal::loadTemporaryPipeline(internal::active2D(internal::currentTarget().currentBlendMode));
     sgl_enable_texture();
     sgl_texture(atlas.view, atlas.sampler);
 

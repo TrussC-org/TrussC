@@ -51901,6 +51901,12 @@ description.en = "Draw fixed-size bitmap text at a 2D position, or as a screen-f
 description.ja = "2D座標に固定サイズのビットマップテキストを描画する。3D空間では画面に正対するラベルとして描画する。"
 description.ko = "2D 좌표에 고정 크기 비트맵 텍스트를 그린다. 3D 공간에서는 화면을 향하는 라벨로 그린다."
 details.en = '''
+- Every overload follows the current `setBlendMode()`, including aligned, scaled, screen-fixed and camera billboard text on windows and Fbos. Restore Alpha when additive text is finished.
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add); drawBitmapString("Glow", 20, 20); resetBlendMode();
+}
+```
 - Draws `text` using the built-in bitmap font. Each ASCII character occupies an 8x16 pixel cell (a 13-pixel-tall glyph plus padding); non-ASCII characters use their own registered width, falling back to a half-width placeholder glyph when not registered. The position (x, y) follows the same coordinate conventions as other 2D drawing — see `drawRect` for the basics.
 - Printable ASCII (`U+0020`–`U+007E`) always uses the built-in glyphs, even after `bitmapfont::registerGlyph()`; use a non-ASCII codepoint such as `U+E000` for a custom glyph.
 - For the `(x, y)` forms, size, alignment, and following the transform are three separate settings. By default (`screenFixed = true`) the text is fixed to the screen: only the position moves with the current matrix, and the glyphs stay upright at their pixel size, ignoring any rotation or scale from `pushMatrix`. Pass `screenFixed = false` as the last argument to make the text rotate and scale together with the current transform.
@@ -51923,6 +51929,12 @@ void tcApp::setup() {
 ```
 '''
 details.ja = '''
+- すべてのオーバーロードは現在の `setBlendMode()` に従います。ウィンドウと Fbo の配置指定、拡大、画面固定、カメラのビルボード文字も同じです。加算で文字を描いた後は Alpha に戻します。
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add); drawBitmapString("Glow", 20, 20); resetBlendMode();
+}
+```
 - `text` を組み込みのビットマップフォントで描画します。ASCII 文字は 8x16 ピクセルのセル（13ピクセルの高さのグリフにパディングを加えたもの）を占め、ASCII 以外の文字は登録済みの幅を使用し、未登録の場合は半角相当のプレースホルダーグリフになります。位置 (x, y) の座標の考え方は他の2D描画と同じです。基本的な考え方は `drawRect` を参照してください。
 - 表示可能な ASCII（`U+0020`〜`U+007E`）は、`bitmapfont::registerGlyph()` で登録しても常に組み込みの字形を使います。独自の字形には `U+E000` など ASCII 以外のコードポイントを使ってください。
 - `(x, y)` を取る形式では、大きさ、揃え、変形への追従の 3 つを別々に指定します。デフォルト（`screenFixed = true`）では、テキストは画面に固定されます。位置だけが現在の行列に従って移動し、グリフはピクセル単位の大きさのまま正立して、`pushMatrix` による回転や拡大縮小の影響を受けません。テキストを現在の変形と一緒に回転・拡大縮小させたい場合は、最後の引数に `screenFixed = false` を指定してください。
@@ -51945,6 +51957,12 @@ void tcApp::setup() {
 ```
 '''
 details.ko = '''
+- 모든 오버로드는 현재 `setBlendMode()`를 따릅니다. 창과 Fbo의 정렬, 배율, 화면 고정 및 카메라 빌보드 텍스트에도 적용됩니다. 가산 텍스트를 그린 후 Alpha로 복원합니다.
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add); drawBitmapString("Glow", 20, 20); resetBlendMode();
+}
+```
 - `text`를 내장된 비트맵 폰트로 그립니다. ASCII 문자는 8x16 픽셀 셀(13픽셀 높이의 글리프에 여백을 더한 것)을 차지하며, ASCII가 아닌 문자는 등록된 고유 너비를 사용하고, 등록되지 않은 경우 반각 크기의 대체 글리프가 사용됩니다. 위치 (x, y)의 좌표 개념은 다른 2D 드로잉과 동일합니다. 기본 개념은 `drawRect`를 참조하세요.
 - 출력 가능한 ASCII(`U+0020`–`U+007E`)는 `bitmapfont::registerGlyph()`로 등록해도 항상 내장 글리프를 사용합니다. 사용자 정의 글리프에는 `U+E000`처럼 ASCII가 아닌 코드 포인트를 사용합니다.
 - `(x, y)`를 받는 형식에서는 크기, 정렬, 변환 추종의 세 가지를 따로 지정합니다. 기본값(`screenFixed = true`)에서는 텍스트가 화면에 고정됩니다. 위치만 현재 행렬을 따라 이동하고 글리프는 픽셀 단위 크기 그대로 똑바로 서며 `pushMatrix`에 의한 회전이나 크기 조절의 영향을 받지 않습니다. 텍스트를 현재 변환과 함께 회전·확대/축소하려면 마지막 인자에 `screenFixed = false`를 지정하세요.
@@ -51986,19 +52004,34 @@ description.en = "Draw bitmap text with a solid background rectangle behind it."
 description.ja = "背景の矩形付きでビットマップテキストを描画する。"
 description.ko = "배경 사각형과 함께 비트맵 텍스트를 그린다."
 details.en = '''
-- Draws `text` the same way as `drawBitmapString`, but first fills a solid rectangle behind it so the text stays readable over any background. `background` defaults to black and `foreground` to white; pass your own `Color` values to change either.
+- Draws `text` the same way as `drawBitmapString`, but first fills a rectangle behind it. Both the background and foreground follow the current blend mode. For a readable overlay independent of the app mode, select Alpha inside a saved style. `background` defaults to black and `foreground` to white; pass your own `Color` values to change either.
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
 - The background rectangle is sized to the text's measured width and height (adding horizontal padding only, so adjacent lines do not overlap) and is positioned using the same alignment currently set by `setTextAlign()`.
 - Unlike `drawBitmapString`, this function has no `Vec3`, `screenFixed` or `scale` overload: it always draws in screen-fixed 2D, at (x, y) in the current coordinate space. As with screen-fixed `drawBitmapString`, only (x, y) goes through the current matrix and the alignment is applied on screen, so the box and its text stay together on the transformed anchor under any rotation or scale.
 - It saves and restores your drawing style internally (equivalent to `pushStyle()`/`popStyle()`), so calling it does not change your current fill/stroke state or color afterward.
 '''
 details.ja = '''
-- `drawBitmapString` と同じ方法で `text` を描画しますが、その前に背景の矩形を塗りつぶして描くため、どんな背景の上でもテキストが読みやすくなります。`background` の既定値は黒、`foreground` の既定値は白です。それぞれ独自の `Color` を渡すことで変更できます。
+- `drawBitmapString` と同じ方法で `text` を描画し、その前に背景の矩形を塗りつぶします。背景と文字の両方が現在のブレンドモードに従います。アプリのモードによらず読みやすい表示にするには、スタイルを保存して Alpha を指定します。`background` の既定値は黒、`foreground` の既定値は白です。それぞれ独自の `Color` を渡すことで変更できます。
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
 - 背景の矩形は、テキストの幅と高さに合わせたサイズになります（水平方向のみパディングを加えるため、隣接する行とは重なりません）。位置は現在 `setTextAlign()` で設定されている配置に合わせて決まります。
 - `drawBitmapString` と異なり、この関数には `Vec3` 版、`screenFixed`、`scale` のオーバーロードはありません。常に画面に固定された2Dとして、現在の座標空間の (x, y) に描画されます。画面に固定された `drawBitmapString` と同じく、現在の行列を通るのは (x, y) だけで、揃えは画面上で適用します。そのため、どんな回転や拡大縮小の下でも、矩形とテキストは変換後の基準点に一緒に揃います。
 - 内部で描画スタイルを保存・復元します（`pushStyle()` / `popStyle()` と同等）。そのため呼び出し後も、現在の塗り・ストロークの状態や色は変わりません。
 '''
 details.ko = '''
-- `drawBitmapString`와 같은 방식으로 `text`를 그리지만, 그 전에 배경 사각형을 채워 그리므로 어떤 배경 위에서도 텍스트를 읽기 쉽게 유지합니다. `background`의 기본값은 검정색, `foreground`의 기본값은 흰색입니다. 각각에 원하는 `Color` 값을 전달해 바꿀 수 있습니다.
+- `drawBitmapString`와 같은 방식으로 `text`를 그리기 전에 배경 사각형을 채웁니다. 배경과 텍스트 모두 현재 블렌드 모드를 따릅니다. 앱 모드에 관계없이 읽기 쉬운 오버레이를 그리려면 스타일을 저장하고 Alpha를 지정합니다. `background`의 기본값은 검정색, `foreground`의 기본값은 흰색입니다. 각각에 원하는 `Color` 값을 전달해 바꿀 수 있습니다.
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
 - 배경 사각형은 텍스트의 측정된 너비와 높이에 맞춰 크기가 정해집니다(가로 방향에만 여백을 추가하므로 인접한 줄과 겹치지 않습니다). 위치는 현재 `setTextAlign()`으로 설정된 정렬에 맞춰 결정됩니다.
 - `drawBitmapString`과 달리 이 함수에는 `Vec3`, `screenFixed`, `scale` 오버로드가 없습니다. 항상 화면에 고정된 2D로, 현재 좌표 공간의 (x, y)에 그려집니다. 화면에 고정된 `drawBitmapString`과 마찬가지로 현재 행렬을 거치는 것은 (x, y)뿐이며 정렬은 화면에서 적용합니다. 따라서 어떤 회전이나 확대/축소에서도 사각형과 텍스트가 변환된 기준점에 함께 맞습니다.
 - 내부에서 그리기 스타일을 저장하고 복원합니다(`pushStyle()` / `popStyle()`과 동일). 따라서 호출 후에도 현재의 채우기·선 상태나 색상은 변경되지 않습니다.
@@ -60687,7 +60720,7 @@ frag_color = vec4(color.rgb * color.a, color.a);
 ```
 The C++ setting alone cannot transform a custom shader's output.
 
-- Applies to shapes, images, Font::drawString and GlyphBatch::draw on windows and Fbos, including MSAA. Text coverage scales source alpha; Multiply and Screen premultiply that covered source automatically. Custom uses BlendDesc::premultiplySource, like shapes and images. The mode persists until changed.
+- Applies to shapes, images, drawBitmapString, drawBitmapStringHighlight, Font::drawString and GlyphBatch::draw on windows and Fbos, including MSAA. Text coverage scales source alpha; Multiply and Screen premultiply that covered source automatically. Custom uses BlendDesc::premultiplySource, like shapes and images. The mode persists until changed.
 
 With a Font loaded in setup(), draw additive text, then restore Alpha:
 ```cpp
@@ -60723,7 +60756,7 @@ frag_color = vec4(color.rgb * color.a, color.a);
 ```
 C++ の設定だけで独自のシェーダーの出力を変換する API はありません。
 
-- ウィンドウと Fbo（MSAA を含む）の図形、画像、Font::drawString、GlyphBatch::draw に適用します。文字の被覆率を描画元のアルファに掛け、Multiply と Screen ではその描画元を自動で乗算済みにします。Custom は図形・画像と同じ BlendDesc::premultiplySource に従います。変更するまでモードは維持されます。
+- ウィンドウと Fbo（MSAA を含む）の図形、画像、drawBitmapString、drawBitmapStringHighlight、Font::drawString、GlyphBatch::draw に適用します。文字の被覆率を描画元のアルファに掛け、Multiply と Screen ではその描画元を自動で乗算済みにします。Custom は図形・画像と同じ BlendDesc::premultiplySource に従います。変更するまでモードは維持されます。
 
 setup() で読み込んだ Font を使い、加算で文字を描いて Alpha に戻します。
 ```cpp
@@ -60759,7 +60792,7 @@ frag_color = vec4(color.rgb * color.a, color.a);
 ```
 C++ 설정만으로 사용자 셰이더 출력을 변환하는 API는 없습니다.
 
-- 창과 Fbo(MSAA 포함)의 도형, 이미지, Font::drawString, GlyphBatch::draw에 적용됩니다. 텍스트 커버리지는 소스 알파에 곱해지며 Multiply와 Screen은 해당 소스를 자동으로 사전 곱셈합니다. Custom은 도형 및 이미지와 같은 BlendDesc::premultiplySource를 따릅니다. 모드는 변경할 때까지 유지됩니다.
+- 창과 Fbo(MSAA 포함)의 도형, 이미지, drawBitmapString, drawBitmapStringHighlight, Font::drawString, GlyphBatch::draw에 적용됩니다. 텍스트 커버리지는 소스 알파에 곱해지며 Multiply와 Screen은 해당 소스를 자동으로 사전 곱셈합니다. Custom은 도형 및 이미지와 같은 BlendDesc::premultiplySource를 따릅니다. 모드는 변경할 때까지 유지됩니다.
 
 setup()에서 로드한 Font로 가산 텍스트를 그린 다음 Alpha로 복원합니다.
 ```cpp

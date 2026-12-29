@@ -1675,12 +1675,12 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     sgl_load_identity();
 
     // Draw background rect (before text, same ortho coordinate system)
-    internal::loadTemporaryPipeline(internal::activeFill2D());
+    internal::loadTemporaryPipeline(internal::active2D(internal::currentTarget().currentBlendMode));
     setColor(background);
     drawRect(worldX - paddingH, worldY, textWidth + paddingH * 2, exactHeight);
 
     // Draw text in foreground color
-    internal::loadTemporaryPipeline(internal::activeFill2D());
+    internal::loadTemporaryPipeline(internal::active2D(internal::currentTarget().currentBlendMode));
     sgl_enable_texture();
     sgl_texture(atlas.view, atlas.sampler);
 

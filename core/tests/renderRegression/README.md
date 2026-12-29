@@ -44,6 +44,15 @@ captures 256x192 and 320x224 with pixelPerfect both off and on, so a run produce
 use DPI-scaled logical coordinates with pixelPerfect off and framebuffer coordinates with it on; FBO assertions use framebuffer pixels.
 The text scene uses the embedded default bitmap glyphs and an R8 coverage page.
 
+The `blendModes` scene also draws a bitmap R over each background strip, using
+the same color as the rectangle above it. Exact stem probes cover Alpha, Add,
+Multiply, Screen, Subtract and Disabled on the window and Fbo (#1824). With the
+same fixture on the old renderer, 216 pixels change per capture when bitmap
+text starts following the current blend mode. Adding the probes to the original
+blank strips changes 238 pixels per capture; `accepted.json` records that bound.
+All other captures and the Alpha bitmap pictures remain byte-identical on the
+same Linux/Mesa host.
+
 | Maximum RGBA8 channel difference | Scenes |
 | --- | --- |
 | 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo, indexedVertices |
