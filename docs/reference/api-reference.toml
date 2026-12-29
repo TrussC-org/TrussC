@@ -27734,19 +27734,19 @@ details.en = '''
 - The available values are `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip`, and `Quads`; unlike `PrimitiveMode`, this enum has no triangle fan or line loop.
 - The standard drawing writer supports all six values; `Quads` groups each four vertices into a quadrilateral.
 - Custom shader drawing currently produces geometry only for `Triangles`, `TriangleStrip`, and `Quads`; strips become indexed triangles, and each complete quad becomes triangles `(0, 1, 2)` and `(0, 2, 3)`.
-- In the custom shader path, `Lines` and `LineStrip` submissions are ignored, and `Points` produces no draw.
+- In the custom shader path, `Lines` and `LineStrip` are drawn as 1 px lines and `Points` as 1 px points, with the custom shader.
 '''
 details.ja = '''
 - 値は `Points`、`Lines`、`LineStrip`、`Triangles`、`TriangleStrip`、`Quads` です。`PrimitiveMode` と異なり、三角形ファンとラインループはありません。
 - 標準の描画ライターは 6 種類すべてに対応します。`Quads` は 4 頂点ずつを四角形として扱います。
 - カスタムシェーダー描画で現在ジオメトリを描くのは `Triangles`、`TriangleStrip`、`Quads` だけです。帯はインデックス付き三角形に変換し、完全な四角形ごとに `(0, 1, 2)` と `(0, 2, 3)` の三角形に変換します。
-- カスタムシェーダーの経路では `Lines` と `LineStrip` の送信を無視し、`Points` も描画されません。
+- カスタムシェーダーの経路では、`Lines` と `LineStrip` は 1 px の線として、`Points` は 1 px の点として、そのシェーダーで描画します。
 '''
 details.ko = '''
 - 값은 `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip`, `Quads`입니다. `PrimitiveMode`와 달리 삼각형 팬과 선 루프는 없습니다.
 - 표준 그리기 라이터는 여섯 값을 모두 지원합니다. `Quads`는 정점 네 개씩 사각형으로 처리합니다.
 - 커스텀 셰이더 그리기에서 현재 지오메트리를 그리는 값은 `Triangles`, `TriangleStrip`, `Quads`뿐입니다. 스트립은 인덱스 삼각형으로 변환하고 완전한 사각형마다 `(0, 1, 2)`와 `(0, 2, 3)` 삼각형으로 변환합니다.
-- 커스텀 셰이더 경로에서는 `Lines`와 `LineStrip` 제출을 무시하며 `Points`도 그리지 않습니다.
+- 커스텀 셰이더 경로에서는 `Lines`와 `LineStrip`은 1 px 선으로, `Points`는 1 px 점으로 해당 셰이더를 사용해 그립니다.
 '''
 keywords = ["triangle", "line", "topology"]
 related = ["PrimitiveMode", "Mesh", "Shader"]
@@ -31819,8 +31819,12 @@ void tcApp::draw() {
 - Use `begin()` and `end()`, or `pushShader()` and `popShader()`, around drawing calls; configure uniform blocks with `setUniform()` and texture bindings with `setTexture()`.
 - The base vertex layout is position with three components, texture coordinates with two, and color with four. `pushShader()` draws immediate lines, shape outlines, Bezier curves and points with the custom shader, on windows and Fbos. `Lines` and `LineStrip` use line-list pipelines; `Points` uses a point pipeline. Lines stay 1 px wide and `setStrokeWeight()` has no effect on them. For thick lines, draw triangle-based strokes:
 ```cpp
-void tcApp::draw() { pushShader(shader); setStrokeWeight(6);
-    drawStroke(10,10,100,100); popShader(); }
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
 ```
 - The base pipeline always passes the depth test, disables depth writes, and disables face culling. Blending follows the current target state (Alpha by default).
 - Each window has its own shader stack, and each scope belongs to the render-target activation where it began. End scopes in reverse order on that same activation; keep each active shader loaded, alive, and at the same address until its scope ends.
@@ -31885,8 +31889,12 @@ void tcApp::draw() {
 - 描画呼び出しを `begin()` と `end()`、または `pushShader()` と `popShader()` で囲みます。uniform ブロックは `setUniform()`、テクスチャの割り当ては `setTexture()` で設定します。
 - 基本の頂点レイアウトは、3 成分の位置、2 成分のテクスチャ座標、4 成分の色です。`pushShader()` 内の直接の線、形状の輪郭、Bezier 曲線、点は、ウィンドウと Fbo で独自シェーダーを使って描画します。`Lines` と `LineStrip` は線リスト、`Points` は点のパイプラインを使います。線幅は 1 px のままで、`setStrokeWeight()` は効きません。太い線には三角形ベースのストロークを使います。
 ```cpp
-void tcApp::draw() { pushShader(shader); setStrokeWeight(6);
-    drawStroke(10,10,100,100); popShader(); }
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
 ```
 - 基本のパイプラインは深度テストを常に通過させ、深度書き込みと裏面カリングを無効にします。ブレンドは描画先の現在の設定（既定は Alpha）に従います。
 - シェーダースタックはウィンドウごとに独立し、各スコープは開始時の描画ターゲットの有効化に結び付きます。同じ有効化の範囲内で、開始と逆順に終了してください。スコープを終了するまでは、シェーダーを読み込み済みのまま存続させ、アドレスも変えないでください。
@@ -31951,8 +31959,12 @@ void tcApp::draw() {
 - 그리기 호출을 `begin()`과 `end()` 또는 `pushShader()`와 `popShader()`로 감쌉니다. uniform 블록은 `setUniform()`으로, 텍스처 바인딩은 `setTexture()`로 설정합니다.
 - 기본 버텍스 레이아웃은 3성분 위치, 2성분 텍스처 좌표, 4성분 색상입니다. `pushShader()` 안의 직접 선, 도형 외곽선, Bezier 곡선과 점은 창과 Fbo에서 사용자 셰이더로 그립니다. `Lines`와 `LineStrip`은 선 목록, `Points`는 점 파이프라인을 사용합니다. 선 너비는 1 px이며 `setStrokeWeight()`는 적용되지 않습니다. 굵은 선은 삼각형 기반 스트로크를 사용하세요.
 ```cpp
-void tcApp::draw() { pushShader(shader); setStrokeWeight(6);
-    drawStroke(10,10,100,100); popShader(); }
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
 ```
 - 기본 파이프라인은 깊이 테스트를 항상 통과하며 깊이 쓰기와 뒷면 컬링을 비활성화합니다. 블렌딩은 타깃의 현재 설정(기본값 Alpha)을 따릅니다.
 - 창마다 별도의 셰이더 스택이 있으며 각 범위는 시작 당시의 렌더 타깃 활성화에 속합니다. 동일한 활성화 안에서 시작한 역순으로 범위를 종료해야 합니다. 범위가 끝날 때까지 셰이더를 로드된 상태로 유지하고 객체의 수명과 주소도 유지해야 합니다.
@@ -66267,7 +66279,7 @@ description.en = "Records vertices for deferred drawing with this shader."
 description.ja = "このシェーダーで遅延描画する頂点を記録する。"
 description.ko = "이 셰이더로 지연 렌더링할 정점을 기록한다."
 details.en = '''
-- Accepts `(const ShaderVertex* data, int count, PrimitiveType type)`. Deferred replay draws `Triangles`, `TriangleStrip`, and `Quads` using generated triangle indices; `Lines` and `LineStrip` are ignored, and `Points` produces no draw.
+- Accepts `(const ShaderVertex* data, int count, PrimitiveType type)`. Deferred replay draws `Triangles`, `TriangleStrip`, and `Quads` using generated triangle indices, `Lines` and `LineStrip` as 1 px lines, and `Points` as 1 px points.
 - Copies vertices, stored uniform bytes, and binding handles at submission time, and selects a pipeline for the current target. Later setter calls do not alter that submission; no vertex transformation is applied by this function.
 - Calls `setupBindings()` while capturing bindings. The captured draw can execute without accessing the Shader object; resource lifetime is described in `Shader::clear`, and texture ownership in `Shader::setTexture`.
 - Records into the current target for execution during its drawing flush, including FBO flushes and window presentation. Stream capacity behavior is described in `Shader::createVertexBuffer`.
@@ -66275,7 +66287,7 @@ details.en = '''
 - If no compatible pipeline is available, skips the submission.
 '''
 details.ja = '''
-- `(const ShaderVertex* data, int count, PrimitiveType type)` を受け取ります。遅延実行では三角形のインデックスを生成し、`Triangles`、`TriangleStrip`、`Quads` を描きます。`Lines` と `LineStrip` は無視し、`Points` は描画されません。
+- `(const ShaderVertex* data, int count, PrimitiveType type)` を受け取ります。遅延実行では三角形のインデックスを生成し、`Triangles`、`TriangleStrip`、`Quads` を描きます。`Lines` と `LineStrip` は 1 px の線として、`Points` は 1 px の点として描きます。
 - 送信時に頂点、保存済みユニフォームのバイト列、バインディングのハンドルをコピーし、現在のターゲットに合うパイプラインを選びます。後の設定変更はその送信内容に影響しません。この関数自体は頂点変換を行いません。
 - バインディングの記録時に `setupBindings()` を呼びます。記録後の描画は Shader オブジェクトにアクセスせず実行できます。リソースの寿命は `Shader::clear`、テクスチャの所有権は `Shader::setTexture` を参照してください。
 - 現在のターゲットに記録し、FBO のフラッシュやウィンドウの表示など、ターゲットの描画実行時に処理します。ストリーム容量の扱いは `Shader::createVertexBuffer` を参照してください。
@@ -66283,7 +66295,7 @@ details.ja = '''
 - 適合するパイプラインが得られない場合は、その送信を省略します。
 '''
 details.ko = '''
-- `(const ShaderVertex* data, int count, PrimitiveType type)`를 받습니다. 지연 실행에서는 삼각형 인덱스를 생성하여 `Triangles`, `TriangleStrip`, `Quads`를 그립니다. `Lines`와 `LineStrip`은 무시하며 `Points`는 그려지지 않습니다.
+- `(const ShaderVertex* data, int count, PrimitiveType type)`를 받습니다. 지연 실행에서는 삼각형 인덱스를 생성하여 `Triangles`, `TriangleStrip`, `Quads`를 그립니다. `Lines`와 `LineStrip`은 1 px 선으로, `Points`는 1 px 점으로 그립니다.
 - 제출 시점에 정점, 저장된 유니폼 바이트 및 바인딩 핸들을 복사하고 현재 타깃에 맞는 파이프라인을 선택합니다. 이후의 설정 변경은 해당 제출 내용에 영향을 주지 않습니다. 이 함수 자체는 정점을 변환하지 않습니다.
 - 바인딩을 기록할 때 `setupBindings()`를 호출합니다. 기록한 그리기는 Shader 객체에 접근하지 않고 실행할 수 있습니다. 리소스 수명은 `Shader::clear`, 텍스처 소유권은 `Shader::setTexture`를 참조하세요.
 - 현재 타깃에 기록하고 FBO 플러시나 창 표시를 포함한 타깃의 그리기 실행 시 처리합니다. 스트림 용량 동작은 `Shader::createVertexBuffer`를 참조하세요.
