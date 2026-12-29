@@ -829,6 +829,27 @@ Wavefront OBJ model import/export.
 - Phong-to-PBR material conversion
 - Export meshes to OBJ format
 
+Shapes with several materials load as several groups in first-use order;
+`name` keeps the shape name and `materialName` identifies the MTL material.
+MTL `d` / `Tr` controls alpha. Colorless OBJ files keep no vertex colors, so
+`setColor()` works without a material. Group indices can shift as groups split;
+`toMesh()` merges geometry and warns every call when material assignments differ.
+Keep materials by drawing groups (`loader` is a `tcx::obj::Loader` member):
+
+```cpp
+void tcApp::setup() {
+    loader.load("chair.obj");
+}
+
+void tcApp::draw() {
+    for (auto& g : loader.getGroups()) {
+        g.material.begin();
+        g.mesh.draw();
+        g.material.end();
+    }
+}
+```
+
 ### tcxOsc
 
 OSC (Open Sound Control) protocol send/receive.
