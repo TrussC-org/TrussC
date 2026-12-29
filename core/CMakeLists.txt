@@ -276,6 +276,8 @@ if(TC_PLATFORM_EMSCRIPTEN)
         include/tc/app/tcGlobal.cpp include/tc/app/tcWindowRuntime.cpp
         include/tc/utils/tcFile.cpp include/tc/utils/tcCompress.cpp
         APPEND PROPERTY COMPILE_OPTIONS -fexceptions)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/tc_web_paths.cmake")
+    tc_web_paths(TrussC PUBLIC)
     # Document/font loaders and reflection also catch allocation failures in
     # shared headers; compile both their callers and the framework with EH.
     target_compile_options(TrussC PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-fexceptions>)

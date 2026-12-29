@@ -1023,6 +1023,10 @@ jobs:
         if: always()
         run: ccache -sv || true
 
+      - name: Check published Web files for build-machine paths
+        if: github.event_name != 'schedule'
+        run: python3 .github/scripts/check_build_warnings.py --run-build -- python3 .github/scripts/tests/test_web_output_paths.py
+
   # Compile-only iOS gate: AllFeaturesExample and soundPlayerExample against
   # the device SDK with code signing disabled — every documented core API
   # compiled and linked for iOS
