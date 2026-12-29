@@ -1,0 +1,118 @@
+tcbuild: 2026-12-27T00:38:41+09:00 slot=0 wait=0s cwd=/home/toru/TrussC-dev/codex-work/w-2080-lists
+-- The C compiler identification is GNU 13.3.0
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- [TrussC] Platform: Linux (OpenGL Core)
+[TrussC core] This app's core settings differ from the last build (compiler, flags or options); reconfiguring /home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release. Affected core files rebuild. To keep a private core per app, see BUILD_SYSTEM.md > Shared core build > Different settings per app.
+loading initial cache file /home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release/tc_app_settings.cmake
+-- TrussC version: v0.9.2-dirty
+-- [TrussC] Platform: Linux (OpenGL Core)
+-- [TrussC] Shader compilation enabled for /home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/fboMipDownsample.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/fboStencil.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/glyphBatch.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/iblBake.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/meshPbr.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/pointCloud.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/sglCoverage.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/sglPremult.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/shadowDepth.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/videoNV12.glsl
+-- Configuring done (0.2s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release
+-- Found PkgConfig: /usr/bin/pkg-config (found version "1.8.1") 
+-- Performing Test TC_JPEG_HAS_EXT_RGBA
+-- Performing Test TC_JPEG_HAS_EXT_RGBA - Success
+-- [headlessConsole] Loaded local.cmake
+-- [headlessConsole] App PCH off: ccache is in use (set TRUSSC_APP_PCH in local.cmake to override)
+-- [headlessConsole] TrussC app configured
+-- Configuring done (1.2s)
+-- Generating done (0.0s)
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    FETCHCONTENT_FULLY_DISCONNECTED
+
+
+-- Build files have been written to: /home/toru/TrussC-dev/codex-work/w-2080-lists/core/tests/headlessConsole/build-linux
+[  0%] Built target headlessConsole_build_info
+[  0%] Built target _tc_hot_reload_check
+gmake[3]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[4]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[5]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+[  0%] Built target TrussC_shaders_gen
+gmake[6]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+[100%] Built target TrussC
+gmake[5]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[4]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[3]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+[  0%] Built target tc_core_ready
+[ 25%] Building CXX object CMakeFiles/headlessConsole.dir/tc_build_info/tc_build_info.cpp.o
+[ 75%] Building CXX object CMakeFiles/headlessConsole.dir/headlessConsole_icon.cpp.o
+[ 75%] Building CXX object CMakeFiles/headlessConsole.dir/src/main.cpp.o
+[100%] Linking CXX executable /home/toru/TrussC-dev/codex-work/w-2080-lists/core/tests/headlessConsole/bin/headlessConsole
+[100%] Built target headlessConsole
+-- The C compiler identification is GNU 13.3.0
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- [TrussC] Platform: Linux (OpenGL Core)
+loading initial cache file /home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release/tc_app_settings.cmake
+-- TrussC version: v0.9.2-dirty
+-- [TrussC] Platform: Linux (OpenGL Core)
+-- [TrussC] Shader compilation enabled for /home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/fboMipDownsample.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/fboStencil.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/glyphBatch.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/iblBake.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/meshPbr.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/pointCloud.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/sglCoverage.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/sglPremult.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/shadowDepth.glsl;/home/toru/TrussC-dev/codex-work/w-2080-lists/core/shaders/videoNV12.glsl
+-- Configuring done (0.2s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release
+-- Found PkgConfig: /usr/bin/pkg-config (found version "1.8.1") 
+-- Performing Test TC_JPEG_HAS_EXT_RGBA
+-- Performing Test TC_JPEG_HAS_EXT_RGBA - Success
+-- [TrussC] Platform: Linux (OpenGL Core)
+-- [windowVisible] Loaded local.cmake
+-- [windowVisible] App PCH off: ccache is in use (set TRUSSC_APP_PCH in local.cmake to override)
+-- [windowVisible] TrussC app configured
+-- Configuring done (0.8s)
+-- Generating done (0.0s)
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    FETCHCONTENT_FULLY_DISCONNECTED
+
+
+-- Build files have been written to: /home/toru/TrussC-dev/codex-work/w-2080-lists/core/tests/windowVisible/build-linux
+[  0%] Built target windowVisible_build_info
+[  0%] Built target _tc_hot_reload_check
+gmake[3]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[4]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[5]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+[  0%] Built target TrussC_shaders_gen
+gmake[6]: Entering directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[6]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+[100%] Built target TrussC
+gmake[5]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[4]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+gmake[3]: Leaving directory '/home/toru/TrussC-dev/codex-work/w-2080-lists/core/build-core/linux-glcore-unix-makefiles/Release'
+[  0%] Built target tc_core_ready
+[ 20%] Building CXX object CMakeFiles/windowVisible.dir/tc_build_info/tc_build_info.cpp.o
+[ 80%] Building CXX object CMakeFiles/windowVisible.dir/src/x11.cpp.o
+[ 80%] Building CXX object CMakeFiles/windowVisible.dir/windowVisible_icon.cpp.o
+[ 80%] Building CXX object CMakeFiles/windowVisible.dir/src/main.cpp.o
+[100%] Linking CXX executable /home/toru/TrussC-dev/codex-work/w-2080-lists/core/tests/windowVisible/bin/windowVisible
+[100%] Built target windowVisible

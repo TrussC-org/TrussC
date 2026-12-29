@@ -1,0 +1,15 @@
+structure written to /tmp/tc-resolved-list-a8cNSo/structure.json (69 symbols)
+✔ public macros include object-like definitions and remain non-callable (1.189409ms)
+✔ annotations resolve from declaration or owner for all entry kinds (0.35175ms)
+✔ public inheritance walks to the root and preserves base entries and overloads (0.131633ms)
+✔ the hidden set and documentation ids remain authoritative (34.813839ms)
+✔ the join preserves inherited metadata and prose for coverage, but docs omit copies (307.879231ms)
+✔ coverage uses entry guards, skips deprecation, and calls const overloads on const owners (37.421163ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 489.409029

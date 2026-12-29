@@ -72,7 +72,7 @@ const OP_UNARY = { '-': 'unary_minus' };
 // substitute a template param (Tween<T>: T->float) inside a type string
 function subT(type, T) { return T ? type.replace(/\bT\b/g, T) : type; }
 
-const { platformGuard } = require('../platform-guards');
+const { declarationGuard } = require('../platform-guards');
 
 // ---- emit one usertype --------------------------------------------------
 // `cppType` = the C++ type to bind (e.g. "Vec2" or "Tween<float>"),
@@ -114,7 +114,7 @@ function emitType(typeEntry, cppType, luaName, T) {
             const out = [];
             for (let k = fd; k <= a.length; k++) out.push({
                 signature: `${Q}(${a.slice(0, k).map(x => qual(x.type)).join(', ')})`,
-                guard: platformGuard(c.platforms),
+                guard: declarationGuard({ owner, name: typeEntry.name }),
             });
             return out;
         });
@@ -161,7 +161,7 @@ function emitType(typeEntry, cppType, luaName, T) {
                     const expr = sym === '[]' ? `a[b]` : `a ${sym} b`;
                     lam = `[](const ${Q}& a, ${at} b){ return ${expr}; }`;
                 } else { skip.op++; continue; }   // unsupported (+=, <<, =, !=, …)
-                (ops[meta] ||= { lams: [], guard: platformGuard(e.platforms) }).lams.push(lam);
+                (ops[meta] ||= { lams: [], guard: declarationGuard(e) }).lams.push(lam);
             }
             continue;
         }
@@ -169,7 +169,7 @@ function emitType(typeEntry, cppType, luaName, T) {
             const ft = subT(e.type || '', T);
             // skip fields of incomplete internal:: types, raw pointers, or C arrays
             if (!ft || /\binternal::/.test(ft) || /\*/.test(ft) || /\[/.test(ft)) { skip.unbindable++; continue; }
-            props.push({ name: e.name, event: /^(?:trussc::)?Event</.test(ft), guard: platformGuard(e.platforms) });
+            props.push({ name: e.name, event: /^(?:trussc::)?Event</.test(ft), guard: declarationGuard(e) });
             continue;
         }
         if (e.kind === 'method') {
@@ -182,12 +182,12 @@ function emitType(typeEntry, cppType, luaName, T) {
                 && (s.args || []).map(a => ({ ...a, type: subT(a.type, T) })).every(argBindable));
             if (!usable.length) { skip.unbindable++; continue; }
             const target = e.static ? statics : methods;
-            target[e.name] = { sigs: usable, total: sigs.length, guard: platformGuard(e.platforms) };
+            target[e.name] = { sigs: usable, total: sigs.length, guard: declarationGuard(e) };
         }
     }
 
     let s = `    {\n`;
-    // Keep each constructor's resolved guard. The fixed owner argument lets
+    // Keep only source declaration guards. The fixed owner argument lets
     // guarded signatures use leading commas even when every ctor is absent.
     if (ctorTypes.length) {
         s += `        auto constructors = tcxLuaConstructors<${Q}\n`;
@@ -276,9 +276,9 @@ const EXCLUDE = new Set([
 const blocks = [];
 function addBlock(name, code) { blocks.push({ name, code }); }
 let count = 0;
-// wrap a whole usertype block when the TYPE itself is platform-restricted
+// Wrap a type only when its C++ declaration is conditionally compiled.
 function guardedType(code, e) {
-    const g = platformGuard(e.platforms);
+    const g = declarationGuard(e);
     return g ? `#if ${g}\n${code}#endif\n` : code;
 }
 // Lua has no namespaces, so a nested type's parent qualifier is folded into the
@@ -322,7 +322,7 @@ for (const id in data) {
 // Same style as the previous hand bindings (usertype + equal_to + sol::var per
 // value) so semantics don't change: values are usertype instances, == works via
 // the metamethod, and C++ enum returns compare equal to the constants.
-// Enums are constants declared on every platform -> no platform guards.
+// Enum registration follows declaration existence too.
 let enumCount = 0;
 for (const id in data) {
     const e = data[id];
@@ -336,7 +336,7 @@ for (const id in data) {
     s2 += `        sol::meta_function::equal_to, [](${Q} a, ${Q} b){ return a == b; }`;
     for (const m of e.members) s2 += `,\n        "${m.name}", sol::var(${Q}::${m.name})`;
     s2 += `);\n`;
-    addBlock(Q.replace(/^trussc::/, ''), s2); enumCount++;
+    addBlock(Q.replace(/^trussc::/, ''), guardedType(s2, e)); enumCount++;
 }
 
 // ---- constants (kind:var) --------------------------------------------------

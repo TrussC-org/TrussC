@@ -1,0 +1,8 @@
+Lua generators: platform metadata never guards bindings PASS
+Lua generators: source declaration guards retained PASS
+bindcheck: expected names ignore runtime support lists PASS
+add: trussctype_generated_09.cpp; aggregator unchanged
+remove: trussctype_generated_05.cpp; aggregator unchanged
+rename: trussctype_generated_00.cpp, trussctype_generated_05.cpp; aggregator unchanged
+grow: trussctype_generated_05.cpp; aggregator unchanged
+Stable Lua shards: deterministic assignment, stability, retained names and imbalance diagnostics PASS

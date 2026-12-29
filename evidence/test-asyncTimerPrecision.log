@@ -1,0 +1,4 @@
+idle / earlier-deadline wake and cancellation: PASS
+200 ticks at 10 ms: nominal-grid p95 lateness 0.079 ms, max 0.089 ms
+Loose CI reference p95 < 5 ms: met (diagnostic only)
+repeating callbacks and self-cancellation: PASS

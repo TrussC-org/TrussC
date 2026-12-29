@@ -1,0 +1,10 @@
+saveFileDialog: existing save picker gets source name and extension: PASS
+saveFileDialog: copies and overwrites destination before callback: PASS
+saveFileDialog: relative source uses data folder: PASS
+saveFileDialog: saving onto source succeeds without truncation: PASS
+[00:38:12.410] [WARNING] [tcFileDialog] saveFileDialogAsync: source is not a readable file: /home/toru/TrussC-dev/codex-work/w-2080-lists/save-file-dialog-test/missing.txt
+saveFileDialog: missing source fails without presentation: PASS
+[00:38:12.410] [WARNING] [tcFileDialog] saveFileDialogAsync: could not copy file: No such file or directory
+saveFileDialog: copy failure returns empty failed result: PASS
+saveFileDialog: cancel does not modify source: PASS
+saveFileDialog: all completions run on main: PASS

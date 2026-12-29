@@ -20,14 +20,10 @@
 const fs = require('fs');
 const data = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 
-// A TC_PLATFORMS member is emitted inside an #if, so on any other platform it is
-// never compiled and never reachable -- reading the registration out of the
-// SOURCE the way this script does would otherwise demand it anyway. That is not
-// hypothetical: the first run of the method check reported exactly one miss,
-// VideoWriter.submitFrame, which is TC_PLATFORMS("macos"). Same platform names
-// luagen-types.js keys its guards on.
+// Match Lua generation: TC_PLATFORMS describes runtime support, not existence.
+const { offHost: declarationOffHost } = require('../tools/platform-guards');
 const HOST = process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux';
-const offHost = (e) => !!(e && e.platforms && e.platforms.length && !e.platforms.includes(HOST));
+const offHost = e => declarationOffHost(e, HOST);
 // The existence lists also read registrations from source, including #if blocks.
 // Filter those names by the same resolved entry contract as member probes.
 if (process.argv.includes('--names')) {

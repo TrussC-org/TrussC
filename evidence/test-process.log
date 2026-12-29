@@ -1,0 +1,131 @@
+start before app initialization: PASS
+first Main callback waits for drain: PASS
+Process pins caller as main: PASS
+first Main callback runs on caller: PASS
+limited output start: PASS
+limited output finishes: PASS
+child output respects limit before drain: PASS
+exit copies share the per-event limit: PASS
+only limited copies and overflow warnings queued: PASS
+limited callbacks wait for drain: PASS
+[00:38:02.587] [WARNING] [Event] Main delivery limit (2) reached; new external copies are being dropped
+[00:38:02.587] [WARNING] [Event] Main delivery limit (2) reached; new external copies are being dropped
+limited callbacks delivered and capacity released: PASS
+limited output start: PASS
+limited output finishes: PASS
+child output respects limit before drain: PASS
+exit copies share the per-event limit: PASS
+only limited copies and overflow warnings queued: PASS
+limited callbacks wait for drain: PASS
+[00:38:02.656] [WARNING] [Event] Main delivery limit (2) reached; new external copies are being dropped
+[00:38:02.656] [WARNING] [Event] Main delivery limit (2) reached; new external copies are being dropped
+limited callbacks delivered and capacity released: PASS
+runProcess starts: PASS
+runProcess exit code: PASS
+runProcess stdout line: PASS
+runProcess stderr line: PASS
+runProcess splits \r\n and \r: PASS
+arguments reach the child unchanged: PASS
+workingDir: PASS
+[00:38:02.819] [ERROR] [Process] could not start "tc-process-test-no-such-program": posix_spawnp: No such file or directory
+missing program is not started: PASS
+[00:38:02.819] [ERROR] [Process] program, arguments and working directory must not contain NUL
+runProcess rejects NUL in program/argument: PASS
+[00:38:02.819] [ERROR] [Process] program, arguments and working directory must not contain NUL
+startAsync rejects NUL in program/argument: PASS
+[00:38:02.819] [ERROR] [Process] program, arguments and working directory must not contain NUL
+runProcess rejects NUL in program/argument: PASS
+[00:38:02.819] [ERROR] [Process] program, arguments and working directory must not contain NUL
+startAsync rejects NUL in program/argument: PASS
+[00:38:02.819] [ERROR] [Process] program, arguments and working directory must not contain NUL
+runProcess rejects NUL in workingDir: PASS
+[00:38:02.819] [ERROR] [Process] program, arguments and working directory must not contain NUL
+startAsync rejects NUL in workingDir: PASS
+exact line cap has no extra empty line: PASS
+line cap preserves UTF-8 code points: PASS
+large output on both streams: PASS
+pid before start: PASS
+[00:38:03.083] [ERROR] [Process] could not start "tc-process-test-no-such-program": posix_spawnp: No such file or directory
+initial failed start: PASS
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+added variable and UTF-8 value persist: PASS
+override persists: PASS
+removal persists: PASS
+child PATH override: PASS
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+added variable and UTF-8 value persist: PASS
+override persists: PASS
+removal persists: PASS
+child PATH override: PASS
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+callback settings leave exiting child unchanged: PASS
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+callback settings apply on next run: PASS
+[00:38:03.297] [ERROR] [Process] could not start "tc-process-test-no-such-program": posix_spawnp: No such file or directory
+failed restart retains last pid: PASS
+[00:38:03.297] [ERROR] [Process] environment name must be nonempty and contain neither '=' nor NUL
+[00:38:03.297] [ERROR] [Process] environment name must be nonempty and contain neither '=' nor NUL
+[00:38:03.297] [ERROR] [Process] environment name must be nonempty and contain neither '=' nor NUL
+[00:38:03.297] [ERROR] [Process] environment name must be nonempty and contain neither '=' nor NUL
+[00:38:03.297] [ERROR] [Process] environment name must be nonempty and contain neither '=' nor NUL
+[00:38:03.297] [ERROR] [Process] environment name must be nonempty and contain neither '=' nor NUL
+[00:38:03.297] [ERROR] [Process] environment value must not contain NUL
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+set then unset: PASS
+unset then set empty value: PASS
+replacement and invalid value leave valid setting: PASS
+independent Process starts: PASS
+independent Process inherits without another instance's changes: PASS
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+parent PATH lookup survives child PATH removal: PASS
+environment child starts using parent PATH: PASS
+environment child exit: PASS
+pid matches child and survives exit: PASS
+clear restores inheritance: PASS
+parent environment unchanged: PASS
+runProcess still inherits unchanged: PASS
+Process start: PASS
+Process waitForExit returns the exit code: PASS
+Process not running after exit: PASS
+default callbacks finish on the worker before wait returns: PASS
+Process onLine stdout lines: PASS
+Process onLine stderr line: PASS
+Process onExit once, not killed: PASS
+Process restarts: PASS
+[00:38:03.643] [ERROR] [Process] startAsync(): already running
+second start while running is refused: PASS
+kill() ends the child: PASS
+destructor test start: PASS
+getPid matches a running child: PASS
+destructor kills the child: PASS
+destructor reaps the child: PASS
+Main delivery starts: PASS
+Main callbacks wait for drain: PASS
+Deliver::Main runs on main: PASS
+destruction cancels queued callbacks: PASS
+callback destruction start: PASS
+main onExit may destroy Process: PASS
+inline callback destruction starts: PASS
+inline callback may destroy Process and worker finishes: PASS
+inline callback destruction starts: PASS
+inline callback may destroy Process and worker finishes: PASS
+group cancellation starts: PASS
+group cancellation reports killed: PASS
+stubborn immediate child killed: PASS
+group cancellation starts: PASS
+group cancellation reports killed: PASS
+launcher exits on SIGTERM: PASS
+stubborn descendant killed and reaped: PASS
+ALL PASS

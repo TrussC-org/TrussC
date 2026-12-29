@@ -1,0 +1,3 @@
+asyncDialogs: real GTK call returns before completion: PASS
+asyncDialogs: real presentation does not deliver inline: PASS
+asyncDialogs: gtk_init_check failure completes later: PASS
