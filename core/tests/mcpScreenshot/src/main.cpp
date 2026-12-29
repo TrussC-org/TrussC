@@ -381,11 +381,50 @@ void activeTickChecks() {
         check("gated completion retires active transfer and admission", ctx.windowCaptures.active.empty() && mock->lease.expired());
     }
 }
+// Status images are process-wide; window selection is only a scheduling detail.
+void statusImageChecks() {
+    tcCoreTest::WindowFixture first(101);
+    auto& ctx = internal::WindowRequestAccess::context(*first.window);
+    int getters = 0;
+    mcp::statusImage("multi-window", [&] {
+        check("status image getter stays on the main thread", isMainThread());
+        ++getters;
+        Pixels pixels; pixels.allocate(32, 16, 3);
+        std::fill_n(pixels.getData(), pixels.getTotalBytes(), 127);
+        return pixels;
+    });
+    auto sole = enqueue(1887, {{"name", "multi-window"}}, "tc_get_status_image");
+    check("sole-window status getter is deferred", getters == 0 && !ready(sole));
+    mcp::internal::drainDeferredResponses(&ctx);
+    const auto soleReply = reply(sole);
+    const auto solePixels = decode(soleReply);
+    check("sole-window status image dimensions", solePixels.getWidth() == 32 && solePixels.getHeight() == 16);
+    {
+        tcCoreTest::WindowFixture second(202);
+        auto multiple = enqueue(1888, {{"name", "multi-window"}}, "tc_get_status_image");
+        check("two-window status getter is deferred without a window argument", getters == 1 && !ready(multiple));
+        mcp::internal::drainDeferredResponses(&ctx);
+        const auto multipleReply = reply(multiple);
+        check("two-window status image matches sole-window JPEG byte for byte",
+              getters == 2 && multipleReply["result"] == soleReply["result"]);
+    }
+    const auto listed = Json::parse(mcp::internal::Server::instance().processMessage(
+        Json{{"jsonrpc", "2.0"}, {"id", 1889}, {"method", "tools/list"}}.dump()));
+    for (const auto& tool : listed["result"]["tools"]) if (tool["name"] == "tc_get_status_image") {
+        const auto& schema = tool["inputSchema"];
+        check("status image schema keeps name, width and quality only",
+              schema["properties"].size() == 3 && !schema["properties"].contains("window") &&
+              schema["properties"].contains("name") && schema["properties"].contains("width") &&
+              schema["properties"].contains("quality"));
+    }
+    mcp::internal::statusImageRegistry().clear();
+}
 void unitChecks() {
     downscaleChecks();
     getMainThreadId();
     configureMcp();
     activeTickChecks();
+    statusImageChecks();
     const auto listed = Json::parse(mcp::internal::Server::instance().processMessage(
         Json{{"jsonrpc", "2.0"}, {"id", 100}, {"method", "tools/list"}}.dump()));
     bool cropSchema = false, cropQualitySchema = false;
@@ -940,6 +979,44 @@ struct QualityCaptureApp : App {
     }
     void cleanup() override { timed.reset(); }
 };
+struct StatusImageApp : App {
+    std::shared_ptr<Window> secondary;
+    Future pending;
+    Json soleResult;
+    int phase = 0, getters = 0;
+    Clock::time_point deadline;
+    void setup() override {
+        configureMcp();
+        deadline = Clock::now() + std::chrono::seconds(30);
+        mcp::statusImage("display-status", [this] {
+            check("display status getter runs on main thread", isMainThread());
+            ++getters;
+            Pixels pixels; pixels.allocate(32, 16, 3);
+            std::fill_n(pixels.getData(), pixels.getTotalBytes(), 127);
+            return pixels;
+        });
+        pending = enqueue(1890, {{"name", "display-status"}}, "tc_get_status_image");
+    }
+    void update() override {
+        if (Clock::now() >= deadline) { check("status image display watchdog", false); exitApp(1); return; }
+        if (!ready(pending)) return;
+        const auto result = reply(pending);
+        check("display status call succeeds without window argument", !result["result"].value("isError", false) &&
+              result["result"]["content"][0]["type"] == "image");
+        if (phase == 0) {
+            soleResult = result["result"];
+            WindowSettings settings; settings.setSize(64, 64);
+            secondary = createWindow(settings);
+            check("status image test has two live windows", internal::openWindows().size() == 2);
+            pending = enqueue(1891, {{"name", "display-status"}}, "tc_get_status_image");
+            phase = 1;
+        } else {
+            check("display one- and two-window status images are byte-identical", getters == 2 && result["result"] == soleResult);
+            exitApp();
+        }
+    }
+    void cleanup() override { secondary.reset(); }
+};
 bool benchmark = false, synchronous = false;
 std::vector<double> samples;
 struct CaptureApp : App {
@@ -1095,6 +1172,10 @@ struct CaptureApp : App {
 }
 TC_CORE_TEST_MAIN(int argc, char** argv) {
 #ifndef __EMSCRIPTEN__
+    if (argc > 1 && std::string(argv[1]) == "--status-image") {
+        WindowSettings settings; settings.setSize(64, 64);
+        return tcCoreTest::runDisplayTest<StatusImageApp>(settings, failures);
+    }
     if (argc > 1 && std::string(argv[1]) == "--benchmark-box") {
         downscaleBenchmark();
         return failures ? 1 : 0;
