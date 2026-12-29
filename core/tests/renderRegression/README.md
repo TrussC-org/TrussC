@@ -212,3 +212,18 @@ built-in blend modes. `viewportNodeBaseline` captures ordinary Alpha-blended
 ViewportNode and LayerNode children for byte-identical before/after comparison.
 Set `TC_VIEWPORT_TIMING=1` to print CPU recording time for 2000 viewport switches
 with draws per sample; these measurements are diagnostic, never pass criteria.
+
+`pointBlendModes` (#1913) checks Round, Square, and Pixel points over gray in
+Alpha, Add, Multiply, Screen, Subtract, Disabled, and Custom blends with straight and premultiplied output. Point alpha and draw-color alpha are both 0.5 in blended columns. The
+last column retains partial-alpha Alpha rendering for byte comparisons. Pipeline
+checks also cover depth writes and alpha-to-coverage. Run with both the default
+window and `TC_RENDER_REGRESSION_MSAA=1`; every run captures the window and Fbo.
+Existing scenes retain their pixels. The new scene fails on the old point
+pipeline because blend state is ignored.
+
+`--point-benchmark` measures an unchanged 1,000,000-point Square mesh in Alpha
+and Add, with five warmup frames and 30 samples per mode. It prints median CPU
+submission time and draw-through-readback time (including GPU completion) for a
+256x192 Fbo. This is a measurement, without timing assertions. Compare the same
+host, build type, and renderer; software rendering does not replace a device
+benchmark.
