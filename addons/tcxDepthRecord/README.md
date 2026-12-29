@@ -109,3 +109,14 @@ See `example-record/` (records the tcx::depthcamera::SyntheticCamera, then plays
 MIT. Header-only; see `LICENSES.md`.
 
 C++ OOM recovery requires Release builds, or iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even empty string/container construction and moves can allocate a proxy on an error path.
+
+## Recording paths
+
+`Recorder::start()` resolves relative paths in the data folder, keeps absolute
+paths, and creates missing parent folders through the core output path helper.
+Refused paths return `false` and log an Error before opening the file. Writes
+inside a macOS / iOS app bundle are refused; save recordings in the user data folder:
+
+```cpp
+void tcApp::setup() { tcx::depthrecord::Recorder rec; rec.start(tc::getUserDataPath("clip.tcdc").string()); }
+```

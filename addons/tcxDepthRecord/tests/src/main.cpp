@@ -1118,6 +1118,36 @@ int main(int argc, char** argv) {
                                  ("tcxDepthRecord-tests-" + to_string(stamp));
     filesystem::create_directories(dir);
 
+    if (selected("outputPath")) {
+        const auto oldRoot = getDataPathRoot();
+        setDataPathRoot(dir / "data");
+        tcx::depthrecord::Recorder recorder;
+        check("outputPath: relative path creates data subfolders",
+              recorder.start("nested/relative.tcdc"));
+        recorder.stop();
+        check("outputPath: relative file is in data", fs::exists(dir / "data/nested/relative.tcdc"));
+        const auto absolute = dir / "absolute/nested.tcdc";
+        check("outputPath: absolute path unchanged", recorder.start(absolute.string()));
+        recorder.stop();
+        check("outputPath: absolute file exists", fs::exists(absolute));
+        { ofstream file(absolute); file << "keep"; }
+        int errors = 0;
+        string message;
+        auto logs = getLogger().onLog.listen([&](LogEventArgs& event) {
+            if (event.level == LogLevel::Error) { ++errors; message = event.message; }
+        });
+        internal::setAppBundlePathForTests(dir);
+        check("outputPath: bundle refusal logs once and creates no folder",
+              !recorder.start("refused/new.tcdc") && !recorder.isRecording() && errors == 1 &&
+              message.find("getUserDataPath") != string::npos && !fs::exists(dir / "data/refused"));
+        errors = 0;
+        check("outputPath: absolute bundle refusal", !recorder.start(absolute.string()) && errors == 1);
+        { ifstream file(absolute); string text; file >> text;
+          check("outputPath: refused file is not truncated", text == "keep"); }
+        internal::setAppBundlePathForTests({});
+        setDataPathRoot(oldRoot);
+    }
+
     // ----- 1. round trip ------------------------------------------------------
     struct RoundTrip {
         const char* name; DepthCodecId dc; ColorCodecId cc; int chn;

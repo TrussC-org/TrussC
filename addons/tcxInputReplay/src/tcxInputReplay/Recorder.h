@@ -96,9 +96,11 @@ public:
     ~Recorder() { stop(); }
     bool start(const std::filesystem::path& path) {
         if (isRecording()) return false;
+        std::filesystem::path destination;
+        if (!trussc::internal::prepareOutputPath(path, destination, "tcxInputReplay")) return false;
         begin();
         output_.clear();
-        output_.open(trussc::getDataPath(path), std::ios::binary | std::ios::trunc);
+        output_.open(destination, std::ios::binary | std::ios::trunc);
         if (!output_) return fail("cannot open recording file");
         output_ << header().dump() << '\n';
         output_.flush();
@@ -127,8 +129,11 @@ public:
         if (!ringRecording_) return false;
         ringRecording_ = false;
         try {
-            const auto destination = trussc::getDataPath(path);
-            if (!destination.parent_path().empty()) std::filesystem::create_directories(destination.parent_path());
+            std::filesystem::path destination;
+            if (!trussc::internal::prepareOutputPath(path, destination, "tcxInputReplay")) {
+                ring_ = {};
+                return false;
+            }
             std::ofstream file(destination, std::ios::binary | std::ios::trunc);
             if (!file) throw std::runtime_error("cannot open flush file");
             ring_.save(file, elapsed(), frame());

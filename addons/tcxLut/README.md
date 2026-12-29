@@ -58,10 +58,23 @@ The GPU stores the 1D table in an N×1 RGBA32F texture and interpolates with
 explicit texel fetches. It requires no float texture filtering on WebGPU.
 Changing `setFilter()` affects only the 3D stage; 1D curves stay linear.
 
+## Saving
+
+`tcx::lut::saveCube()` now resolves relative paths in the data folder, like
+`Lut3D::load()`, instead of the current working directory. Absolute paths keep
+their destination. Missing parent folders are created. A refused output path
+returns `false` and logs an Error before opening the file. Writes inside a
+macOS / iOS app bundle are refused; use the user data folder for saved LUTs:
+
+```cpp
+void tcApp::setup() { float data[24] = {}; tcx::lut::saveCube(tc::getUserDataPath("grade.cube"), data, 2); }
+```
+
 ## Loading and resource reference
 
 | API | Behavior |
 | --- | --- |
+| `bool saveCube(const fs::path&, const float*, int, const std::string& = "")` | Save 3D RGB rows; relative paths use `getDataPath()`, absolute paths keep their destination. |
 | `bool load(const fs::path&)` | Load any supported `.cube` form; relative paths use `getDataPath()`. |
 | `void allocate(int, const float* = nullptr)` | Allocate a 3D table from RGB rows; clears any previous 1D stage. |
 | `Color apply(const Color&) const` | Apply the loaded stages on the CPU, preserving alpha. |
