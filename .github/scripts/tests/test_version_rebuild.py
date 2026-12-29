@@ -26,7 +26,7 @@ class VersionRebuildTests(unittest.TestCase):
         detection = production[production.index('execute_process(\n    COMMAND git describe'):
                                production.index('# Platform detection')]
         recipe = production[production.index('# Only tcMCP.cpp includes'):
-                            production.index('if(NOT TC_PLATFORM_EMSCRIPTEN)',
+                            production.index('# CI gate: promote uses of [[deprecated]]',
                                              production.index('# Only tcMCP.cpp includes'))]
         scratch = ROOT / '.build'
         scratch.mkdir(exist_ok=True)
