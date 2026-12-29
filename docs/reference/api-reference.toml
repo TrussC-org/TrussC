@@ -52375,24 +52375,26 @@ description.ko = "점 하나를 그린다."
 details.en = '''
 - Draws one point at `(x, y)`. A `Vec3 pos` version is also available for 3D. The coordinates work the same way as in `drawRect`: local coordinates in logical units.
 - `fill()` and `noFill()` have no effect, because a point is a single mark.
-- The size and the look of the point are not set by `drawPoint` itself. Use `setPointSize` for the size and `setPointStyle` for the look. The look can be a square (`PointStyle::Square`, the default), an anti-aliased round dot (`PointStyle::Round`), or a true 1-pixel point (`PointStyle::Pixel`).
+- `drawPoint()` always draws a 1 px point. `setPointSize()` and `setPointStyle()` apply only to meshes in `PrimitiveMode::Points`. For a sized or round point, use a one-vertex mesh as shown below. `PointStyle::Square` (the default) and `PointStyle::Round` use the point size; `PointStyle::Pixel` ignores it.
 '''
 details.ja = '''
 - `(x, y)` に点を 1 つ描画します。3D 用に `Vec3 pos` を受け取る版もあります。座標の扱いは `drawRect` と同じで、ローカル座標・論理単位です。
 - 点は 1 つの印なので、`fill()` や `noFill()` の設定は関係ありません。
-- 点の大きさと見た目は `drawPoint` 自体では決まりません。大きさは `setPointSize` で、見た目は `setPointStyle` で設定します。見た目は、正方形（`PointStyle::Square`、既定）、アンチエイリアスされた丸い点（`PointStyle::Round`）、本当の 1 ピクセルの点（`PointStyle::Pixel`）から選べます。
+- `drawPoint()` は常に 1 px の点を描きます。`setPointSize()` と `setPointStyle()` は `PrimitiveMode::Points` のメッシュにだけ適用されます。サイズを指定した点や丸い点には、下の例のように頂点が 1 つのメッシュを使います。`PointStyle::Square`（既定）と `PointStyle::Round` は点のサイズを使い、`PointStyle::Pixel` はサイズを無視します。
 '''
 details.ko = '''
 - `(x, y)`에 점 하나를 그립니다. 3D용으로 `Vec3 pos`를 받는 버전도 있습니다. 좌표 처리는 `drawRect`와 같으며, 로컬 좌표와 논리 단위를 사용합니다.
 - 점은 하나의 표시이므로 `fill()`과 `noFill()` 설정은 관계가 없습니다.
-- 점의 크기와 모양은 `drawPoint` 자체로 정해지지 않습니다. 크기는 `setPointSize`로, 모양은 `setPointStyle`로 설정합니다. 모양은 정사각형(`PointStyle::Square`, 기본값), 안티에일리어싱된 둥근 점(`PointStyle::Round`), 실제 1픽셀 점(`PointStyle::Pixel`) 중에서 고를 수 있습니다.
+- `drawPoint()`는 항상 1 px 점을 그립니다. `setPointSize()`와 `setPointStyle()`은 `PrimitiveMode::Points` 메시에만 적용됩니다. 크기를 지정한 점이나 둥근 점은 아래 예제처럼 정점 하나의 메시로 그립니다. `PointStyle::Square`(기본값)와 `PointStyle::Round`는 점 크기를 사용하고, `PointStyle::Pixel`은 크기를 무시합니다.
 '''
 snippet = '''
 void tcApp::draw() {
-    setColor(1.0f, 1.0f, 1.0f);
-    setPointSize(6);
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
     setPointStyle(PointStyle::Round);
-    drawPoint(200, 150);
+    points.draw();
 }
 '''
 
@@ -62087,6 +62089,7 @@ description.ja = "点のサイズを論理ピクセルで設定する。"
 description.ko = "포인트 크기를 논리 픽셀 단위로 설정한다."
 related = ["getPointSize", "setPointStyle", "PointStyle", "Mesh::drawGpuPoints", "setStrokeWeight"]
 details.en = '''
+- This setting applies only to `PrimitiveMode::Points` meshes; `drawPoint()` always draws a 1 px point. Use the mesh example below for a sized or round point.
 - Sets the size of each point when a mesh is drawn with `PrimitiveMode::Points`. It is the point-cloud counterpart of `setStrokeWeight()`. The default is 1.
 - The unit is **logical pixels**, the same as the stroke weight, so points look the same size on any display density.
 - It applies to the `Square` and `Round` point styles (see `PointStyle`). `Pixel` always draws true 1-pixel points and ignores this size.
@@ -62095,6 +62098,7 @@ details.en = '''
 - Inside an Fbo, the size is measured in the Fbo's own pixels, regardless of the window's display density or pixelPerfect.
 '''
 details.ja = '''
+- この設定は `PrimitiveMode::Points` のメッシュにだけ適用されます。`drawPoint()` は常に 1 px の点を描きます。サイズを指定した点や丸い点には、下のメッシュの例を使います。
 - `PrimitiveMode::Points` でメッシュを描くときの、点 1 つの大きさを設定します。点群用の `setStrokeWeight()` にあたります。デフォルトは 1 です。
 - 単位は線幅と同じ **論理ピクセル** なので、画面の解像度が変わっても点の見た目の大きさは変わりません。
 - 点の形が `Square` と `Round` のときに使われます（`PointStyle` を参照）。`Pixel` は常に本物の 1 ピクセルの点を描くため、このサイズは無視されます。
@@ -62103,12 +62107,23 @@ details.ja = '''
 - Fbo の中では、ウィンドウの解像度や pixelPerfect に関係なく、Fbo 自身のピクセルでサイズが決まります。
 '''
 details.ko = '''
+- 이 설정은 `PrimitiveMode::Points` 메시에만 적용됩니다. `drawPoint()`는 항상 1 px 점을 그립니다. 크기를 지정한 점이나 둥근 점은 아래 메시 예제로 그립니다.
 - `PrimitiveMode::Points`로 메시를 그릴 때 포인트 하나의 크기를 설정합니다. 포인트 클라우드용 `setStrokeWeight()`에 해당합니다. 기본값은 1입니다.
 - 단위는 선 두께와 같은 **논리 픽셀**이므로, 화면 해상도가 달라져도 포인트의 보이는 크기는 변하지 않습니다.
 - 포인트 모양이 `Square`와 `Round`일 때 사용됩니다(`PointStyle` 참고). `Pixel`은 항상 실제 1픽셀 포인트를 그리므로 이 크기는 무시됩니다.
 - `pushStyle()`과 `popStyle()`로 저장·복원됩니다.
 - 포인트의 중심은 현재 그리기 대상의 투영·뷰·모델 행렬에 따라 움직입니다. 다만 모델 행렬로 확대해도 포인트 자체는 커지지 않습니다.
 - Fbo 안에서는 윈도우의 해상도나 pixelPerfect와 관계없이 Fbo 자신의 픽셀 단위로 크기가 정해집니다.
+'''
+snippet = '''
+void tcApp::draw() {
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
+    setPointStyle(PointStyle::Round);
+    points.draw();
+}
 '''
 
 ["getPointSize"]
@@ -62139,22 +62154,35 @@ description.ja = "点の形を設定する：Square / Round / Pixel。"
 description.ko = "포인트 모양을 설정한다: Square / Round / Pixel."
 related = ["getPointStyle", "setPointSize", "PointStyle", "Mesh::drawGpuPoints"]
 details.en = '''
+- This setting applies only to `PrimitiveMode::Points` meshes; `drawPoint()` always draws a 1 px point. Use the mesh example below for a sized or round point.
 - Chooses how a mesh drawn with `PrimitiveMode::Points` looks. The shapes are listed in `PointStyle`, and all of them are drawn on the GPU.
 - `Square` is the default and the lightest to draw. `Square` and `Round` draw a small square or disc that faces the camera, and `setPointSize()` sets its size.
 - `Pixel` draws true 1-pixel points and ignores the point size entirely.
 - `pushStyle()` and `popStyle()` save and restore it.
 '''
 details.ja = '''
+- この設定は `PrimitiveMode::Points` のメッシュにだけ適用されます。`drawPoint()` は常に 1 px の点を描きます。サイズを指定した点や丸い点には、下のメッシュの例を使います。
 - `PrimitiveMode::Points` で描くメッシュの点の見た目を選びます。形の一覧は `PointStyle` を参照してください。どの形も GPU で描画されます。
 - `Square` がデフォルトで、最も軽く描けます。`Square` と `Round` は、カメラの方を向いた小さな四角形や円を描き、その大きさは `setPointSize()` で決まります。
 - `Pixel` は本物の 1 ピクセルの点を描き、点のサイズは完全に無視されます。
 - `pushStyle()` と `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
+- 이 설정은 `PrimitiveMode::Points` 메시에만 적용됩니다. `drawPoint()`는 항상 1 px 점을 그립니다. 크기를 지정한 점이나 둥근 점은 아래 메시 예제로 그립니다.
 - `PrimitiveMode::Points`로 그리는 메시의 포인트 모양을 선택합니다. 모양 목록은 `PointStyle`을 참고하세요. 모든 모양은 GPU에서 그려집니다.
 - `Square`가 기본값이며 가장 가볍게 그려집니다. `Square`와 `Round`는 카메라를 향한 작은 사각형이나 원을 그리며, 그 크기는 `setPointSize()`로 정해집니다.
 - `Pixel`은 실제 1픽셀 포인트를 그리며, 포인트 크기는 완전히 무시됩니다.
 - `pushStyle()`과 `popStyle()`로 저장·복원됩니다.
+'''
+snippet = '''
+void tcApp::draw() {
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
+    setPointStyle(PointStyle::Round);
+    points.draw();
+}
 '''
 
 ["getPointStyle"]
