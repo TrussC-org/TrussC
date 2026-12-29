@@ -1,7 +1,7 @@
 #include <TrussC.h>
 #include "../../common/tcCoreTest.h"
 #include "../../common/tcDisplayTest.h"
-#if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SOKOL_GLES3)
+#if defined(__linux__) && defined(SOKOL_GLCORE)
 #define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
 #include <GL/glext.h>
@@ -70,7 +70,7 @@ void check(bool ok, const char* name) {
 }
 }
 
-#if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SOKOL_GLES3)
+#if defined(__linux__) && defined(SOKOL_GLCORE)
 namespace {
 bool gpuCompleted = false;
 class RecorderApp : public App {
@@ -493,7 +493,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         return 0;
 #endif
     }
-#if defined(__linux__) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(SOKOL_GLES3)
+#if defined(__linux__) && defined(SOKOL_GLCORE)
     if (argc > 1 && std::string(argv[1]) == "--gpu-check") {
         WindowSettings settings;
         settings.width = settings.height = 64;

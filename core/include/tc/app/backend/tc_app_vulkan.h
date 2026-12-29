@@ -220,12 +220,10 @@ static void _sapp_tc_vk_pick_physical_device(void) {
         _SAPP_TC_VK_PANIC(VULKAN_NO_SUITABLE_PHYSICAL_DEVICE_FOUND);
     }
     _sapp_tc.vk.physical_device = picked_pdev;
-#if defined(VK_USE_PLATFORM_WIN32_KHR)
     VkPhysicalDeviceProperties properties;
     vkGetPhysicalDeviceProperties(picked_pdev, &properties);
     _sapp_tc_log(&_sapp_tc.app.desc.logger, 3, (uint32_t)SAPP_LOGITEM_OK, __LINE__, "",
         "Vulkan host: device=%s", properties.deviceName);
-#endif
     SOKOL_ASSERT(_sapp_tc.vk.physical_device);
 }
 

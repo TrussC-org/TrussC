@@ -32,6 +32,8 @@
 #include <chrono>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <sys/resource.h>
+#endif
+#if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3))
 #include <GL/gl.h>
 #endif
 #include <map>
@@ -43,7 +45,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) && defined(SOKOL_GLES3)
 #include <GLES3/gl3.h>
 #endif
 

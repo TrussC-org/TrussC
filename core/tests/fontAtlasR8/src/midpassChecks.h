@@ -56,8 +56,12 @@ public:
             drawRect(8, 8, 16, 16);
         });
         capture_ = events().afterFrame.listen([this] {
+#if defined(__EMSCRIPTEN__) && !defined(SOKOL_GLES3)
+            // Web has no backend-neutral screen capture API yet.
+            std::printf("SKIP: swapchain capture requires WebGL on Web\n");
+#else
             Pixels screen;
-#if defined(__EMSCRIPTEN__)
+#if defined(__EMSCRIPTEN__) && defined(SOKOL_GLES3)
             // grabScreen is unavailable on Web. Read the canvas before the
             // browser presents this tick; raw GL rows start at the bottom.
             // The canvas may be larger than the requested window size.
@@ -77,6 +81,7 @@ public:
                       abs(glyph.g - .5f) < .02f && glyph.b > .23f && glyph.b < .27f &&
                       green.r < .02f && green.g > .98f && green.b < .02f);
             }
+#endif
             if (++frame_ == 4) { midpassCompleted = true; exitApp(); }
         });
     }

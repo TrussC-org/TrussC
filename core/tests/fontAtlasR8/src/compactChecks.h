@@ -300,15 +300,15 @@ static void benchmarkCompaction(bool gpu) {
         if (gpu) internal::FontAtlasManager::publishAtlas(*page);
         recordings.push_back(std::move(page));
     }
-#if defined(__linux__) && !defined(__ANDROID__)
-    if (gpu && (sg_query_backend() == SG_BACKEND_GLCORE || sg_query_backend() == SG_BACKEND_GLES3)) glFinish();
+#if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3))
+    if (gpu) glFinish();
 #endif
     const size_t beforeBytes = manager.getMemoryUsage();
     const auto start = chrono::steady_clock::now();
     manager.scheduleCompaction();
     manager.processCompaction();
-#if defined(__linux__) && !defined(__ANDROID__)
-    if (gpu && (sg_query_backend() == SG_BACKEND_GLCORE || sg_query_backend() == SG_BACKEND_GLES3)) glFinish();
+#if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3))
+    if (gpu) glFinish();
 #endif
     const double milliseconds = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
     long peakKiB = 0;
