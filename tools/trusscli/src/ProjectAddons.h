@@ -1,5 +1,6 @@
 #pragma once
 #include "ProjectOps.h"
+#include "AddonPlatforms.h"
 #include <filesystem>
 #include <nlohmann/json.hpp>
 namespace projectOps {

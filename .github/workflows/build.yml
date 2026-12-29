@@ -1316,6 +1316,9 @@ jobs:
       - name: header-inline state check
         run: python3 .github/scripts/check_header_state.py
 
+      - name: Web user-data persistence regression checks
+        run: python3 .github/scripts/tests/test_web_userdata.py -v
+
       - name: standalone file I/O and serial headers
         run: python3 .github/scripts/tests/test_standalone_headers.py -v
 
@@ -1363,6 +1366,14 @@ jobs:
       - name: release workflow offline tests
         if: always()
         run: python3 .github/scripts/tests/test_release_workflow.py -v
+
+      - name: Web shell WebGPU startup regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_web_shell_webgpu.py -v
+
+      - name: Web audio unlock regression checks
+        if: always()
+        run: python3 .github/scripts/tests/test_web_audio_unlock.py -v
 
       - name: daily web sequencing regression checks
         if: always()

@@ -283,7 +283,7 @@ struct FocusEventArgs {
 // Drag & drop event arguments
 // ---------------------------------------------------------------------------
 struct DragDropEventArgs {
-    std::vector<std::filesystem::path> files;  // Desktop paths; browser file names on Web
+    std::vector<std::filesystem::path> files;  // Readable paths; Web supplies asynchronous in-memory copies
     float x = 0.0f;
     float y = 0.0f;
 };

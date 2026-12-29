@@ -726,10 +726,11 @@ inline void Window::teardown() noexcept {
     steps.run("window target cleanup", [&] { ctx_.teardownTargets(); });
     steps.run("window GPU release", [&] { ctx_.swapchainTarget.resources().release(); });
     ctx_.targetsClosed = true;
-    sapp_tc_gl_activate_idle();
-    if (internal::sessionEndCommitted()) {
+    if (!internal::atexitState().ending) sapp_tc_gl_activate_idle();
+    if (internal::sessionEndCommitted() || internal::atexitState().ending) {
         // Windows can end a logging-off process at the last top-level window's
-        // destruction; process exit reclaims the windows.
+        // destruction; direct exit also leaves the current GL surface alone.
+        // Process exit reclaims the windows.
     } else if (native_) disposeNativeBacking();
     else if (binding_.handle.id) steps.run("window native disposal", [&] { sapp_tc_destroy_window(binding_.handle); });
     internal::WindowRequestAccess::unbind(*this);

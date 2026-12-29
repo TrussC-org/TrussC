@@ -12,9 +12,13 @@ exitApp(0);
 
 A non-main-thread `std::exit` runs teardown concurrently with the main loop.
 This is unsupported by design; an exit-time crash from that usage is not a
-framework bug. Main-thread `std::exit` remains supported for third-party
-libraries that call it, but app code should request normal shutdown with
-`exitApp()` so the main thread handles ending.
+framework bug. Use `exitApp(code)` to end with an exit code. On a direct
+main-thread `::exit()`, Apps are still ended and files flushed. The GL context
+and native windows are left to the OS. GPU objects owned by app code may still
+be released by their destructors: Fbo resources, buffer readback and capture
+staging resources, and retired GPU resources can still be deleted. Rendering
+cleanup can also still run. This reduces context binding during exit, but an
+abnormal ending cannot be excluded on every driver.
 
 ## Window and process exit requests
 

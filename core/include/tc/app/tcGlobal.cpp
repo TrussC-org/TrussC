@@ -29,6 +29,7 @@
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
 #include "internal/tcHotReloadScan.h"
+#include "internal/tcAtexitState.h"
 #include "internal/tcPipelinePoolLog.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -1561,6 +1562,10 @@ RenderTarget* drawingApiTarget() {
 }
 CoreEvents& processCoreEvents() { return *nonWindowContext().coreEvents; }
 RenderContext& processRenderContext() { return *nonWindowContext().render; }
+AtexitState& atexitState() noexcept {
+    static AtexitState state;
+    return state;
+}
 void prepareRuntimeExit() {
     // Register after every host dependency so std::exit follows the same
     // App-before-backing ending while registries, services and logger are alive.
@@ -1578,6 +1583,10 @@ void prepareRuntimeExit() {
         (void)mcp::internal::getHttpThread(); // state/exit hook only; no thread or listener starts
 #endif
         if (std::atexit([] {
+            if (!runtimeEnding()) {
+                atexitState().ending = true;
+                sapp_tc_set_process_exiting(true);
+            }
             shutdownRuntime();
             endFrameworkLifetime();
         }) != 0) throw std::runtime_error("Unable to register Runtime ending");
@@ -2471,6 +2480,10 @@ void logTruncatedThreadName(const std::string& name, size_t limit) {
 }
 
 namespace internal {
+void logThreadsUnavailable(const char* call) {
+    logError() << call << ": threads are not available on Web builds";
+}
+
 // Declared in tcThread.h, which is included before tcLog.h and cannot log.
 void logThreadNotWaited() {
     // A global or static Thread still running at exit can be destroyed after
@@ -2823,6 +2836,7 @@ std::atomic<MainThreadSlot*>& mainThreadSlots() noexcept {
 }
 
 AsyncScheduler::AsyncScheduler() {
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #ifdef _WIN32
     // Same convention as HeadlessSleeper: Windows before 10 1803 rejects
     // the high-resolution flag, leaving the condition-variable fallback.
@@ -2839,6 +2853,7 @@ AsyncScheduler::AsyncScheduler() {
         closeWaitHandles();
         throw;
     }
+#endif
 }
 
 AsyncScheduler::~AsyncScheduler() {

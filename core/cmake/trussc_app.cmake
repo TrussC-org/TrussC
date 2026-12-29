@@ -1140,13 +1140,28 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
             SUFFIX ".html"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
         )
-        # Custom shell HTML path
-        set(_TC_SHELL_FILE "${TC_ROOT}/core/platform/web/shell.html")
+        # Both backends share a shell; only WebGPU builds require navigator.gpu.
+        if(NOT DEFINED TC_WEB_BACKEND OR TC_WEB_BACKEND STREQUAL "WGPU")
+            set(TC_WEB_REQUIRES_WEBGPU true)
+        else()
+            set(TC_WEB_REQUIRES_WEBGPU false)
+        endif()
+        set(_TC_SHELL_FILE "${CMAKE_CURRENT_BINARY_DIR}/trussc-shell.html")
+        configure_file("${TC_ROOT}/core/platform/web/shell.html" "${_TC_SHELL_FILE}" @ONLY)
+        set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS "${_TC_SHELL_FILE}")
+        # Hex encoding preserves project-name identity without JS/path escaping.
+        string(HEX "${PROJECT_NAME}" _TC_WEB_APP_ID)
+        configure_file("${TC_ROOT}/core/platform/web/userdata.js.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js" @ONLY)
+        set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+            "${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js")
         # Common Emscripten link options
         target_link_options(${PROJECT_NAME} PRIVATE
             -sALLOW_MEMORY_GROWTH=1
             -sALLOW_TABLE_GROWTH=1
             -sFETCH=1
+            -lidbfs.js
+            --pre-js=${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js
             -sASYNCIFY=1
             --shell-file=${_TC_SHELL_FILE}
         )

@@ -26,8 +26,11 @@ If neither is found, a Web run stops with
 
 ### A browser
 
-WebGPU needs a browser that supports it, such as a recent Chrome, Edge or Safari. If the browser has no WebGPU,
-switch the project to WebGL (see [Choose WebGPU or WebGL](#4-choose-webgpu-or-webgl)).
+WebGPU needs a browser that supports it, such as a recent Chrome, Edge, Firefox, or Safari,
+and an available GPU adapter. If WebGPU is missing or the adapter request fails, the page
+shows a message explaining the requirement. To support these devices, build the project
+with WebGL (see [Choose WebGPU or WebGL](#4-choose-webgpu-or-webgl)); this is a build setting,
+with no C++ API to switch backends at runtime.
 
 ### Build tools
 
@@ -183,17 +186,78 @@ configure (`trusscli update`, the Hub) restores the saved project choice.
 - **Hot reload:** not available. A project with `TC_HOT_RELOAD` builds as a normal static app for the Web.
 - **Graphics backend:** the Graphics setting of a native build (`TC_GFX_BACKEND`) does not apply. Web
   uses `TC_WEB_BACKEND` only.
-- **Page template:** the HTML page comes from `core/platform/web/shell.html`.
+- **Page template:** the HTML page comes from `core/platform/web/shell.html`. CMake configures
+  its WebGPU requirement for the selected backend; WebGL builds do not show the WebGPU message.
+- **Audio:** browsers require user activation before playback. The default page resumes audio on a
+  key press, pointer press, click, or touch; keyboard-only sketches need no preliminary click.
+  Start sound from an input callback, for example:
+
+  ```cpp
+  void tcApp::keyPressed(int key) { if (key == '1') beep(); }
+  ```
 
 ---
 
-## 6. Troubleshooting
+### Networking
+
+Browsers cannot open raw UDP or TCP sockets. Core `UdpSocket`, `TcpClient`, `TcpServer`, and OSC over UDP (`tcxOsc`) do not provide browser networking in the default build. Emscripten socket emulation requires a WebSocket relay, and TrussC configures none. Use `tcxWebSocket` for browser networking.
+
+Add `tcxWebSocket` to `addons.make`, include `<tcxWebSocket.h>`, and replace the URL with your WebSocket server:
+
+```cpp
+// tcApp.h
+tcx::websocket::Client ws_;
+
+// tcApp.cpp
+void tcApp::setup() {
+    ws_.connect("wss://your-server.example/ws");
+}
+```
+
+---
+
+## 6. User files across visits
+
+`getUserDataPath()` uses IndexedDB on Web. Saved files are restored before `setup()`
+runs, then changes are saved with a short debounce and when the page is hidden or
+left. Use it for small files such as settings and scores:
+
+```cpp
+class tcApp : public tc::App {
+    void setup() override { tc::saveTextFile(tc::getUserDataPath("score.txt"), "42"); }
+};
+```
+
+Storage is best effort: the browser or user can clear it, private windows start
+empty, and quota or blocked storage can prevent saving. Failures log a warning;
+the app continues with in-memory files. There is no API to guarantee browser
+storage durability or to wait for a final save when closing a page. A failed or
+stalled initial load starts empty for that visit and leaves the stored database
+untouched. The startup wait is limited to 15 seconds; there is no file-size cap.
+Large collections make synchronization slower, so keep settings and scores here
+as in the example above.
+
+Storage is separate per origin and app ID. The app ID is the hex-encoded CMake
+project name, stable across rebuilds and page-path changes. Different project
+names have separate folders and databases. Apps with the same project name on
+the same origin share files (including concurrent-tab conflicts); give independent
+apps different CMake project names. Renaming a project selects a new, empty store.
+There is no C++ API to change this storage ID. Only `/userdata/<app-id>/` persists:
+`getDataPath()` (preloaded `bin/data`), `getTempPath()`, and paths outside this mount
+stay in memory. Overriding the user-data root outside this mount does not make it
+persistent; use the default path as in the example above.
+
+---
+
+## 7. Troubleshooting
 
 - **`Emscripten not found (EMSDK is not set and emcc is not on PATH)`** — activate emsdk in the terminal
   (see above), or add it to your shell profile so the Hub can find it.
 - **`cmake --build --preset web` fails with "build-web is not a directory"** — the Web preset has not
   been configured. Run `trusscli update --web` (or turn on WEB in the Hub) with Emscripten available.
-- **The app does not start in a browser without WebGPU** — switch the project to WebGL.
+- **The page says the app needs WebGPU** — WebGPU is missing or no adapter is available.
+  Use a supported browser with WebGPU available on the device, or build the project with
+  WebGL in the Hub. There is no C++ API to change the backend at runtime.
 - **Opening `bin/<project>.html` directly from the file manager does not work** — serve it over HTTP
   with `trusscli run --web`.
 - **`--host ::1` fails** — emrun is IPv4 only; pass an IPv4 address.
