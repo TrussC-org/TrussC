@@ -4,7 +4,7 @@
 
 namespace trussc {
 
-enum class SaveError { None = 0, AccessDenied, NoSpace, WriteFailed, Unknown };
+enum class SaveError { None = 0, AccessDenied, NoSpace, WriteFailed, Unknown, WindowMinimized };
 
 // Success acknowledges this operation: checked save, stream open, recorder
 // submission accepted by the backend, or checked finalization on close/stop.

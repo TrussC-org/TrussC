@@ -5,6 +5,89 @@
 using namespace tc;
 namespace {
 int failures = 0;
+#ifndef __EMSCRIPTEN__
+struct CaptureBackend : internal::WindowCaptureBackend {
+    int starts = 0;
+    bool start(int, const std::shared_ptr<internal::WindowCaptureBuffer>&,
+               const std::vector<internal::WindowCaptureCrop>&, const std::shared_ptr<void>&) override {
+        ++starts; return true;
+    }
+    PollState poll() override { return PollState::Complete; }
+};
+void checkMinimizedScreenshots() {
+    int results = 0;
+    auto listener = onScreenshotSave().listen([&](ScreenshotSaveEventArgs& event) {
+        ++results;
+        if (event.result.error != SaveError::WindowMinimized ||
+            event.result.message != "Window is minimized before screenshot capture" || !isMainThread()) ++failures;
+    });
+    // The native metadata contract is shared by Win32, macOS and X11/Xwayland.
+    // No display or GPU is needed to test both sides of the deferred boundary.
+    for (bool deferred : {false, true}) for (bool admitted : {false, true}) {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        auto& metadata = internal::WindowRequestAccess::binding(*fixture.window).metadata;
+        metadata.trust_hidden_signals = true;
+        metadata.hidden = metadata.occluded = metadata.iconified = false;
+        std::shared_ptr<internal::ScreenshotWriteResult> save;
+        auto admission = admitted ? std::make_shared<int>(1) : nullptr;
+        if (deferred) save = internal::submitScreenshot(&ctx, "minimized.png", admission);
+        metadata.iconified = true;
+        if (!deferred) save = internal::submitScreenshot(&ctx, "minimized.png", admission);
+        else internal::advanceWindowCaptures(&ctx, false);
+        if (!save->done.load() || save->queued != deferred ||
+            save->result.error != SaveError::WindowMinimized ||
+            !ctx.windowCaptures.pending.empty()) ++failures;
+        const int before = results;
+        internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+        if (results != before + 1) ++failures;
+        metadata.iconified = false;
+        internal::advanceWindowCaptures(&ctx, false);
+        internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+        if (results != before + 1) ++failures; // no automatic retry after restore
+    }
+    {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        auto& metadata = internal::WindowRequestAccess::binding(*fixture.window).metadata;
+        metadata.trust_hidden_signals = true;
+        auto save = internal::submitScreenshot(&ctx, "active-minimized.png");
+        auto request = ctx.windowCaptures.pending.front().lock();
+        ctx.windowCaptures.pending.clear();
+        ctx.windowCaptures.active.push_back(request);
+        auto backend = std::make_shared<CaptureBackend>();
+        ctx.windowCaptures.backend = backend;
+        metadata.iconified = true;
+        internal::advanceWindowCaptures(&ctx, false);
+        if (!save->done.load() || save->result.error != SaveError::WindowMinimized ||
+            !request->done || backend->starts != 0 || !ctx.windowCaptures.active.empty()) ++failures;
+        const int before = results;
+        internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+        internal::advanceWindowCaptures(&ctx, false);
+        internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+        if (results != before + 1) ++failures;
+    }
+    {
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        auto& metadata = internal::WindowRequestAccess::binding(*fixture.window).metadata;
+        metadata.trust_hidden_signals = true;
+        metadata.hidden = true;
+        auto save = internal::submitScreenshot(&ctx, "hidden.png");
+        internal::advanceWindowCaptures(&ctx, false);
+        if (!save->queued || save->done.load() || ctx.windowCaptures.pending.size() != 1) ++failures;
+        // Hidden and covered are not minimized; untrusted native observations
+        // also retain their existing visibility policy.
+        metadata.hidden = false; metadata.occluded = true;
+        if (internal::windowCaptureMinimized(ctx)) ++failures;
+        metadata.iconified = true; metadata.trust_hidden_signals = false;
+        if (internal::windowCaptureMinimized(ctx)) ++failures;
+        listener.disconnect(); // teardown still reports the existing close failure
+    }
+    internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+    std::printf("minimized screenshots fail without waiting or retry; hidden saves wait: %s\n", failures ? "FAIL" : "PASS");
+}
+#endif
 struct HeadlessScreenshotApp : App {
     EventListener listener;
     bool called = false, delivered = false;
@@ -38,6 +121,9 @@ struct ScreenshotOwner : App {
 TC_CORE_TEST_MAIN() {
     getMainThreadId();
     internal::appRunToken() = std::make_shared<std::atomic<bool>>(true);
+#ifndef __EMSCRIPTEN__
+    checkMinimizedScreenshots();
+#endif
     int completions = 0;
     auto listener = onScreenshotSave().listen([&](ScreenshotSaveEventArgs& args) {
         ++completions;

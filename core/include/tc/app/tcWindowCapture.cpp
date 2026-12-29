@@ -96,16 +96,27 @@ void finishWindowCapture(WindowCaptureRequest& request, std::shared_ptr<WindowCa
     auto callback = std::move(request.completed);
     if (callback) callback(request.image);
 }
+bool windowCaptureMinimized(const WindowContext& ctx) {
+    if (!ctx.hostWindow) return false;
+    const auto& binding = WindowRequestAccess::binding(*ctx.hostWindow);
+    return binding.bound && binding.metadata.trust_hidden_signals && binding.metadata.iconified;
+}
 void failWindowCaptures(WindowContext& ctx, bool includeWaiting) noexcept {
     auto& queue = ctx.windowCaptures;
     TeardownSteps steps;
+    // Minimize rejects even app requests that otherwise wait while hidden.
+    const bool minimized = !includeWaiting && windowCaptureMinimized(ctx);
+    auto fail = [&](WindowCaptureRequest& request) {
+        if (minimized) request.failure = SaveError::WindowMinimized;
+        finishWindowCapture(request);
+    };
     for (auto& weak : queue.pending) if (auto request = weak.lock()) {
-        if (includeWaiting || !request->waitWhileHidden) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
+        if (includeWaiting || minimized || !request->waitWhileHidden) steps.run("capture cancellation", [&] { fail(*request); });
     }
     queue.pending.erase(std::remove_if(queue.pending.begin(), queue.pending.end(), [](auto& weak) {
         auto request = weak.lock(); return !request || request->done;
     }), queue.pending.end());
-    for (auto& request : queue.active) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
+    for (auto& request : queue.active) steps.run("capture cancellation", [&] { fail(*request); });
 }
 void cancelWindowCaptures(WindowContext& ctx) noexcept {
     if (auto* windows = captureWindows()) windows->erase(&ctx);

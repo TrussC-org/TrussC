@@ -1,4 +1,5 @@
 #pragma once
+#include "tc/utils/tcSaveResult.h"
 #include <array>
 #include <functional>
 #include <memory>
@@ -33,6 +34,7 @@ struct WindowCaptureRequest {
     int width = 0;
     bool done = false;
     bool waitWhileHidden = false;
+    SaveError failure = SaveError::WriteFailed;
     std::function<void(std::shared_ptr<WindowCaptureBuffer>)> completed;
     std::shared_ptr<WindowCaptureBuffer> image;
     std::shared_ptr<void> admission;
@@ -68,6 +70,7 @@ void finishWindowCapture(WindowCaptureRequest&, std::shared_ptr<WindowCaptureBuf
 bool windowCaptureNeedsFrame(const WindowContext&);
 // Poll with the target window context current; only start readbacks after a frame.
 void advanceWindowCaptures(const void* target, bool frameAvailable = true);
+bool windowCaptureMinimized(const WindowContext&);
 void failWindowCaptures(WindowContext&, bool includeWaiting = true) noexcept;
 void cancelWindowCaptures(WindowContext&) noexcept;
 void allocateWindowCapture(WindowCaptureBuffer&, int width, int height);

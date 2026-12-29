@@ -132,19 +132,24 @@ std::shared_ptr<ScreenshotWriteResult> submitScreenshot(WindowContext* window, c
     // prepareOutputPath already logs rejected paths.
     if (!prepared) { complete(state, std::move(prepared), true); return state; }
     if (!window) return reject(SaveResult::fail(SaveError::WriteFailed, "No render window for screenshot"));
+    if (windowCaptureMinimized(*window))
+        return reject(SaveResult::fail(SaveError::WindowMinimized, "Window is minimized before screenshot capture"));
     auto& queue = window->asyncScreenshots;
     if (!queue.registration)
         queue.registration = registerResourceStop([&queue] { closeScreenshots(queue); });
 #ifndef __EMSCRIPTEN__
     state->capture = queueWindowCapture(*window, 0, admission);
     state->capture->waitWhileHidden = !admission;
-    state->capture->completed = [weak = std::weak_ptr<ScreenshotState>(state)](auto image) {
+    state->capture->completed = [weak = std::weak_ptr<ScreenshotState>(state),
+                                 capture = std::weak_ptr<WindowCaptureRequest>(state->capture)](auto image) {
         auto job = weak.lock();
         if (!job) return; // An expired MCP deferral releases an unstarted save.
+        const auto request = capture.lock();
+        const bool minimized = request && request->failure == SaveError::WindowMinimized;
         job->capture.reset();
         if (!image || !appRunIsAlive(job->run)) {
-            complete(job, SaveResult::fail(SaveError::WriteFailed,
-                                          "Window closed before screenshot capture"));
+            complete(job, SaveResult::fail(minimized ? SaveError::WindowMinimized : SaveError::WriteFailed,
+                minimized ? "Window is minimized before screenshot capture" : "Window closed before screenshot capture"));
             return;
         }
         job->captured = true;
