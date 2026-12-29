@@ -63,7 +63,7 @@ constexpr Scene scenes[] = {
     {"projectorSquareAspect", 2}, {"projectorWideAspect", 2},
     {"roundedRectDepth", 0}, {"roundedRect2D", 0},
     {"viewportBlend", 0}, {"viewportNodeBaseline", 0},
-    {"pointBlendModes", 0}
+    {"pointBlendModes", 0}, {"pushShaderPrimitives", 0}
 };
 class StepTween : public TweenMod {
 public:
@@ -242,6 +242,7 @@ class RegressionApp : public App {
             afterUi_.disconnect();
         }
         if (is("pointBlendModes")) afterUi_.disconnect();
+        if (is("pushShaderPrimitives")) afterUi_.disconnect();
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -288,6 +289,7 @@ class RegressionApp : public App {
         pushMatrix(); translate(128,96,24); shadowDraw(triangle_); popMatrix();
         endShadowPass();
     }
+    Shader fixed_;
     void drawScene(float w, float h, bool offscreen) {
         if (is("fontLineHeightEm")) {
             setColor(1, 1, 1);
@@ -299,7 +301,23 @@ class RegressionApp : public App {
         if (is("viewportBlend")) { drawViewportBlendScene(w,h,offscreen); return; }
         if (is("viewportNodeBaseline")) { drawViewportNodeBaseline(); return; }
         if (is("pointBlendModes")) { drawPointBlendScene(w,h); return; }
-        if (is("pushShaderDraws")) {
+        if (is("pushShaderPrimitives")) {
+            const float size[] = {w,h,0,0};
+            fixed_.setUniform(1, size, sizeof(size));
+            setColor(1,0,0); // The shader must override this red with green.
+            pushShader(fixed_);
+            fill(); drawRect(16,16,32,32);
+            noFill(); drawRect(64.5f,16.5f,32,32); fill();
+            setStrokeWeight(9);
+            drawLine(112.5f,32.5f,144.5f,32.5f);
+            drawPoint(176.5f,32.5f);
+            drawBezier(Vec3(16.5f,80.5f,0), Vec3(32.5f,80.5f,0), Vec3(48.5f,80.5f,0));
+            noFill(); drawTriangle(64.5f,64.5f,96.5f,64.5f,80.5f,96.5f); fill();
+            popShader();
+            setStrokeWeight(1);
+            setColor(0,0,1); drawRect(112,64,32,32);
+            return;
+        } else if (is("pushShaderDraws")) {
             // Small #1825 sketch: identical probes on the window and an Fbo.
             setColor(1,1,1);
             const float size[] = {w,h,0,0};
@@ -592,7 +610,13 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" miter corner", 210, 38, strokeInk, s, 1);
             expect(px, offscreen, label+" bevel corner", 210, 154, paper, s, 1);
         }
-        if (is("pushShaderDraws")) {
+        if (is("pushShaderPrimitives")) {
+            for (auto xy : {std::array<int,2>{32,32}, {80,16}, {128,32}, {176,32}, {32,80}, {80,64}})
+                expect(px,offscreen,label+" custom green",float(xy[0]),float(xy[1]),{0,255,0,255},s,0);
+            expect(px,offscreen,label+" outline interior",80,32,{0,0,0,255},s,0);
+            expect(px,offscreen,label+" line stays one pixel",128,34,{0,0,0,255},s,0);
+            expect(px,offscreen,label+" post shader",128,80,{0,0,255,255},s,0);
+        } else if (is("pushShaderDraws")) {
             for (int x : {16,64,112}) {
                 const bool flippedSource = x == 112 && !internal::fboStorageCanonical();
                 expect(px, offscreen, label+" UV upper left", float(x+8), 24,
@@ -869,6 +893,7 @@ class RegressionApp : public App {
 public:
     void setup() override {
         randomSeed(821); setDefaultScreenFov(0); gpu_ = gpuName();
+        check("fixed color shader loaded", fixed_.load(regression_fixed_shader_desc));
         check("draw UV shader loaded", drawUv_.load(regression_draw_uv_shader_desc));
         shaderImage_.allocate(1,1); shaderImage_.setColor(0,0,Color(1,1,1)); shaderImage_.update();
         shaderSource_.allocate(4,4); shaderSource_.begin(1,1,1,1); shaderSource_.end();
@@ -980,6 +1005,13 @@ public:
     void draw() override {
         if (completed) return;
         if (phase_ == 0) return; // All platforms wait for the requested framebuffer size.
+        if (is("pushShaderPrimitives") && std::getenv("TC_RENDER_REGRESSION_LINE_BENCH")) {
+            const auto started = std::chrono::steady_clock::now();
+            for (int i=0; i<10000; ++i) drawLine(0,0,200,100);
+            const double elapsed = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now()-started).count();
+            std::printf("LINE_BENCH 10000 plain drawLine submissions: %.6f ms\n", elapsed);
+        }
         allocateTarget();
         // Explicit setBlendMode would replace the frame's startup selection.
         if (!is("defaultDepth")) setBlendMode(BlendMode::Alpha);

@@ -195,7 +195,15 @@ inline std::vector<uint32_t> shaderDrawIndices(const DeferredShaderDraw& d) {
                 }
             }
         }
-    } else if (d.type == PrimitiveType::Triangles) {
+    } else if (d.type == PrimitiveType::LineStrip) {
+        if (count >= 2) {
+            indices.reserve((count - 1) * 2);
+            for (size_t i = 0; i + 1 < count; ++i) {
+                indices.push_back(static_cast<uint32_t>(i));
+                indices.push_back(static_cast<uint32_t>(i + 1));
+            }
+        }
+    } else if (d.type == PrimitiveType::Triangles || d.type == PrimitiveType::Lines || d.type == PrimitiveType::Points) {
         indices.reserve(count);
         for (size_t i = 0; i < count; i++) {
             indices.push_back(static_cast<uint32_t>(i));

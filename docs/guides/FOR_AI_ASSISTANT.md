@@ -853,9 +853,18 @@ popShader();
 
 Uniform slots match `layout(binding=N)`. Vertex layout is fixed: position(vec3), texcoord(vec2), color(vec4).
 
-`pushShader()` routes triangle/quad geometry from shape helpers, triangle-based
+`pushShader()` routes immediate lines, shape outlines, Bezier curves, points,
+and triangle/quad geometry from shape helpers, triangle-based
 unlit Mesh draws (`Triangles`, `TriangleStrip`, `TriangleFan`, including
 `mesh.draw(texture)`), and Texture / Image / Fbo draws through the active shader.
+Immediate lines stay 1 px wide, including under a custom shader; `setStrokeWeight()`
+does not change them. For thick lines, use triangle-based strokes:
+
+```cpp
+void tcApp::draw() { pushShader(shader); setStrokeWeight(6);
+    drawStroke(10,10,100,100); popShader(); }
+```
+
 Texture draws supply their quad UVs (including subsections and flips); Mesh supplies `addTexCoord()`
 data, or (0, 0) when UVs are missing or incomplete. Custom shaders select their
 own texture bindings and blending; the texture premultiplied-alpha flag does not

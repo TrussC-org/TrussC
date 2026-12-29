@@ -2,7 +2,7 @@
 // pushShaderExample - Apply a custom shader to ordinary drawing commands.
 //
 // Compare the same shapes with and without pushShader/popShader.
-// Immediate lines bypass this shader path; use triangle-based strokes instead.
+// Immediate lines, outlines and points use the custom shader; lines stay 1 px.
 // =============================================================================
 
 #include "tcApp.h"

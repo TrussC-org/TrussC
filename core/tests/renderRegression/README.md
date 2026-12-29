@@ -227,3 +227,11 @@ submission time and draw-through-readback time (including GPU completion) for a
 256x192 Fbo. This is a measurement, without timing assertions. Compare the same
 host, build type, and renderer; software rendering does not replace a device
 benchmark.
+
+`pushShaderPrimitives` (#1918) draws a filled rectangle, rectangle and triangle
+outlines, a line, a Bezier curve and a point in one fixed-green shader scope,
+then a blue rectangle after pop. Window and Fbo probes verify shader routing,
+one-pixel line width despite stroke weight 9, and scope restoration. It is a
+new scene; all previous scenes must remain byte-identical on the same backend.
+Set `TC_RENDER_REGRESSION_LINE_BENCH=1` to print CPU submission time for 10,000
+plain `drawLine()` calls per frame of this scene (no timing assertion).
