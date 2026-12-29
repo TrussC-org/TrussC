@@ -660,9 +660,11 @@ inline void generatePastel(float* data, int size) {
 
 // Save LUT data as .cube file
 inline bool saveCube(const fs::path& path, const float* data, int size, const std::string& title = "") {
-    std::ofstream file(path);
+    fs::path destination;
+    if (!internal::prepareOutputPath(path, destination, "tcxLut")) return false;
+    std::ofstream file(destination);
     if (!file) {
-        logError() << "lut::saveCube: failed to open " << path;
+        logError() << "lut::saveCube: failed to open " << destination;
         return false;
     }
 

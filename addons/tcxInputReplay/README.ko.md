@@ -85,3 +85,9 @@ replay->registerMcpTools();
 ```
 
 Control 수준 도구는 `tcx_inputreplay_start_recording`(선택적 `path`, 생략 시 링과 선택적 `durationMs`), `tcx_inputreplay_stop_recording`, `tcx_inputreplay_play`(`path`, 선택적 `scale`), `tcx_inputreplay_stop_playback`, `tcx_inputreplay_flush`(`path`)의 다섯 가지입니다. 마지막으로 명시적으로 등록한 인스턴스를 제어합니다. 그 외 녹화 및 재생 처리는 애드온의 전역 상태를 사용하지 않습니다.
+
+`Recorder::start(path)`와 ring의 `flush(path)`는 상대 경로를 data 폴더에서 해석하고 절대 경로의 저장 위치를 유지하며 core 출력 경로 helper로 부모 폴더를 만듭니다. 거부된 경로는 파일을 열기 전에 Error를 기록하고 `false`를 반환합니다. Toolbar의 기본 폴더는 `getDataPath("input-replay")`로 유지됩니다. macOS / iOS app bundle 내부 쓰기는 거부되므로 녹화에는 user data 폴더를 지정하세요:
+
+```cpp
+void tcApp::setup() { tcx::inputreplay::Recorder rec(*getWindow()); rec.start(tc::getUserDataPath("session.jsonl")); }
+```
