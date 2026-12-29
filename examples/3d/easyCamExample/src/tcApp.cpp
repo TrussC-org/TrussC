@@ -21,9 +21,9 @@ void tcApp::setup() {
     coneMesh = createCone(50, 100, 24);
     cylinderMesh = createCylinder(50, 100, 24);
 
-    // Light settings (bright ambient for clear visibility)
+    // Light settings (a little ambient so the shaded sides stay readable)
     light.setDirectional(Vec3(-0.7f, -1.0f, -0.4f));  // Asymmetric angle
-    light.setAmbient(0.8f, 0.8f, 0.85f);
+    light.setAmbient(0.25f, 0.25f, 0.27f);
     light.setDiffuse(0.6f, 0.6f, 0.55f);
     light.setSpecular(0.6f, 0.6f, 0.6f);
 
