@@ -72179,6 +72179,12 @@ description.ja = "MCP の監視用に名前付きの画像取得関数を公開�
 description.ko = "MCP 모니터링을 위해 이름이 있는 이미지 조회 함수를 공개한다."
 details.en = '''
 - Pass a name and `function<Pixels()>`. `tc_get_status` lists the name, and the ReadOnly tool `tc_get_status_image` fetches the image on demand.
+- Images are published process-wide: fetching by name needs no `window` argument, even with multiple windows. The getter runs on the main thread. App ownership still controls registration cleanup.
+```cpp
+void tcApp::setup() {
+    mcp::statusImage("preview", [] { Pixels pixels; pixels.allocate(32, 16, 3); return pixels; });
+}
+```
 - Fetch width defaults to 512 pixels and is clamped to 16–4096; aspect ratio is preserved and images are never enlarged. JPEG quality defaults to 75 and is clamped to 1–100.
 - An unknown name, a throwing getter, missing pixel data, or nonpositive dimensions produces an error result.
 - Registering the same image name replaces its getter; image names are separate from numeric and string status names.
@@ -72187,6 +72193,12 @@ details.en = '''
 '''
 details.ja = '''
 - 名前と `function<Pixels()>` を渡します。`tc_get_status` が名前を一覧に含め、ReadOnly のツール `tc_get_status_image` が要求時に画像を取得します。
+- 画像はプロセス全体で公開されるため、複数の Window があっても名前で取得でき、`window` 引数は不要です。取得関数はメインスレッドで実行します。登録の削除は引き続き所有する App の寿命に従います。
+```cpp
+void tcApp::setup() {
+    mcp::statusImage("preview", [] { Pixels pixels; pixels.allocate(32, 16, 3); return pixels; });
+}
+```
 - 取得幅の既定値は 512 ピクセルで、16–4096 に制限します。縦横比を維持し、画像を拡大することはありません。JPEG 品質の既定値は 75 で、1–100 に制限します。
 - 未登録の名前、取得関数の例外、ピクセルデータの欠落、0 以下の寸法には、エラーの結果を返します。
 - 同じ画像名を登録すると取得関数を置き換えます。画像名は、数値や文字列のステータス名とは別に管理します。
@@ -72195,6 +72207,12 @@ details.ja = '''
 '''
 details.ko = '''
 - 이름과 `function<Pixels()>`을 전달합니다. `tc_get_status`가 이름을 목록에 포함하며 ReadOnly 도구 `tc_get_status_image`가 요청 시 이미지를 가져옵니다.
+- 이미지는 프로세스 전체에 공개되므로 Window가 여러 개여도 이름으로 가져오며 `window` 인수가 필요하지 않습니다. 조회 함수는 메인 스레드에서 실행됩니다. 등록 정리는 계속 소유 App의 수명을 따릅니다.
+```cpp
+void tcApp::setup() {
+    mcp::statusImage("preview", [] { Pixels pixels; pixels.allocate(32, 16, 3); return pixels; });
+}
+```
 - 요청 너비의 기본값은 512픽셀이며 16–4096으로 제한합니다. 종횡비를 유지하고 이미지를 확대하지 않습니다. JPEG 품질의 기본값은 75이며 1–100으로 제한합니다.
 - 등록되지 않은 이름, 조회 함수의 예외, 픽셀 데이터 누락 또는 0 이하의 크기에는 오류 결과를 반환합니다.
 - 같은 이미지 이름을 등록하면 조회 함수를 교체합니다. 이미지 이름은 숫자 및 문자열 상태 이름과 별도로 관리합니다.

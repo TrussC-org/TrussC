@@ -1841,6 +1841,11 @@ void registerStandardTools(Server& server) {
                 return json{{"status", "error"},
                             {"message", "unknown image '" + name + "' (see tc_get_status)"}};
             }
+            // The registry is process-wide. A Window only supplies the main-loop
+            // safe point; callers need not select one as they do for screenshots.
+            const auto windows = trussc::internal::openWindows();
+            const void* target = windows.empty() ? nullptr :
+                &trussc::internal::WindowRequestAccess::context(*windows.front());
             mcp::deferToolResultTwoStage([getter, reqWidth, quality]() -> std::function<json()> {
                 auto px = std::make_shared<trussc::Pixels>();
                 bool ok = true;
@@ -1857,7 +1862,7 @@ void registerStandardTools(Server& server) {
                     }
                     return internal::imageContentResult(internal::pixelsToImageJson(*px, "jpg", reqWidth, quality));
                 };
-            });
+            }, target);
             // The getter is the registering app's code (a hot reload guest's):
             // unloading it answers this reply with an error instead of running it.
             mcp::internal::setDeferralOwner(getterOwner);
