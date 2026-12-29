@@ -162,3 +162,11 @@ checkerboard of a UInt16 buffer and a UInt32 buffer whose indices carry +65536.
 Exact pixels check each instance's color, the UInt32 cells' blue marker and the
 black gaps. It is the last scene, so it is reported as `NEW` against bases
 recorded before it and leaves the existing captures unchanged.
+
+Projector fixtures (#1916) illuminate a wall facing the Spot light with solid
+white square and 16:9 textures. `projectorSquareAspect` measures an 80×80
+footprint; `projectorWideAspect` measures 142×80, preserving the previous 16:9
+projection. Both screen and Fbo paths measure the lit extent independently of
+the saved baseline. Setup also checks setter precedence, null and unallocated
+textures, portrait dimensions, and refreshing the captured ratio after Fbo
+reallocation. Existing scenes and tolerances are unchanged.

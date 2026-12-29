@@ -129,7 +129,9 @@ public:
     // The PBR shader currently has one projector slot: only the first
     // registered Spot light with a texture projects it; further ones light as
     // plain spot lights, with a one-time warning.
-    void setProjectionTexture(const Texture* tex) { projectionTexture_ = tex; }
+    // Captures an allocated texture's width/height as the projector aspect.
+    // Null or unallocated textures leave the aspect unchanged.
+    void setProjectionTexture(const Texture* tex);
     const Texture* getProjectionTexture() const { return projectionTexture_; }
     bool hasProjectionTexture() const { return projectionTexture_ != nullptr; }
 
@@ -141,7 +143,8 @@ public:
     float getLensShiftY() const { return lensShiftY_; }
 
     // Aspect ratio of the projected image (width/height). Defaults to 16/9.
-    // Overridden automatically from the texture dimensions if set.
+    // The last call to this setter or setProjectionTexture() wins. Later
+    // texture resizing is not tracked; attach it again to refresh the aspect.
     void setProjectorAspect(float a) { projectorAspect_ = a; }
     float getProjectorAspect() const { return projectorAspect_; }
 
