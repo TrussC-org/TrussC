@@ -52355,7 +52355,7 @@ details.en = '''
 - After `fill()` the shape is filled, and after `noFill()` only its outline is drawn.
 - Negative `w` and `h` work in the same way as in `drawRect`.
 - The number of segments in each corner follows the current curve settings. You can change them with `setCurveTolerance` or `setCurveResolution`.
-- The rounded rectangle is always drawn at local `z = 0`, and `pos.z` is ignored. When it falls back to a plain rectangle, `pos.z` is used.
+- The `Vec3` overload draws both the fill and outline at local `pos.z`, including the plain-rectangle fallback. The `(x, y, w, h)` overload uses local `z = 0`.
 '''
 details.ja = '''
 - 角の丸い矩形を描画します。引数 `(x, y, w, h)` または `Vec3 pos, Vec2 size` と、左上の角を基準にする点は `drawRect` と同じです。`radius` は角の丸みの半径です。
@@ -52364,7 +52364,7 @@ details.ja = '''
 - `fill()` のあとでは塗りつぶされ、`noFill()` のあとでは輪郭線だけが描かれます。
 - 負の `w` と `h` は `drawRect` と同じように扱われます。
 - 各角の分割数は現在のカーブ設定に従います。設定は `setCurveTolerance` または `setCurveResolution` で変更できます。
-- 角丸の矩形は常にローカル座標の `z = 0` に描画され、`pos.z` は無視されます。通常の矩形として描画される場合は `pos.z` が使われます。
+- `Vec3` オーバーロードは、通常の矩形に切り替わる場合も含め、塗りつぶしと輪郭線の両方をローカル座標の `pos.z` に描画します。`(x, y, w, h)` オーバーロードはローカル座標の `z = 0` を使います。
 '''
 details.ko = '''
 - 모서리가 둥근 사각형을 그립니다. 인자 `(x, y, w, h)` 또는 `Vec3 pos, Vec2 size`와 왼쪽 위 모서리를 기준으로 하는 점은 `drawRect`와 같습니다. `radius`는 모서리 둥근 부분의 반지름입니다.
@@ -52373,13 +52373,12 @@ details.ko = '''
 - `fill()` 다음에는 채워지고, `noFill()` 다음에는 윤곽선만 그려집니다.
 - 음수 `w`와 `h`는 `drawRect`와 같은 방식으로 처리됩니다.
 - 각 모서리의 분할 수는 현재의 커브 설정을 따릅니다. 설정은 `setCurveTolerance` 또는 `setCurveResolution`으로 바꿀 수 있습니다.
-- 둥근 사각형은 항상 로컬 좌표의 `z = 0`에 그려지며 `pos.z`는 무시됩니다. 일반 사각형으로 그려지는 경우에는 `pos.z`가 사용됩니다.
+- `Vec3` 오버로드는 일반 사각형으로 전환되는 경우에도 채우기와 윤곽선을 모두 로컬 좌표의 `pos.z`에 그립니다. `(x, y, w, h)` 오버로드는 로컬 좌표의 `z = 0`을 사용합니다.
 '''
 related = ["drawRectSquircle", "drawSuperellipse"]
 snippet = '''
 void tcApp::draw() {
-    setColor(1.0f, 1.0f, 1.0f);
-    drawRectRounded(100, 100, 200, 80, 16);   // 16px corner radius
+    drawRectRounded(Vec3(100, 100, -50), Vec2(200, 80), 16);
 }
 '''
 

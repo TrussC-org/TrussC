@@ -11,9 +11,8 @@ namespace trussc {
 // Rounded Rectangle (circular arc corners)
 // ---------------------------------------------------------------------------
 void internal::RenderContext::drawRectRounded(Vec3 pos, Vec2 size, float radius) {
-    float x = pos.x, y = pos.y;
+    float x = pos.x, y = pos.y, z = pos.z;
     float w = size.x, h = size.y;
-    (void)pos.z;  // Outline built via beginShape; z=0 plane.
 
     // Normalize negative dimensions so the rest of this function can assume
     // positive w/h. Plain drawRect works with negative dims (the GPU just
@@ -32,7 +31,7 @@ void internal::RenderContext::drawRectRounded(Vec3 pos, Vec2 size, float radius)
         return;
     }
 
-    // Build the closed outline as one polyline via beginShape + appendArc,
+    // Build the closed outline as one polyline at pos.z,
     // sweeping clockwise (visually) around the rect. Y grows downward in
     // TrussC, so each corner's arc spans QUARTER_TAU but the angle ranges
     // start where the previous edge ends — the duplicate vertex at each
@@ -47,20 +46,31 @@ void internal::RenderContext::drawRectRounded(Vec3 pos, Vec2 size, float radius)
     constexpr float H  = HALF_TAU;
     constexpr float Q3 = 3.0f * Q;          // top of corner circle
 
+    // Match appendArc's tessellation and x/y arithmetic while keeping the
+    // edge and arc vertices in the same 3D plane (for both fill and outline).
+    auto appendCorner = [&](float cx, float cy, float angleBegin, float angleEnd) {
+        float span = angleEnd - angleBegin;
+        int segs = std::max(2, decideArcSegments(radius, std::abs(span)));
+        for (int i = 0; i <= segs; i++) {
+            float a = angleBegin + span * ((float)i / (float)segs);
+            vertex(cx + std::cos(a) * radius, cy + std::sin(a) * radius, z);
+        }
+    };
+
     beginShape();
     // Top edge
-    vertex(x + radius,         y);
-    vertex(x + w - radius,     y);
-    appendArc(x + w - radius,  y + radius,        radius,  Q3,    Q3 + Q); // top-right (Q3 -> 0)
+    vertex(x + radius,         y, z);
+    vertex(x + w - radius,     y, z);
+    appendCorner(x + w - radius, y + radius,     Q3, Q3 + Q); // top-right (Q3 -> 0)
     // Right edge
-    vertex(x + w,              y + h - radius);
-    appendArc(x + w - radius,  y + h - radius,    radius,   0,    Q);      // bottom-right
+    vertex(x + w,              y + h - radius, z);
+    appendCorner(x + w - radius, y + h - radius,  0, Q);      // bottom-right
     // Bottom edge
-    vertex(x + radius,         y + h);
-    appendArc(x + radius,      y + h - radius,    radius,   Q,    H);      // bottom-left
+    vertex(x + radius,         y + h, z);
+    appendCorner(x + radius,     y + h - radius,  Q, H);      // bottom-left
     // Left edge
-    vertex(x,                  y + radius);
-    appendArc(x + radius,      y + radius,        radius,   H,    Q3);     // top-left
+    vertex(x,                  y + radius, z);
+    appendCorner(x + radius,     y + radius,      H, Q3);     // top-left
     endShape(true);
 }
 

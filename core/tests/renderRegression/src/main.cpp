@@ -57,7 +57,7 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}
+    {"indexedVertices", 0}, {"roundedRectDepth", 0}, {"roundedRect2D", 0}
 };
 int failures = 0;
 bool completed = false;
@@ -206,7 +206,10 @@ class RegressionApp : public App {
     #include "defaultLightScene.h"
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
+    #include "roundedRectScenes.h"
     void prepare() {
+        // Earlier UI fixtures leave an onRender marker; isolate the new geometry scenes.
+        if (is("roundedRectDepth") || is("roundedRect2D")) afterUi_.disconnect();
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -297,6 +300,7 @@ class RegressionApp : public App {
             // emitted by the later onRender listener installed in setup().
             return;
         }
+        if (drawRoundedRectScene(w, h)) return;
         if (drawCameraNodeScene()) return;
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
@@ -471,6 +475,7 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" far blue remains visible", w*180/256, h*110/192,
                 {0,0,255,255}, s, 0);
         }
+        assertRoundedRectScene(px, offscreen, label, s);
         assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
