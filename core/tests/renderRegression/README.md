@@ -40,7 +40,7 @@ Scenes wait until the framebuffer matches the requested size (at most 60
 frames on every platform), then render and capture, with fixed geometry and a
 fixed seed. There is one 256x192 logical window with the default VSync interval (`0` is treated as `1`). The resize scene
 captures 256x192 and 320x224 with pixelPerfect both off and on, so a run produces
-122 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
+128 images. Captures and JSON sizes are framebuffer pixels. Screen assertions
 use DPI-scaled logical coordinates with pixelPerfect off and framebuffer coordinates with it on; FBO assertions use framebuffer pixels.
 The text scene uses the embedded default bitmap glyphs and an R8 coverage page.
 
@@ -55,7 +55,7 @@ same Linux/Mesa host.
 
 | Maximum RGBA8 channel difference | Scenes |
 | --- | --- |
-| 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo, indexedVertices |
+| 0 | blendModes, text, premultImage, fboTintAlpha, fboCopyStraightAlpha, fboClearLoad, scissorFbo, fullscreenShader, resizePixelPerfect, userShaderOtherFormat, readbackRoundTrip, midFrameFlush, midPassClear, sglFboInterrupt, textureImmediate, depthStencil, imguiWindowFbo, indexedVertices, roundedRectDepth, roundedRect2D |
 | 2 | msaaResolve, transformPbr, easyCamFbo, pbrShadowFbo, pointMeshTransform, msaaInterrupted |
 
 Tolerances live in the source table. A change to a tolerance needs an explanation
@@ -190,3 +190,13 @@ projection. Both screen and Fbo paths measure the lit extent independently of
 the saved baseline. Setup also checks setter precedence, null and unallocated
 textures, portrait dimensions, and refreshing the captured ratio after Fbo
 reallocation. Existing scenes and tolerances are unchanged.
+
+`roundedRectDepth` (#1921) uses a depth-tested orthographic camera with rounded
+rectangles at z = -50 partially hidden by boxes at z = -25. Squircle and
+radius-zero rectangles provide adjacent controls. Four rows cover fill and
+outline with positive and negative dimensions, on both screen and Fbo.
+`roundedRect2D` keeps z = 0 and covers ordinary, zero, negative, and clamped
+radii with adaptive and fixed tessellation. Both scenes use zero channel
+tolerance. The fixtures disconnect the earlier UI scene's render marker before
+starting. No existing scene is intentionally changed; the 2D captures must stay
+byte-identical before and after the z fix. Only the new depth captures change.
