@@ -853,9 +853,18 @@ popShader();
 
 Uniform slots match `layout(binding=N)`. Vertex layout is fixed: position(vec3), texcoord(vec2), color(vec4).
 
-`pushShader()` routes triangle/quad geometry from shape helpers, triangle-based
+`pushShader()` routes immediate lines, shape outlines, Bezier curves, points,
+and triangle/quad geometry from shape helpers, triangle-based
 unlit Mesh draws (`Triangles`, `TriangleStrip`, `TriangleFan`, including
 `mesh.draw(texture)`), and Texture / Image / Fbo draws through the active shader.
+Immediate lines stay 1 px wide, including under a custom shader; `setStrokeWeight()`
+does not change them. For thick lines, use triangle-based strokes:
+
+```cpp
+void tcApp::draw() { pushShader(shader); setStrokeWeight(6);
+    drawStroke(10,10,100,100); popShader(); }
+```
+
 Texture draws supply their quad UVs (including subsections and flips); Mesh supplies `addTexCoord()`
 data, or (0, 0) when UVs are missing or incomplete. Custom shaders select their
 own texture bindings and blending; the texture premultiplied-alpha flag does not
@@ -1198,7 +1207,15 @@ setPointStyle(PointStyle::Round);   // Square | Round | Pixel
 cloud.draw();                       // GPU-resident, one draw call
 ```
 
-`PointStyle` controls the shape only (all are GPU-resident): `Square` and `Round` are billboarded splats sized by `setPointSize()` (`Round` is anti-aliased via alpha-to-coverage); `Pixel` is a true 1px GPU point primitive (ignores size). `setPointSize` / `setPointStyle` are draw state wrapped by `pushStyle`/`popStyle`. Points share the 3D depth buffer, so they occlude and are occluded correctly. See `examples/3d/pointCloudExample`.
+`PointStyle` controls the shape only (all are GPU-resident): `Square` and `Round` are billboarded splats sized by `setPointSize()` (`Round` uses alpha-to-coverage in Alpha mode and edge alpha in blended modes); `Pixel` is a true 1px GPU point primitive (ignores size). `setPointSize` / `setPointStyle` are draw state wrapped by `pushStyle`/`popStyle`. Points test the shared 3D depth buffer. Alpha preserves the existing alpha-to-coverage splats and opaque Pixel rendering; Alpha and Disabled write depth. Add, Multiply, Screen, Subtract, and Custom blend per-point alpha with depth writes off. For additive points:
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add);
+    cloud.drawGpuPoints();
+}
+```
+
+See `examples/3d/pointCloudExample`.
 
 `drawPoint()` always draws a 1 px point. `setPointSize()` and `setPointStyle()` apply only to `PrimitiveMode::Points` meshes. For a single sized or round point, use a one-vertex mesh (`PointStyle::Pixel` ignores the size):
 

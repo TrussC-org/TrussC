@@ -19872,35 +19872,47 @@ description.ja = "メッシュの頂点を GPU の点群として描画する。
 description.ko = "메시의 정점을 GPU 포인트 클라우드로 그린다."
 related = ["Mesh::draw", "setPointStyle", "setPointSize", "PointStyle", "Mesh::uploadPointsToGpu", "Mesh::getGpuPointBuffer"]
 details.en = '''
+- Points follow `setBlendMode()`. Alpha preserves the existing depth-writing coverage rendering (Pixel overwrites without coverage). Disabled also writes depth. Add, Multiply, Screen, Subtract, and Custom test depth without writing it and use per-point alpha multiplied by the draw color alpha; Multiply, Screen, and Custom with `premultiplySource` premultiply the fragment RGB. For blended points:
+```cpp
+void tcApp::draw() { setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 - Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
 - Normally selected by `Mesh::draw` for `PrimitiveMode::Points`; direct calls draw every vertex as a point regardless of the mesh mode and ignore indices, normals, and materials.
 - Calls `uploadPointsToGpu()` and draws the uploaded positions and colors in one GPU draw call, avoiding per-frame CPU submission of individual unchanged points.
-- `PointStyle::Square` and `PointStyle::Round` use camera-facing quads sized by `setPointSize()` in logical pixels; round edges use alpha-to-coverage on multisampled targets. `PointStyle::Pixel` uses one device pixel per point and ignores point size.
+- `PointStyle::Square` and `PointStyle::Round` use camera-facing quads sized by `setPointSize()` in logical pixels; in Alpha mode, round edges use alpha-to-coverage on multisampled targets. `PointStyle::Pixel` uses one device pixel per point and ignores point size.
 - Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
 - Skips drawing when no point buffer exists or the required shader or pipeline is unavailable. For buffer reuse, empty meshes, and deferred drawing, see `Mesh::draw`.
 '''
 details.ja = '''
+- 点描画は `setBlendMode()` に従います。Alpha は従来の深度を書き込む coverage 描画を維持します（Pixel は coverage なしで上書き）。Disabled も深度を書き込みます。Add、Multiply、Screen、Subtract、Custom は深度を検査しますが書き込まず、各点の alpha と描画色の alpha の積を使います。Multiply、Screen と `premultiplySource` を指定した Custom はフラグメントの RGB に alpha を乗算します。ブレンドする点の例:
+```cpp
+void tcApp::draw() { setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 - 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
 - 通常は `PrimitiveMode::Points` の `Mesh::draw` が選択します。直接呼び出した場合はメッシュのモードにかかわらず全頂点を点として描画し、インデックス、法線、マテリアルは使いません。
 - `uploadPointsToGpu()` を呼び、アップロードした位置と色を 1 回の GPU 描画で描きます。変更のない点を毎フレーム CPU から個別に送る処理を省きます。
-- `PointStyle::Square` と `PointStyle::Round` はカメラに向いた四角形を使い、`setPointSize()` の論理ピクセル単位のサイズで描きます。丸い輪郭にはマルチサンプル描画先で alpha-to-coverage を使います。`PointStyle::Pixel` は各点を 1 デバイスピクセルで描き、点のサイズを無視します。
+- `PointStyle::Square` と `PointStyle::Round` はカメラに向いた四角形を使い、`setPointSize()` の論理ピクセル単位のサイズで描きます。Alpha モードでは丸い輪郭にマルチサンプル描画先の alpha-to-coverage を使います。`PointStyle::Pixel` は各点を 1 デバイスピクセルで描き、点のサイズを無視します。
 - 既存の頂点色は保持し、空でない配列の不足分だけ白 `(1, 1, 1, 1)` を使います。色配列が空なら、ライティングなしの描画は現在の描画色、GPU の点描画は白に描画色を乗算します。
 - 点のバッファがない場合や、必要なシェーダーまたはパイプラインを利用できない場合は描画しません。バッファの再利用、空のメッシュ、遅延描画については `Mesh::draw` を参照してください。
 '''
 details.ko = '''
+- 포인트는 `setBlendMode()`를 따릅니다. Alpha는 기존의 깊이를 기록하는 coverage 렌더링을 유지합니다(Pixel은 coverage 없이 덮어씀). Disabled도 깊이를 기록합니다. Add, Multiply, Screen, Subtract, Custom은 깊이를 검사하지만 기록하지 않으며 각 점의 alpha와 그리기 색상 alpha의 곱을 사용합니다. Multiply, Screen 및 `premultiplySource`를 지정한 Custom은 프래그먼트 RGB에 alpha를 곱합니다. 블렌딩 포인트 예:
+```cpp
+void tcApp::draw() { setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 - 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
 - 보통 `PrimitiveMode::Points`의 `Mesh::draw`가 선택합니다. 직접 호출하면 메시 모드와 관계없이 모든 정점을 점으로 그리며 인덱스, 법선, 머티리얼은 사용하지 않습니다.
 - `uploadPointsToGpu()`를 호출하고 업로드한 위치와 색상을 한 번의 GPU 그리기 호출로 그립니다. 변경되지 않은 점을 매 프레임 CPU에서 개별적으로 제출하는 처리를 줄입니다.
-- `PointStyle::Square`와 `PointStyle::Round`는 카메라를 향한 사각형을 사용하며 `setPointSize()`의 논리 픽셀 크기로 그립니다. 둥근 가장자리는 멀티샘플 대상에서 alpha-to-coverage를 사용합니다. `PointStyle::Pixel`은 점마다 디바이스 픽셀 하나를 사용하고 점 크기를 무시합니다.
+- `PointStyle::Square`와 `PointStyle::Round`는 카메라를 향한 사각형을 사용하며 `setPointSize()`의 논리 픽셀 크기로 그립니다. Alpha 모드에서는 둥근 가장자리에 멀티샘플 대상의 alpha-to-coverage를 사용합니다. `PointStyle::Pixel`은 점마다 디바이스 픽셀 하나를 사용하고 점 크기를 무시합니다.
 - 기존 정점 색상은 유지하고 비어 있지 않은 배열의 부족한 항목만 흰색 `(1, 1, 1, 1)`으로 처리합니다. 색상 배열이 비어 있으면 조명 없는 그리기는 현재 색상을, GPU 점은 흰색에 현재 색상을 곱합니다.
 - 점 버퍼가 없거나 필요한 셰이더 또는 파이프라인을 사용할 수 없으면 그리지 않습니다. 버퍼 재사용, 빈 메시, 지연 그리기에 대해서는 `Mesh::draw`를 참조하세요.
 '''
@@ -27654,28 +27666,37 @@ details.en = '''
 - `Square`, the default, draws screen-facing squares and is the least costly splat style; `Round` draws screen-facing discs.
 - `Square` and `Round` use `setPointSize()` in logical pixels; FBO rendering and pixel-perfect mode use target pixels.
 - `Pixel` draws true one-device-pixel point primitives and ignores `setPointSize()`.
-- `Round` smooths disc edges through alpha-to-coverage, which requires a multisampled render target for smooth edges.
+- `Round` uses alpha-to-coverage in Alpha mode; blended modes use analytic edge alpha. See `Mesh::drawGpuPoints` for blend and depth behavior. To use blended edges:
+```cpp
+void tcApp::draw() { setPointStyle(PointStyle::Round); setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 '''
 details.ja = '''
 - `setPointStyle()` で `PrimitiveMode::Points` のメッシュの描画形状を選びます。3 種類とも GPU に保持した点のバッファを使用します。
 - デフォルトの `Square` は画面に正対する正方形を描き、スプラットの中で最も軽量です。`Round` は画面に正対する円を描きます。
 - `Square` と `Round` のサイズは `setPointSize()` で論理ピクセル単位で指定します。FBO への描画とピクセルパーフェクトモードでは、ターゲットのピクセル単位になります。
 - `Pixel` は実際のデバイスピクセルで 1 ピクセルの点プリミティブを描き、`setPointSize()` を無視します。
-- `Round` は alpha-to-coverage で円の輪郭を滑らかにします。滑らかな輪郭にはマルチサンプルの描画ターゲットが必要です。
+- `Round` は Alpha モードで alpha-to-coverage、ブレンドモードで解析的な輪郭の alpha を使います。ブレンドと深度の動作は `Mesh::drawGpuPoints` を参照してください。ブレンドする輪郭の例:
+```cpp
+void tcApp::draw() { setPointStyle(PointStyle::Round); setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 '''
 details.ko = '''
 - `setPointStyle()`로 `PrimitiveMode::Points` 메시의 점 모양을 선택합니다. 세 스타일 모두 GPU에 유지되는 포인트 버퍼를 사용합니다.
 - 기본값인 `Square`는 화면을 향하는 정사각형을 그리며 스플랫 중 비용이 가장 적습니다. `Round`는 화면을 향하는 원을 그립니다.
 - `Square`와 `Round`의 크기는 `setPointSize()`로 논리 픽셀 단위로 지정합니다. FBO 렌더링과 픽셀 퍼펙트 모드에서는 대상의 픽셀 단위를 사용합니다.
 - `Pixel`은 실제 디바이스 픽셀로 1픽셀인 점 프리미티브를 그리며 `setPointSize()`를 무시합니다.
-- `Round`는 alpha-to-coverage로 원의 가장자리를 부드럽게 합니다. 부드러운 가장자리를 얻으려면 멀티샘플 렌더 타깃이 필요합니다.
+- `Round`는 Alpha 모드에서 alpha-to-coverage를, 블렌드 모드에서 해석적 가장자리 alpha를 사용합니다. 블렌드와 깊이 동작은 `Mesh::drawGpuPoints`를 참고하세요. 블렌딩 가장자리 예:
+```cpp
+void tcApp::draw() { setPointStyle(PointStyle::Round); setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 '''
 value_desc.Square.en = "Billboarded quad splat (lightest, default)."
 value_desc.Square.ja = "ビルボード四角スプラット（最軽量・デフォルト）。"
 value_desc.Square.ko = "빌보드 사각 스플랫(가장 가벼움, 기본값)."
-value_desc.Round.en = "Anti-aliased disc splat (alpha-to-coverage)."
-value_desc.Round.ja = "アンチエイリアスされた円スプラット（alpha-to-coverage）。"
-value_desc.Round.ko = "안티앨리어싱된 원 스플랫(alpha-to-coverage)."
+value_desc.Round.en = "Anti-aliased disc splat."
+value_desc.Round.ja = "アンチエイリアスされた円スプラット。"
+value_desc.Round.ko = "안티앨리어싱된 원 스플랫."
 value_desc.Pixel.en = "True 1px point primitive (ignores point size)."
 value_desc.Pixel.ja = "本物の 1px 点プリミティブ（サイズを無視）。"
 value_desc.Pixel.ko = "진짜 1px 포인트 프리미티브(크기를 무시)."
@@ -27713,19 +27734,19 @@ details.en = '''
 - The available values are `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip`, and `Quads`; unlike `PrimitiveMode`, this enum has no triangle fan or line loop.
 - The standard drawing writer supports all six values; `Quads` groups each four vertices into a quadrilateral.
 - Custom shader drawing currently produces geometry only for `Triangles`, `TriangleStrip`, and `Quads`; strips become indexed triangles, and each complete quad becomes triangles `(0, 1, 2)` and `(0, 2, 3)`.
-- In the custom shader path, `Lines` and `LineStrip` submissions are ignored, and `Points` produces no draw.
+- In the custom shader path, `Lines` and `LineStrip` are drawn as 1 px lines and `Points` as 1 px points, with the custom shader.
 '''
 details.ja = '''
 - 値は `Points`、`Lines`、`LineStrip`、`Triangles`、`TriangleStrip`、`Quads` です。`PrimitiveMode` と異なり、三角形ファンとラインループはありません。
 - 標準の描画ライターは 6 種類すべてに対応します。`Quads` は 4 頂点ずつを四角形として扱います。
 - カスタムシェーダー描画で現在ジオメトリを描くのは `Triangles`、`TriangleStrip`、`Quads` だけです。帯はインデックス付き三角形に変換し、完全な四角形ごとに `(0, 1, 2)` と `(0, 2, 3)` の三角形に変換します。
-- カスタムシェーダーの経路では `Lines` と `LineStrip` の送信を無視し、`Points` も描画されません。
+- カスタムシェーダーの経路では、`Lines` と `LineStrip` は 1 px の線として、`Points` は 1 px の点として、そのシェーダーで描画します。
 '''
 details.ko = '''
 - 값은 `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip`, `Quads`입니다. `PrimitiveMode`와 달리 삼각형 팬과 선 루프는 없습니다.
 - 표준 그리기 라이터는 여섯 값을 모두 지원합니다. `Quads`는 정점 네 개씩 사각형으로 처리합니다.
 - 커스텀 셰이더 그리기에서 현재 지오메트리를 그리는 값은 `Triangles`, `TriangleStrip`, `Quads`뿐입니다. 스트립은 인덱스 삼각형으로 변환하고 완전한 사각형마다 `(0, 1, 2)`와 `(0, 2, 3)` 삼각형으로 변환합니다.
-- 커스텀 셰이더 경로에서는 `Lines`와 `LineStrip` 제출을 무시하며 `Points`도 그리지 않습니다.
+- 커스텀 셰이더 경로에서는 `Lines`와 `LineStrip`은 1 px 선으로, `Points`는 1 px 점으로 해당 셰이더를 사용해 그립니다.
 '''
 keywords = ["triangle", "line", "topology"]
 related = ["PrimitiveMode", "Mesh", "Shader"]
@@ -31796,7 +31817,15 @@ void tcApp::draw() {
 
 - Holds vertex and fragment shader programs loaded through a sokol-shdc descriptor function; `load()` returns success or failure, and a new object starts unloaded.
 - Use `begin()` and `end()`, or `pushShader()` and `popShader()`, around drawing calls; configure uniform blocks with `setUniform()` and texture bindings with `setTexture()`.
-- The base vertex layout is position with three components, texture coordinates with two, and color with four. Direct submissions of `PrimitiveType::Lines` and `PrimitiveType::LineStrip` are discarded.
+- The base vertex layout is position with three components, texture coordinates with two, and color with four. `pushShader()` draws immediate lines, shape outlines, Bezier curves and points with the custom shader, on windows and Fbos. `Lines` and `LineStrip` use line-list pipelines; `Points` uses a point pipeline. Lines stay 1 px wide and `setStrokeWeight()` has no effect on them. For thick lines, draw triangle-based strokes:
+```cpp
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
+```
 - The base pipeline always passes the depth test, disables depth writes, and disables face culling. Blending follows the current target state (Alpha by default).
 - Each window has its own shader stack, and each scope belongs to the render-target activation where it began. End scopes in reverse order on that same activation; keep each active shader loaded, alive, and at the same address until its scope ends.
 - Ordinary shader draws record vertices, uniform bytes, and texture bindings for later replay. After ending its scope, the Shader object may be destroyed before replay; owned GPU resources are retained while recorded draws still reference them.
@@ -31858,7 +31887,15 @@ void tcApp::draw() {
 
 - sokol-shdc の記述関数を通して読み込む頂点シェーダーとフラグメントシェーダーを保持します。`load()` は成功または失敗を返し、新しいオブジェクトは未読み込みの状態です。
 - 描画呼び出しを `begin()` と `end()`、または `pushShader()` と `popShader()` で囲みます。uniform ブロックは `setUniform()`、テクスチャの割り当ては `setTexture()` で設定します。
-- 基本の頂点レイアウトは、3 成分の位置、2 成分のテクスチャ座標、4 成分の色です。`PrimitiveType::Lines` と `PrimitiveType::LineStrip` を直接送信した場合は描画を省略します。
+- 基本の頂点レイアウトは、3 成分の位置、2 成分のテクスチャ座標、4 成分の色です。`pushShader()` 内の直接の線、形状の輪郭、Bezier 曲線、点は、ウィンドウと Fbo で独自シェーダーを使って描画します。`Lines` と `LineStrip` は線リスト、`Points` は点のパイプラインを使います。線幅は 1 px のままで、`setStrokeWeight()` は効きません。太い線には三角形ベースのストロークを使います。
+```cpp
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
+```
 - 基本のパイプラインは深度テストを常に通過させ、深度書き込みと裏面カリングを無効にします。ブレンドは描画先の現在の設定（既定は Alpha）に従います。
 - シェーダースタックはウィンドウごとに独立し、各スコープは開始時の描画ターゲットの有効化に結び付きます。同じ有効化の範囲内で、開始と逆順に終了してください。スコープを終了するまでは、シェーダーを読み込み済みのまま存続させ、アドレスも変えないでください。
 - 通常のシェーダー描画は、頂点、uniform のバイト列、テクスチャの割り当てを記録して後で実行します。スコープを終了した後は、実行前に Shader オブジェクトを破棄できます。所有する GPU リソースは、記録済みの描画が参照している間は保持されます。
@@ -31920,7 +31957,15 @@ void tcApp::draw() {
 
 - sokol-shdc의 기술 함수로 로드하는 버텍스 및 프래그먼트 셰이더 프로그램을 보관합니다. `load()`는 성공 여부를 반환하며 새 객체는 로드되지 않은 상태로 시작합니다.
 - 그리기 호출을 `begin()`과 `end()` 또는 `pushShader()`와 `popShader()`로 감쌉니다. uniform 블록은 `setUniform()`으로, 텍스처 바인딩은 `setTexture()`로 설정합니다.
-- 기본 버텍스 레이아웃은 3성분 위치, 2성분 텍스처 좌표, 4성분 색상입니다. `PrimitiveType::Lines`와 `PrimitiveType::LineStrip`을 직접 제출하면 그리기를 생략합니다.
+- 기본 버텍스 레이아웃은 3성분 위치, 2성분 텍스처 좌표, 4성분 색상입니다. `pushShader()` 안의 직접 선, 도형 외곽선, Bezier 곡선과 점은 창과 Fbo에서 사용자 셰이더로 그립니다. `Lines`와 `LineStrip`은 선 목록, `Points`는 점 파이프라인을 사용합니다. 선 너비는 1 px이며 `setStrokeWeight()`는 적용되지 않습니다. 굵은 선은 삼각형 기반 스트로크를 사용하세요.
+```cpp
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
+```
 - 기본 파이프라인은 깊이 테스트를 항상 통과하며 깊이 쓰기와 뒷면 컬링을 비활성화합니다. 블렌딩은 타깃의 현재 설정(기본값 Alpha)을 따릅니다.
 - 창마다 별도의 셰이더 스택이 있으며 각 범위는 시작 당시의 렌더 타깃 활성화에 속합니다. 동일한 활성화 안에서 시작한 역순으로 범위를 종료해야 합니다. 범위가 끝날 때까지 셰이더를 로드된 상태로 유지하고 객체의 수명과 주소도 유지해야 합니다.
 - 일반 셰이더 그리기는 버텍스, uniform 바이트, 텍스처 바인딩을 기록하여 나중에 실행합니다. 범위를 종료한 뒤에는 실행 전에 Shader 객체를 소멸시킬 수 있습니다. 소유한 GPU 리소스는 기록된 그리기 명령이 참조하는 동안 유지됩니다.
@@ -66234,7 +66279,7 @@ description.en = "Records vertices for deferred drawing with this shader."
 description.ja = "このシェーダーで遅延描画する頂点を記録する。"
 description.ko = "이 셰이더로 지연 렌더링할 정점을 기록한다."
 details.en = '''
-- Accepts `(const ShaderVertex* data, int count, PrimitiveType type)`. Deferred replay draws `Triangles`, `TriangleStrip`, and `Quads` using generated triangle indices; `Lines` and `LineStrip` are ignored, and `Points` produces no draw.
+- Accepts `(const ShaderVertex* data, int count, PrimitiveType type)`. Deferred replay draws `Triangles`, `TriangleStrip`, and `Quads` using generated triangle indices, `Lines` and `LineStrip` as 1 px lines, and `Points` as 1 px points.
 - Copies vertices, stored uniform bytes, and binding handles at submission time, and selects a pipeline for the current target. Later setter calls do not alter that submission; no vertex transformation is applied by this function.
 - Calls `setupBindings()` while capturing bindings. The captured draw can execute without accessing the Shader object; resource lifetime is described in `Shader::clear`, and texture ownership in `Shader::setTexture`.
 - Records into the current target for execution during its drawing flush, including FBO flushes and window presentation. Stream capacity behavior is described in `Shader::createVertexBuffer`.
@@ -66242,7 +66287,7 @@ details.en = '''
 - If no compatible pipeline is available, skips the submission.
 '''
 details.ja = '''
-- `(const ShaderVertex* data, int count, PrimitiveType type)` を受け取ります。遅延実行では三角形のインデックスを生成し、`Triangles`、`TriangleStrip`、`Quads` を描きます。`Lines` と `LineStrip` は無視し、`Points` は描画されません。
+- `(const ShaderVertex* data, int count, PrimitiveType type)` を受け取ります。遅延実行では三角形のインデックスを生成し、`Triangles`、`TriangleStrip`、`Quads` を描きます。`Lines` と `LineStrip` は 1 px の線として、`Points` は 1 px の点として描きます。
 - 送信時に頂点、保存済みユニフォームのバイト列、バインディングのハンドルをコピーし、現在のターゲットに合うパイプラインを選びます。後の設定変更はその送信内容に影響しません。この関数自体は頂点変換を行いません。
 - バインディングの記録時に `setupBindings()` を呼びます。記録後の描画は Shader オブジェクトにアクセスせず実行できます。リソースの寿命は `Shader::clear`、テクスチャの所有権は `Shader::setTexture` を参照してください。
 - 現在のターゲットに記録し、FBO のフラッシュやウィンドウの表示など、ターゲットの描画実行時に処理します。ストリーム容量の扱いは `Shader::createVertexBuffer` を参照してください。
@@ -66250,7 +66295,7 @@ details.ja = '''
 - 適合するパイプラインが得られない場合は、その送信を省略します。
 '''
 details.ko = '''
-- `(const ShaderVertex* data, int count, PrimitiveType type)`를 받습니다. 지연 실행에서는 삼각형 인덱스를 생성하여 `Triangles`, `TriangleStrip`, `Quads`를 그립니다. `Lines`와 `LineStrip`은 무시하며 `Points`는 그려지지 않습니다.
+- `(const ShaderVertex* data, int count, PrimitiveType type)`를 받습니다. 지연 실행에서는 삼각형 인덱스를 생성하여 `Triangles`, `TriangleStrip`, `Quads`를 그립니다. `Lines`와 `LineStrip`은 1 px 선으로, `Points`는 1 px 점으로 그립니다.
 - 제출 시점에 정점, 저장된 유니폼 바이트 및 바인딩 핸들을 복사하고 현재 타깃에 맞는 파이프라인을 선택합니다. 이후의 설정 변경은 해당 제출 내용에 영향을 주지 않습니다. 이 함수 자체는 정점을 변환하지 않습니다.
 - 바인딩을 기록할 때 `setupBindings()`를 호출합니다. 기록한 그리기는 Shader 객체에 접근하지 않고 실행할 수 있습니다. 리소스 수명은 `Shader::clear`, 텍스처 소유권은 `Shader::setTexture`를 참조하세요.
 - 현재 타깃에 기록하고 FBO 플러시나 창 표시를 포함한 타깃의 그리기 실행 시 처리합니다. 스트림 용량 동작은 `Shader::createVertexBuffer`를 참조하세요.
