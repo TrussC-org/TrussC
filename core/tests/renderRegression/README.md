@@ -162,3 +162,11 @@ checkerboard of a UInt16 buffer and a UInt32 buffer whose indices carry +65536.
 Exact pixels check each instance's color, the UInt32 cells' blue marker and the
 black gaps. It is the last scene, so it is reported as `NEW` against bases
 recorded before it and leaves the existing captures unchanged.
+
+`pushShaderPrimitives` (#1918) draws a filled rectangle, rectangle and triangle
+outlines, a line, a Bezier curve and a point in one fixed-green shader scope,
+then a blue rectangle after pop. Window and Fbo probes verify shader routing,
+one-pixel line width despite stroke weight 9, and scope restoration. It is a
+new scene; all previous scenes must remain byte-identical on the same backend.
+Set `TC_RENDER_REGRESSION_LINE_BENCH=1` to print CPU submission time for 10,000
+plain `drawLine()` calls per frame of this scene (no timing assertion).

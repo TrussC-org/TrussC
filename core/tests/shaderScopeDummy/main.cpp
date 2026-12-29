@@ -144,6 +144,28 @@ bool shaderTextureDrawProbe() {
               draws.back().bindings.views[0].id == texture.getView().id;
     }
     std::printf("SHADER TEXTURE routed=%d ok=%d\n", routed, ok);
+    // #1918: immediate lines, strips and points retain separate lazy cached
+    // pipelines while using the same captured stream as triangle draws.
+    const auto triangles = draws.back().pipeline;
+    const auto queuedPrimitives = draws.size();
+    drawLine(0,0,8,8);
+    const auto lines = draws.back().pipeline;
+    drawPoint(4,4);
+    const auto points = draws.back().pipeline;
+    noFill(); drawRect(0,0,8,8); fill();
+    bool primitives = draws.size() == queuedPrimitives + 3 &&
+        draws.back().type == PrimitiveType::LineStrip && draws.back().pipeline.id == lines.id &&
+        lines.id != points.id && lines.id != triangles.id && points.id != triangles.id &&
+        sg_query_pipeline_desc(lines).primitive_type == SG_PRIMITIVETYPE_LINES &&
+        sg_query_pipeline_desc(points).primitive_type == SG_PRIMITIVETYPE_POINTS;
+    const auto cachedPrimitives = internal::currentTarget().resources().rawCache->cache.size();
+    drawLine(0,0,8,8);
+    primitives &= draws.back().pipeline.id == lines.id;
+    drawPoint(4,4);
+    primitives &= draws.back().pipeline.id == points.id &&
+        internal::currentTarget().resources().rawCache->cache.size() == cachedPrimitives;
+    ok &= primitives;
+    std::printf("SHADER PRIMITIVES cached=%d\n", primitives);
     for (auto mode : {PrimitiveMode::Triangles, PrimitiveMode::TriangleStrip, PrimitiveMode::TriangleFan}) {
         for (bool indexed : {false, true}) for (bool textured : {false, true}) {
             Mesh mesh; mesh.setMode(mode);

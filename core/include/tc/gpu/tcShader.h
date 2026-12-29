@@ -488,11 +488,6 @@ public:
         }
         try {
 
-        // Lines/LineStrip are not supported in shader mode (use StrokeMesh instead)
-        if (type == PrimitiveType::Lines || type == PrimitiveType::LineStrip) {
-            return;
-        }
-
         // Capture contract: snapshot EVERYTHING the replay needs NOW, so the
         // flush never touches this Shader object (it may be scope-local and
         // destroyed before present()) and later setUniform()/setTexture()
@@ -506,7 +501,7 @@ public:
         internal::DeferredShaderDraw draw;
         draw.stencilDescKey = internal::currentTarget().stencilDescKey;
         draw.stream = stream_;
-        const auto selection = selectPipelineForCurrentTarget_();
+        const auto selection = selectDrawPipeline_(false, SG_INDEXTYPE_NONE, type);
         draw.pipeline = selection.raw;
         draw.pipelineGeneration = selection.generation;
         if (!draw.pipeline.id) return;
@@ -559,10 +554,18 @@ protected:
     sg_shader shader = {};
     sg_pipeline_desc recipe_ = {};
     internal::PipelineRecipe pipelineRecipe_, vertexPipelineRecipe_;
+    internal::PipelineRecipe linePipelineRecipe_, pointPipelineRecipe_;
     // Generated-vertex variants that read an index buffer (UInt16 / UInt32).
     internal::PipelineRecipe indexedPipelineRecipe16_, indexedPipelineRecipe32_;
     // The generated-vertex variants: no vertex layout; none / UInt16 / UInt32 indices.
     void resetVertexRecipes_() {
+        // Only recipes are initialized here; GPU pipelines are created lazily by
+        // the same target/blend/stencil cache as the triangle pipeline.
+        auto primitiveRecipe = recipe_;
+        primitiveRecipe.primitive_type = SG_PRIMITIVETYPE_LINES;
+        linePipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, primitiveRecipe));
+        primitiveRecipe.primitive_type = SG_PRIMITIVETYPE_POINTS;
+        pointPipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, primitiveRecipe));
         auto vertexRecipe = recipe_;
         vertexRecipe.layout = {};
         vertexRecipe.index_type = SG_INDEXTYPE_NONE;
@@ -725,10 +728,12 @@ private:
             << " To keep this blend for this shader:\n    " << suggestion;
     }
 
-    internal::PipelineSelection selectDrawPipeline_(bool generated, sg_index_type generatedIndex = SG_INDEXTYPE_NONE) {
+    internal::PipelineSelection selectDrawPipeline_(bool generated, sg_index_type generatedIndex = SG_INDEXTYPE_NONE,
+                                                     PrimitiveType type = PrimitiveType::Triangles) {
         refreshPipelineRecipes_();
         auto& target = internal::currentTarget();
-        auto& recipe = !generated ? pipelineRecipe_
+        auto& recipe = !generated ? (type == PrimitiveType::Points ? pointPipelineRecipe_
+            : type == PrimitiveType::Lines || type == PrimitiveType::LineStrip ? linePipelineRecipe_ : pipelineRecipe_)
             : generatedIndex == SG_INDEXTYPE_UINT16 ? indexedPipelineRecipe16_
             : generatedIndex == SG_INDEXTYPE_UINT32 ? indexedPipelineRecipe32_ : vertexPipelineRecipe_;
         if (!hasOwnBlend_ && !usesTargetBlendMode_()) {
@@ -750,7 +755,7 @@ private:
     }
 
     // Subclasses can write recipe_ directly. Compare its snapshot before the
-    // last-selection fast path; rebuild both variants only after a change.
+    // last-selection fast path; rebuild the variants only after a change.
     void refreshPipelineRecipes_() {
         if (std::memcmp(&recipe_, &cachedRecipe_, sizeof(recipe_)) == 0) return;
         pipelineRecipe_.reset(internal::PipelineKey::raw(internal::PipelineRole::Shader, recipe_));
@@ -824,6 +829,8 @@ private:
         recipe_ = other.recipe_;
         std::memcpy(&cachedRecipe_, &other.cachedRecipe_, sizeof(cachedRecipe_));
         pipelineRecipe_ = std::move(other.pipelineRecipe_);
+        linePipelineRecipe_ = std::move(other.linePipelineRecipe_);
+        pointPipelineRecipe_ = std::move(other.pointPipelineRecipe_);
         vertexPipelineRecipe_ = std::move(other.vertexPipelineRecipe_);
         indexedPipelineRecipe16_ = std::move(other.indexedPipelineRecipe16_);
         indexedPipelineRecipe32_ = std::move(other.indexedPipelineRecipe32_);

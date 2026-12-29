@@ -87,3 +87,18 @@ void main() {
 }
 @end
 @program draw_uv draw_uv_vs draw_uv_fs
+
+// #1918: fixed output proves that every immediate primitive uses pushShader.
+@vs primitive_vs
+layout(binding=1) uniform primitive_size { vec4 target_size; };
+in vec3 position;
+void main() {
+    gl_Position = vec4(position.xy / target_size.xy * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+    gl_PointSize = 1.0;
+}
+@end
+@fs fixed_fs
+out vec4 frag_color;
+void main() { frag_color = vec4(0.0, 1.0, 0.0, 1.0); }
+@end
+@program fixed primitive_vs fixed_fs
