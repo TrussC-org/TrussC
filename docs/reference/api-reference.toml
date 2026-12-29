@@ -40213,7 +40213,7 @@ details.en = '''
 - `rotateTo(float radians)` sets an absolute Z-axis angle, while `rotateTo(const Quaternion& q)` sets a target orientation; all TweenMod angle arguments use radians, with `TAU` representing one full turn.
 - At `start()`, the matching `rotateFrom()` value supplies the start when set; otherwise the scalar overload reads `getRot()` and the quaternion overload reads `getQuaternion()`.
 - Scalar angles interpolate numerically without wrapping to the shortest path, allowing multiple turns; quaternion interpolation uses `Quaternion::slerp`, which selects the shorter path.
-- Each update applies scalar Z rotation first, replacing the node's full orientation with a Z-only rotation; enabled Euler X/Y animations follow, preserving the other Euler components at that step.
+- Each update applies scalar Z rotation first, changing only `getEuler().z` and preserving X/Y with `setEuler()`; enabled Euler X/Y animations follow. `rotateZTo()` and `rotateBy()` use the same Z-component rule.
 - Quaternion animation is applied last and overrides any scalar or Euler rotation configured on the same modifier.
 - Shared configuration, playback, and chaining rules are described in `TweenMod::moveTo`.
 '''
@@ -40221,7 +40221,7 @@ details.ja = '''
 - `rotateTo(float radians)` は Z 軸の絶対角度を、`rotateTo(const Quaternion& q)` は目標姿勢を設定します。TweenMod の角度引数はすべてラジアンで、`TAU` が 1 回転を表します。
 - `start()` 時に対応する `rotateFrom()` が設定されていればその値を開始値にします。それ以外は角度版が `getRot()`、クォータニオン版が `getQuaternion()` を読み取ります。
 - 角度は最短経路への折り返しをせず数値として補間するため、複数回転も指定できます。クォータニオンは短い経路を選ぶ `Quaternion::slerp` で補間します。
-- 更新時は角度指定の Z 回転を最初に適用し、ノードの姿勢全体を Z 軸だけの回転に置き換えます。続いて有効なオイラー角の X/Y アニメーションを適用し、その時点の他のオイラー角成分を保持します。
+- 更新時は角度指定の Z 回転を最初に適用し、`getEuler().z` だけを変更して `setEuler()` で X/Y を保持します。続いて有効なオイラー角の X/Y アニメーションを適用します。`rotateZTo()` と `rotateBy()` も同じ Z 成分の規則に従います。
 - クォータニオンのアニメーションは最後に適用し、同じ Mod に設定した角度指定やオイラー角の回転を上書きします。
 - 共通の設定方法、再生、チェインの扱いは `TweenMod::moveTo` を参照してください。
 '''
@@ -40229,7 +40229,7 @@ details.ko = '''
 - `rotateTo(float radians)`는 Z축 절대 각도를 설정하고, `rotateTo(const Quaternion& q)`는 목표 자세를 설정합니다. TweenMod의 모든 각도 인수는 라디안이며 `TAU`는 한 바퀴를 나타냅니다.
 - `start()` 시 대응하는 `rotateFrom()`을 설정했으면 해당 값을 시작값으로 사용합니다. 그렇지 않으면 각도 버전은 `getRot()`을, 쿼터니언 버전은 `getQuaternion()`을 읽습니다.
 - 각도는 최단 경로로 감지 않고 수치로 보간하므로 여러 바퀴를 지정할 수 있습니다. 쿼터니언은 짧은 경로를 선택하는 `Quaternion::slerp`로 보간합니다.
-- 갱신 시 각도로 지정한 Z 회전을 먼저 적용하여 노드의 전체 자세를 Z축만의 회전으로 교체합니다. 이어서 활성화한 오일러 X/Y 애니메이션을 적용하며, 그 시점의 다른 오일러 성분은 유지합니다.
+- 갱신 시 각도로 지정한 Z 회전을 먼저 적용하며, `getEuler().z`만 바꾸고 `setEuler()`로 X/Y를 유지합니다. 이어서 활성화한 오일러 X/Y 애니메이션을 적용합니다. `rotateZTo()`와 `rotateBy()`도 같은 Z 성분 규칙을 따릅니다.
 - 쿼터니언 애니메이션은 마지막에 적용하며, 같은 Mod에 설정한 각도 지정 회전이나 오일러 회전을 덮어씁니다.
 - 공통 설정 방법, 재생 및 체이닝 규칙은 `TweenMod::moveTo`를 참조하세요.
 '''
@@ -40238,8 +40238,8 @@ snippet = '''
 void tcApp::setup() {
     auto node = make_shared<Node>();
     addChild(node);
-    auto tween = node->addMod<TweenMod>();
-    tween->rotateFrom(0.0f).rotateTo(TAU).duration(2.0f).start();
+    node->setEuler(0.5f, 0.3f, 0.0f);
+    node->addMod<TweenMod>()->rotateZTo(TAU / 4).duration(1.0f).start();
 }
 '''
 

@@ -167,3 +167,9 @@ recorded before it and leaves the existing captures unchanged.
 set before loading, after loading, and before reloading at twice the size.
 Exact white and black probes check both baselines and the absence of default
 spacing on the screen and Fbo. It adds two captures; existing scenes are unchanged.
+
+`tweenRotationZ` (#1830) draws three tilted cards after a deterministic half-step
+of `rotateTo(float)`, `rotateZTo`, and `rotateBy`. Exact red interior and black
+exterior probes on the window and Fbo verify that X/Y tilt survives the Z tween.
+The scene fails before the fix because the cards become flat. It is appended to
+the scene list; existing scenes and their baseline allowances stay unchanged.

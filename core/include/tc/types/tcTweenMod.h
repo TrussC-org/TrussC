@@ -340,7 +340,9 @@ protected:
         // Apply 2D rotation (Z-axis)
         if (rotEnabled_) {
             float current = rotFrom_ + (rotTo_ - rotFrom_) * easedT;
-            node->setRot(current);
+            Vec3 euler = node->getEuler();
+            euler.z = current;
+            node->setEuler(euler);
         }
 
         // Apply 3D euler rotations
