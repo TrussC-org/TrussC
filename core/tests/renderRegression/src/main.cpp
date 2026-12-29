@@ -352,6 +352,10 @@ class RegressionApp : public App {
                 rect(8 + i*40, 16, 32, 64, Color(0.25f, 0.5f, 0.75f));
                 setBlendMode(blends[i]);
                 rect(8 + i*40, 16, 32, 32, Color(1, 0.25f, 0, 0.5f));
+                // The R stem uses the same source/destination as the rect.
+                // Add, Multiply and Screen used to silently select Alpha here.
+                setColor(1, 0.25f, 0, 0.5f);
+                drawBitmapString("R", 16 + i*40, 56);
                 setColor(0.25f,0.75f,1,0.5f);
                 drawCircle(24+i*40,108,14);
                 drawTriangle(10+i*40,160,38+i*40,160,24+i*40,130);
@@ -581,6 +585,8 @@ class RegressionApp : public App {
                 {64,80,95,255}, {160,144,191,255}, {0,96,191,255}, {255,64,0,128}};
             for (int i=0;i<6;++i)
                 expect(px, offscreen,label+" blend "+std::to_string(i),24.0f+i*40,32,expected[i],s);
+            for (int i=0;i<6;++i)
+                expect(px, offscreen,label+" bitmap blend "+std::to_string(i),18.0f+i*40,60,expected[i],s);
             expect(px, offscreen, label+" background strip", 24, 64, {64,128,191,255}, s);
         } else if (is("text")) {
             // R glyph's vertical stem in the embedded bitmap font.

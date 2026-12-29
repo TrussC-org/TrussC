@@ -27,6 +27,9 @@
 // identity / translated / rotated / scaled matrices and compares pixels.
 // `--gpu-check --dump <dir>` also writes the pre-existing forms as raw RGBA
 // files (see dump.h) for before/after comparisons across builds.
+// Blend checks (#1824) cover the 2D, aligned, scaled, highlighted and camera
+// billboard paths in an Fbo. --benchmark-bitmap additionally reports the median
+// CPU submission time of 5000 bitmap draws (11 warmed samples per blend mode).
 // =============================================================================
 
 #include <TrussC.h>
@@ -34,6 +37,8 @@
 #include "../../common/tcDisplayTest.h"
 #include "dump.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -49,6 +54,7 @@ namespace {
 
 int failures = 0;
 bool completed = false;
+bool benchmarkBitmap = false;
 filesystem::path dumpDir;
 
 void check(const string& name, bool ok) {
@@ -152,6 +158,8 @@ public:
         if (completed) return;
         if (!dumpDir.empty()) check("dump the pre-existing forms", dumpLegacyForms(fbo_, dumpDir));
         pixelChecks();
+        blendChecks();
+        if (benchmarkBitmap) bitmapBenchmark();
         completed = true;
         exitApp();
     }
@@ -517,6 +525,102 @@ private:
               inkBox(under(identity, [&] { drawBitmapString(text, x, y, C, C); })).str());
     }
 
+    // Exercise every public entry point against literal blend equations. The
+    // Alpha mask locates solid glyph pixels without depending on glyph layout.
+    void blendChecks() {
+        const Direction C = Direction::Center;
+        const Color source(0.25f, 0.5f, 0.75f, 0.5f);
+        const Color destination(0.25f, 0.5f, 0.75f, 1);
+        EasyCam camera;
+        camera.setDistance(180);
+        for (int path = 0; path < 11; ++path) {
+            auto drawPath = [&](Color color) {
+                setColor(color);
+                switch (path) {
+                    case 0: drawBitmapString("R", 80, 80); break;
+                    case 1: drawBitmapString("R", 80, 80, false); break;
+                    case 2: drawBitmapString("R", 80, 80, 2.0f); break;
+                    case 3: drawBitmapString("R", 80, 80, C, C); break;
+                    case 4: drawBitmapString("R", 80, 80, 2.0f, C, C, false); break;
+                    case 5: drawBitmapString("R", Vec3(80, 80, 0)); break;
+                    case 6: drawBitmapStringHighlight("R", 80, 80, Color(0,0,0,0), color); break;
+                    default:
+                        camera.begin();
+                        if (path == 7) drawBitmapString("R", Vec3(0,0,0));
+                        if (path == 8) drawBitmapString("R", Vec3(0,0,0), 2.0f);
+                        if (path == 9) drawBitmapString("R", Vec3(0,0,0), C, C);
+                        if (path == 10) drawBitmapString("R", 80, 80, 2.0f, C, C);
+                        camera.end();
+                        break;
+                }
+            };
+            auto render = [&](BlendMode blend, Color color, Color background) {
+                pushStyle();
+                setBlendMode(blend);
+                fbo_.begin(background.r, background.g, background.b, background.a);
+                drawPath(color);
+                check("bitmap draw preserves blend mode", getBlendMode() == blend);
+                fbo_.end();
+                popStyle();
+                Image8 px(kW*kH*4);
+                if (!fbo_.readPixels(px.data())) px.clear();
+                return px;
+            };
+            const auto mask = render(BlendMode::Alpha, Color(1), Color(0,0,0,1));
+            const BlendMode modes[] = {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply,
+                BlendMode::Screen, BlendMode::Subtract, BlendMode::Disabled};
+            // Destination/source are both (.25,.5,.75), source alpha is .5.
+            const int expected[][4] = {{64,128,191,255}, {96,192,255,255}, {40,96,167,255},
+                {88,160,215,255}, {32,64,95,255}, {64,128,191,128}};
+            for (int i = 0; i < 6; ++i) {
+                const auto px = render(modes[i], source, destination);
+                bool matches = !mask.empty() && !px.empty();
+                int ink = 0;
+                if (matches) for (size_t j = 0; j < mask.size(); j += 4) {
+                    if (mask[j] != 255) continue;
+                    ++ink;
+                    for (int channel = 0; channel < 4; ++channel)
+                        matches &= closeTo(px[j+channel], expected[i][channel]);
+                }
+                check("bitmap blend path " + to_string(path) + " mode " + to_string(i), matches && ink > 0);
+            }
+        }
+        // Highlight background must follow the same mode as its foreground.
+        pushStyle();
+        setBlendMode(BlendMode::Add);
+        fbo_.begin(destination.r, destination.g, destination.b, destination.a);
+        drawBitmapStringHighlight("R", 80, 80, Color(0,0,0), Color(0,0,0));
+        fbo_.end();
+        Pixels pixels; pixels.allocate(kW,kH,4);
+        check("highlight readback", fbo_.readPixels(pixels.getData()));
+        const Color background = pixels.getColor(77,80);
+        check("Add black highlight background is invisible", closeTo(int(background.r*255),64) &&
+            closeTo(int(background.g*255),128) && closeTo(int(background.b*255),191));
+        popStyle();
+    }
+
+    // CPU draw submission only; no timing threshold is used for correctness.
+    void bitmapBenchmark() {
+        pushStyle();
+        for (BlendMode blend : {BlendMode::Alpha, BlendMode::Add, BlendMode::Multiply, BlendMode::Screen}) {
+            setBlendMode(blend);
+            vector<double> samples;
+            for (int trial = 0; trial < 12; ++trial) {
+                fbo_.begin(0,0,0,1);
+                setColor(1);
+                drawBitmapString("A", 0, 0); // warm atlas and pipeline
+                const auto start = chrono::steady_clock::now();
+                for (int i = 0; i < 5000; ++i) drawBitmapString("A", 0, 0);
+                const auto finish = chrono::steady_clock::now();
+                fbo_.end();
+                if (trial) samples.push_back(chrono::duration<double, milli>(finish-start).count());
+            }
+            sort(samples.begin(), samples.end());
+            printf("BITMAP_BENCH mode=%d calls=5000 median_ms=%.6f trials=11\n", int(blend), samples[samples.size()/2]);
+        }
+        popStyle();
+    }
+
     Fbo fbo_;
 };
 
@@ -527,6 +631,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     bool gpu = false;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--gpu-check") == 0) gpu = true;
+        else if (strcmp(argv[i], "--benchmark-bitmap") == 0) benchmarkBitmap = true;
         else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) dumpDir = argv[++i];
     }
     if (!gpu) {

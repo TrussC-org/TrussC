@@ -334,6 +334,15 @@ relative; half-size is width/2, height/2). String adds use Font layout. `setTran
 straight alpha; colors keep float RGB. Blend and scissor are captured at draw time. Glyphs draw in add order, with one
 draw per consecutive run on the same atlas page (A/B/A uses three draws).
 
+Bitmap text, including camera billboards and `drawBitmapStringHighlight`, follows
+`setBlendMode()` on windows and Fbos. To keep a diagnostic label alpha blended:
+
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
+
 #### Extending drawBitmapString
 ASCII is built in. Apps / addons register additional glyphs for any
 Unicode codepoint via `tc::bitmapfont::`. The atlas is allocated **lazily**
