@@ -57,7 +57,22 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}
+    {"indexedVertices", 0}, {"tweenRotationZ", 0}
+};
+class StepTween : public TweenMod {
+public:
+    using TweenMod::earlyUpdate;
+};
+class TreeDriver : public Node {
+public:
+    using Node::drawChildren;
+};
+class TweenCard : public Node {
+public:
+    void draw() override {
+        setColor(1, 0, 0);
+        drawRect(-32, -40, 64, 80);
+    }
 };
 int failures = 0;
 bool completed = false;
@@ -393,6 +408,26 @@ class RegressionApp : public App {
             rect(w-32, h-32, 16, 16, Color(0, 1, 0));
         } else if (is("fullscreenShader")) {
             fullscreen_.draw();
+        } else if (is("tweenRotationZ")) {
+            setupScreenOrtho();
+            auto& ctx = internal::currentWindowContext();
+            const double savedDelta = ctx.updateDeltaTime;
+            ctx.updateDeltaTime = 0.5;
+            auto driver = std::make_shared<TreeDriver>();
+            for (int method = 0; method < 3; ++method) {
+                auto card = std::make_shared<TweenCard>();
+                card->setPos(w * (method + 1) / 4, h / 2);
+                card->setEuler(TAU / 6, 0.3f, 0);
+                auto tween = card->addMod<StepTween>();
+                if (method == 0) tween->rotateTo(0);
+                if (method == 1) tween->rotateZTo(0);
+                if (method == 2) tween->rotateBy(0);
+                tween->duration(1).start();
+                tween->earlyUpdate();
+                driver->addChild(card);
+            }
+            driver->drawChildren();
+            ctx.updateDeltaTime = savedDelta;
         } else if (is("indexedVertices")) {
             // Two instances, each drawn from a UInt16 (even cells) and a UInt32 (odd cells) buffer.
             grid_.drawVertices(gridEven_, 2);
@@ -574,6 +609,13 @@ class RegressionApp : public App {
             if (offscreen) {
                 expect(px, true, label+" corrected left edge", 71, 48, {0,0,0,255}, 1, 2);
                 expect(px, true, label+" corrected interior", 72, 48, {232,0,0,255}, 1, 2);
+            }
+        } else if (is("tweenRotationZ")) {
+            for (int method = 0; method < 3; ++method) {
+                const float x = w * (method + 1) / 4;
+                // Avoid the earlier ImGui scene's persistent window overlay at (64,64).
+                expect(px, offscreen, label+" card interior", x-8, h/2, {255,0,0,255}, s, 0);
+                expect(px, offscreen, label+" preserved tilt", x, h/2+30, {0,0,0,255}, s, 0);
             }
         } else if (is("indexedVertices")) {
             // Cell centers of 4x3 grids at x 1/16..7/16 and 9/16..15/16, y 1/8..7/8 of the target.

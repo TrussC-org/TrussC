@@ -162,3 +162,9 @@ checkerboard of a UInt16 buffer and a UInt32 buffer whose indices carry +65536.
 Exact pixels check each instance's color, the UInt32 cells' blue marker and the
 black gaps. It is the last scene, so it is reported as `NEW` against bases
 recorded before it and leaves the existing captures unchanged.
+
+`tweenRotationZ` (#1830) draws three tilted cards after a deterministic half-step
+of `rotateTo(float)`, `rotateZTo`, and `rotateBy`. Exact red interior and black
+exterior probes on the window and Fbo verify that X/Y tilt survives the Z tween.
+The scene fails before the fix because the cards become flat. It is appended to
+the scene list; existing scenes and their baseline allowances stay unchanged.
