@@ -16315,15 +16315,30 @@ description.ja = "プロジェクタのアスペクト比を返す。"
 description.ko = "프로젝터의 종횡비를 반환한다."
 details.en = '''
 - Returns the stored width-to-height ratio as `float`; the default is `16.0f / 9.0f`.
-- Attaching a projection texture does not update this value from its dimensions. Set the desired ratio explicitly with `setProjectorAspect`; values are stored without validation.
+- The last call wins: `setProjectionTexture` captures an allocated texture's width / height, and a later `setProjectorAspect` overrides it; null or unallocated textures leave it unchanged. Later texture resizing does not change the captured ratio; call `setProjectionTexture` again or use `setProjectorAspect`.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 '''
 details.ja = '''
 - 保存されている幅と高さの比を `float` で返します。既定値は `16.0f / 9.0f` です。
-- 投影テクスチャを設定しても、その寸法に合わせて値は更新されません。必要な比率は `setProjectorAspect` で明示的に設定します。値は検証せずに保存します。
+- 最後の呼び出しが優先され、`setProjectionTexture` は確保済みテクスチャの幅 / 高さを保存し、後の `setProjectorAspect` はそれを上書きします。null または未確保なら比率は変わらず、後のサイズ変更も反映されないため、`setProjectionTexture` を再度呼ぶか `setProjectorAspect` を使います。
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 '''
 details.ko = '''
 - 저장된 너비와 높이의 비율을 `float`로 반환하며 기본값은 `16.0f / 9.0f`입니다.
-- 투영 텍스처를 연결해도 텍스처 크기에 맞춰 이 값을 갱신하지 않습니다. 원하는 비율은 `setProjectorAspect`로 직접 설정하며 값을 검증 없이 저장합니다.
+- 마지막 호출이 우선하므로 `setProjectionTexture`는 할당된 텍스처의 너비 / 높이를 저장하고 이후 `setProjectorAspect`가 덮어쓰며, null이나 미할당 텍스처는 비율을 유지합니다. 이후 크기 변경은 반영되지 않으므로 `setProjectionTexture`를 다시 호출하거나 `setProjectorAspect`를 사용합니다.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 '''
 
 ["Light::getQuadraticAttenuation"]
@@ -16805,6 +16820,12 @@ description.en = "Attaches a texture for projector-style lighting."
 description.ja = "プロジェクター投影用のテクスチャを設定する。"
 description.ko = "프로젝터 조명용 텍스처를 설정한다."
 details.en = '''
+- The last call wins: an allocated texture sets the aspect to its width / height, a later `setProjectorAspect` overrides it, and a later `setProjectionTexture` sets it again; null or unallocated textures leave the aspect unchanged. The ratio is captured at the call, so after Fbo reallocation or a video reporting its size late, call `setProjectionTexture` again or use `setProjectorAspect`.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 - Disabled lights neither occupy these GPU slots nor cause overflow warnings; selection follows registration order among enabled lights.
 - GPU PBR projects the texture through a Spot light and multiplies its direct diffuse and specular lighting by the sampled RGB; texture alpha is ignored. Projection uses the rectangular frustum instead of ordinary spot cone falloff, and contributes no direct lighting outside that frustum. Per-light ambient remains additive outside it.
 - Pass a pointer to a usable `Texture`, or `nullptr` to detach it; initially no texture is attached. The pointer is non-owning, so keep the texture alive while the light uses it or detach it before destruction.
@@ -16812,6 +16833,12 @@ details.en = '''
 - CPU lighting does not use this texture. Use `Light::setProjectorAspect` and `Light::setLensShift` to control the projection.
 '''
 details.ja = '''
+- 最後の呼び出しが優先され、確保済みテクスチャの幅 / 高さで比率を設定し、後の `setProjectorAspect` はそれを上書きし、後の `setProjectionTexture` は再設定します。null または未確保なら比率は変わらず、呼び出し時の比率を保持するため、Fbo の再確保や動画のサイズ確定後には `setProjectionTexture` を再度呼ぶか `setProjectorAspect` を使います。
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 - 無効な光源はこれらの GPU スロットを占有せず、超過警告の原因にもなりません。有効な光源の登録順で選択します。
 - GPU PBR は Spot の光源からテクスチャを投影し、サンプリングした RGB を直接光の拡散・鏡面反射成分に掛けます。テクスチャのアルファ値は使いません。通常のスポット円錐の減衰に代わって矩形の投影錐台を使い、その外側には直接光を適用しません。光源ごとの環境光は外側にも加算します。
 - 使用可能な `Texture` へのポインターを渡します。`nullptr` で解除でき、初期状態では未設定です。ポインターの所有権は取得しないため、光源が使っている間はテクスチャを生存させるか、破棄する前に設定を解除してください。
@@ -16819,6 +16846,12 @@ details.ja = '''
 - CPU のライティング計算ではこのテクスチャを使いません。投影の調整には `Light::setProjectorAspect` と `Light::setLensShift` を使います。
 '''
 details.ko = '''
+- 마지막 호출이 우선하므로 할당된 텍스처의 너비 / 높이로 비율을 설정하고 이후 `setProjectorAspect`가 덮어쓰며 이후 `setProjectionTexture`가 다시 설정하고, null이나 미할당 텍스처는 비율을 유지합니다. 호출 시점의 비율을 저장하므로 Fbo 재할당이나 늦게 확인된 동영상 크기를 반영하려면 `setProjectionTexture`를 다시 호출하거나 `setProjectorAspect`를 사용합니다.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 - 비활성 광원은 이 GPU 슬롯을 차지하지 않으며 초과 경고도 유발하지 않습니다. 활성 광원의 등록 순서로 선택합니다.
 - GPU PBR은 Spot 조명에서 텍스처를 투영하고 샘플링한 RGB를 직접광의 확산 및 정반사 성분에 곱합니다. 텍스처 알파는 사용하지 않습니다. 일반 스포트 원뿔 감쇠 대신 직사각형 투영 절두체를 사용하며 그 바깥에는 직접광을 비추지 않습니다. 광원별 주변광은 바깥에도 더해집니다.
 - 사용 가능한 `Texture`의 포인터를 전달합니다. `nullptr`로 해제할 수 있으며 초기 상태에는 텍스처가 없습니다. 포인터의 소유권을 갖지 않으므로 조명이 사용하는 동안 텍스처를 유지하거나 소멸 전에 연결을 해제해야 합니다.
@@ -16833,15 +16866,30 @@ description.ja = "プロジェクターの縦横比を設定する。"
 description.ko = "프로젝터의 종횡비를 설정한다."
 details.en = '''
 - Stores the width-to-height ratio `a` without validation; the initial value is `16.0f / 9.0f`.
-- Controls the horizontal extent of texture projection and Spot shadow frusta. Attaching a texture does not automatically update this ratio from its dimensions.
+- Controls the horizontal extent of texture projection and Spot shadow frusta. The last call wins: this overrides the captured texture ratio, and a later `setProjectionTexture` with an allocated texture sets it again from width / height.
+```cpp
+void tcApp::setup() {
+    light.setProjectionTexture(&texture); light.setProjectorAspect(1.0f);
+}
+```
 '''
 details.ja = '''
 - 幅を高さで割った比率 `a` を検証せずに保存します。初期値は `16.0f / 9.0f` です。
-- テクスチャ投影と Spot のシャドウ錐台の横幅を決めます。テクスチャを設定しても、その寸法から比率が自動更新されることはありません。
+- テクスチャ投影と Spot のシャドウ錐台の横幅を決めます。最後の呼び出しが優先され、保存済みの比率を上書きしますが、後で確保済みテクスチャを `setProjectionTexture` に渡すと幅 / 高さで再設定されます。
+```cpp
+void tcApp::setup() {
+    light.setProjectionTexture(&texture); light.setProjectorAspect(1.0f);
+}
+```
 '''
 details.ko = '''
 - 너비를 높이로 나눈 비율 `a`를 검증 없이 저장합니다. 초기값은 `16.0f / 9.0f`입니다.
-- 텍스처 투영과 Spot 그림자 절두체의 가로 범위를 결정합니다. 텍스처를 설정해도 텍스처 크기에 따라 비율이 자동 갱신되지 않습니다.
+- 텍스처 투영과 Spot 그림자 절두체의 가로 범위를 결정합니다. 마지막 호출이 우선하므로 저장된 비율을 덮어쓰며, 이후 할당된 텍스처로 `setProjectionTexture`를 호출하면 너비 / 높이로 다시 설정됩니다.
+```cpp
+void tcApp::setup() {
+    light.setProjectionTexture(&texture); light.setProjectorAspect(1.0f);
+}
+```
 '''
 related = ["Light::getProjectorAspect", "Light::setProjectionTexture", "Light::computeProjectorViewProj"]
 

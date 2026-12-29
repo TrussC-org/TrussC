@@ -57,7 +57,8 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}, {"fontLineHeightEm", 0}, {"tweenRotationZ", 0}
+    {"indexedVertices", 0}, {"fontLineHeightEm", 0}, {"tweenRotationZ", 0},
+    {"projectorSquareAspect", 2}, {"projectorWideAspect", 2}
 };
 class StepTween : public TweenMod {
 public:
@@ -219,10 +220,13 @@ class RegressionApp : public App {
     #include "followupScenes.h"
     #include "normalScenes.h"
     #include "lightScenes.h"
+    #include "projectorScenes.h"
     #include "defaultLightScene.h"
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
     void prepare() {
+        // The earlier ImGui scene's window marker must not overlay these probes.
+        if (is("projectorSquareAspect") || is("projectorWideAspect")) afterUi_.disconnect();
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -324,6 +328,7 @@ class RegressionApp : public App {
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
         if (drawLightScene()) return;
+        if (drawProjectorScene()) return;
         if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
         if (is("defaultDepth")) {
@@ -519,6 +524,7 @@ class RegressionApp : public App {
         }
         assertFollowupScene(px, offscreen, label, s);
         assertLightScene(px, offscreen, label, s);
+        assertProjectorScene(px, label, s);
         if (is("defaultDepth")) {
             const bool depth = variant_ == 0 || variant_ == 2;
             expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
@@ -929,6 +935,7 @@ public:
         check("line height fixture reloads", bool(lineHeightFonts_[2].load(lineHeightFixture, 36)));
         setupFollowupScenes();
         setupNormalScenes();
+        setupProjectorScenes();
         prepare();
         after_ = events().afterFrame.listen([this] { afterFrame(); });
     }

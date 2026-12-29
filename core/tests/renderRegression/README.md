@@ -173,3 +173,11 @@ of `rotateTo(float)`, `rotateZTo`, and `rotateBy`. Exact red interior and black
 exterior probes on the window and Fbo verify that X/Y tilt survives the Z tween.
 The scene fails before the fix because the cards become flat. It is appended to
 the scene list; existing scenes and their baseline allowances stay unchanged.
+
+Projector fixtures (#1916) illuminate a wall facing the Spot light with solid
+white square and 16:9 textures. `projectorSquareAspect` measures an 80×80
+footprint; `projectorWideAspect` measures 142×80, preserving the previous 16:9
+projection. Both screen and Fbo paths measure the lit extent independently of
+the saved baseline. Setup also checks setter precedence, null and unallocated
+textures, portrait dimensions, and refreshing the captured ratio after Fbo
+reallocation. Existing scenes and tolerances are unchanged.
