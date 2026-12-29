@@ -13,11 +13,6 @@ void tcApp::setup() {
 void tcApp::draw() {
     clear(0.1f);
 
-    if (history.size() < 2) return;
-
-    setColor(colors::hotPink);
-    setStrokeWeight(30.0f);
-
     // Apply style based on styleIndex
     string styleName;
     switch (styleIndex) {
@@ -38,6 +33,20 @@ void tcApp::draw() {
             break;
     }
 
+    // Mode indicator
+    setColor(colors::white);
+    string mode = useStroke ? "beginStroke" : "beginShape";
+    string info = mode + " | " + styleName + " (click: mode, space: style)";
+    drawBitmapString(info, 10, 20);
+
+    if (history.size() < 2) {
+        drawBitmapString("Move the mouse or drag to draw", 10, 40);
+        return;
+    }
+
+    setColor(colors::hotPink);
+    setStrokeWeight(30.0f);
+
     if (useStroke) {
         beginStroke();
     } else {
@@ -54,12 +63,6 @@ void tcApp::draw() {
     } else {
         endShape();
     }
-
-    // Mode indicator
-    setColor(colors::white);
-    string mode = useStroke ? "beginStroke" : "beginShape";
-    string info = mode + " | " + styleName + " (click: mode, space: style)";
-    drawBitmapString(info, 10, 20);
 }
 
 void tcApp::addPoint(Vec2 pos) {
