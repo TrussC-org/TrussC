@@ -951,7 +951,12 @@ public:
         receiver_ = createPlane(160,112);
         light_.setShadowArea(Vec3(128,96,0),128);
         camera_.setDistance(180);
-        const auto lineHeightFixture = fs::path(__FILE__).parent_path() / "../../renderTargetState/src/fixture.ttf";
+        // CI compiles with relative source paths, so __FILE__ alone does not
+        // locate the font there; fall back to walking up from the executable.
+        auto lineHeightFixture = fs::path(__FILE__).parent_path() / "../../renderTargetState/src/fixture.ttf";
+        for (auto dir = getExecutableDir(); !fs::exists(lineHeightFixture) && dir.has_relative_path(); dir = dir.parent_path()) {
+            if (fs::exists(dir / "renderTargetState/src/fixture.ttf")) lineHeightFixture = dir / "renderTargetState/src/fixture.ttf";
+        }
         lineHeightFonts_[0].setLineHeightEm(2.f);
         for (auto& font : lineHeightFonts_) {
             font.setGridFit(false);
