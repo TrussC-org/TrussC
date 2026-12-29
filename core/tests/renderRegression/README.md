@@ -162,3 +162,15 @@ checkerboard of a UInt16 buffer and a UInt32 buffer whose indices carry +65536.
 Exact pixels check each instance's color, the UInt32 cells' blue marker and the
 black gaps. It is the last scene, so it is reported as `NEW` against bases
 recorded before it and leaves the existing captures unchanged.
+
+`viewportBlend` (#1835) checks two overlapping gray rectangles before, inside,
+and after viewport changes on the window and an Fbo. Every overlap must be
+204 rather than 102 in RGB. Four variants combine orthographic/perspective
+screen defaults with explicit depth disabled/enabled. The rows exercise set,
+normalized set, reset, push/pop (with and without rectangles), normalized push,
+all scoped forms, ViewportNode and a normalized CameraNode. CameraNode keeps
+its explicit depth-enable behavior. Selection assertions also cover all six
+built-in blend modes. `viewportNodeBaseline` captures ordinary Alpha-blended
+ViewportNode and LayerNode children for byte-identical before/after comparison.
+Set `TC_VIEWPORT_TIMING=1` to print CPU recording time for 2000 viewport switches
+with draws per sample; these measurements are diagnostic, never pass criteria.
