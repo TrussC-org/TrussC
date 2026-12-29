@@ -252,17 +252,17 @@ jobs:
           ./examples/build_all.py --verbose --clean-after-build --exclude-addons tcxBox2d
           TC_BUILD
 
-      - name: Disk space after examples
-        if: always() && steps.daily_examples_native.outcome != 'skipped'
-        shell: bash
-        run: df -h
-
       - name: Check build warnings (daily_examples_native)
         if: always() && steps.daily_examples_native.outcome != 'skipped'
         shell: bash
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/daily_examples_native.log"
 
       # The behavioral tests again, on top of the full build (cheap next to it).
+
+      - name: Disk space after examples
+        if: always() && steps.daily_examples_native.outcome != 'skipped'
+        shell: bash
+        run: df -h
       - name: Build & run addon tests
         id: daily_addon_tests
         env:
@@ -457,11 +457,6 @@ jobs:
             ./examples/build_all.py --web-only --verbose --clean-after-build --exclude-addons tcxBox2d
           TC_BUILD
 
-      - name: Disk space after examples
-        if: always() && steps.web_examples.outcome != 'skipped'
-        shell: bash
-        run: df -h
-
       - name: Check build warnings (web_examples)
         if: always() && steps.web_examples.outcome != 'skipped'
         shell: bash
@@ -473,6 +468,11 @@ jobs:
       # must not touch the canvas / GPU; a non-zero exit fails the job.
       # An example failure must not hide web regressions; a skipped sweep means
       # its prerequisites did not complete, so the tests cannot run either.
+
+      - name: Disk space after examples
+        if: always() && steps.web_examples.outcome != 'skipped'
+        shell: bash
+        run: df -h
       - name: Build and run core tests (Web, under node)
         id: daily_core_tests_web
         if: ${{ !cancelled() && steps.web_examples.outcome != 'skipped' }}
