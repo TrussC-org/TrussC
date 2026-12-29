@@ -5,6 +5,8 @@
 #include "../../common/tcDisplayTest.h"
 #include "regression.glsl.h"
 #include <array>
+#include <chrono>
+#include <functional>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -57,7 +59,25 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}
+    {"indexedVertices", 0}, {"fontLineHeightEm", 0}, {"tweenRotationZ", 0},
+    {"projectorSquareAspect", 2}, {"projectorWideAspect", 2},
+    {"roundedRectDepth", 0}, {"roundedRect2D", 0},
+    {"viewportBlend", 0}, {"viewportNodeBaseline", 0}
+};
+class StepTween : public TweenMod {
+public:
+    using TweenMod::earlyUpdate;
+};
+class TreeDriver : public Node {
+public:
+    using Node::drawChildren;
+};
+class TweenCard : public Node {
+public:
+    void draw() override {
+        setColor(1, 0, 0);
+        drawRect(-32, -40, 64, 80);
+    }
 };
 int failures = 0;
 bool completed = false;
@@ -172,6 +192,7 @@ class RegressionApp : public App {
     EventListener after_, afterUi_;
     Json samples_ = Json::object();
     Json scissorEvidence_ = Json::object();
+    std::array<tc::Font, 3> lineHeightFonts_;
     size_t scene_ = 0;
     int phase_ = 0, variant_ = 0, settleFrames_ = 0;
     int logicalW_ = 256, logicalH_ = 192;
@@ -203,10 +224,21 @@ class RegressionApp : public App {
     #include "followupScenes.h"
     #include "normalScenes.h"
     #include "lightScenes.h"
+    #include "projectorScenes.h"
     #include "defaultLightScene.h"
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
+    #include "roundedRectScenes.h"
+    #include "viewportBlendScenes.h"
     void prepare() {
+        // The earlier ImGui scene's window marker must not overlay these probes.
+        if (is("projectorSquareAspect") || is("projectorWideAspect")) afterUi_.disconnect();
+        // Earlier UI fixtures leave an onRender marker; isolate the new geometry scenes.
+        if (is("roundedRectDepth") || is("roundedRect2D")) afterUi_.disconnect();
+        if (is("viewportBlend") || is("viewportNodeBaseline")) {
+            // The earlier ImGui fixture's after-render marker must not cover probes.
+            afterUi_.disconnect();
+        }
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -214,7 +246,7 @@ class RegressionApp : public App {
             },2000);
         }
         phase_ = 0; settleFrames_ = 0;
-        setDefaultScreenFov(is("defaultDepth") ? TAU / 8 : 0);
+        setDefaultScreenFov((is("defaultDepth") || (is("viewportBlend") && variant_ >= 2)) ? TAU / 8 : 0);
         if (is("defaultDepth")) { disableDepthTest(); resetBlendMode(); }
         const bool resize = is("resizePixelPerfect");
         // Four captures in this scene: both sizes with both coordinate modes.
@@ -254,6 +286,15 @@ class RegressionApp : public App {
         endShadowPass();
     }
     void drawScene(float w, float h, bool offscreen) {
+        if (is("fontLineHeightEm")) {
+            setColor(1, 1, 1);
+            for (int i = 0; i < 3; ++i)
+                lineHeightFonts_[i].drawString("A\nA", 24.f + 72.f * i, 32,
+                                              Direction::Left, Direction::Baseline);
+            return;
+        }
+        if (is("viewportBlend")) { drawViewportBlendScene(w,h,offscreen); return; }
+        if (is("viewportNodeBaseline")) { drawViewportNodeBaseline(); return; }
         if (is("pushShaderDraws")) {
             // Small #1825 sketch: identical probes on the window and an Fbo.
             setColor(1,1,1);
@@ -297,10 +338,12 @@ class RegressionApp : public App {
             // emitted by the later onRender listener installed in setup().
             return;
         }
+        if (drawRoundedRectScene(w, h)) return;
         if (drawCameraNodeScene()) return;
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
         if (drawLightScene()) return;
+        if (drawProjectorScene()) return;
         if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
         if (is("defaultDepth")) {
@@ -324,6 +367,10 @@ class RegressionApp : public App {
                 rect(8 + i*40, 16, 32, 64, Color(0.25f, 0.5f, 0.75f));
                 setBlendMode(blends[i]);
                 rect(8 + i*40, 16, 32, 32, Color(1, 0.25f, 0, 0.5f));
+                // The R stem uses the same source/destination as the rect.
+                // Add, Multiply and Screen used to silently select Alpha here.
+                setColor(1, 0.25f, 0, 0.5f);
+                drawBitmapString("R", 16 + i*40, 56);
                 setColor(0.25f,0.75f,1,0.5f);
                 drawCircle(24+i*40,108,14);
                 drawTriangle(10+i*40,160,38+i*40,160,24+i*40,130);
@@ -393,6 +440,26 @@ class RegressionApp : public App {
             rect(w-32, h-32, 16, 16, Color(0, 1, 0));
         } else if (is("fullscreenShader")) {
             fullscreen_.draw();
+        } else if (is("tweenRotationZ")) {
+            setupScreenOrtho();
+            auto& ctx = internal::currentWindowContext();
+            const double savedDelta = ctx.updateDeltaTime;
+            ctx.updateDeltaTime = 0.5;
+            auto driver = std::make_shared<TreeDriver>();
+            for (int method = 0; method < 3; ++method) {
+                auto card = std::make_shared<TweenCard>();
+                card->setPos(w * (method + 1) / 4, h / 2);
+                card->setEuler(TAU / 6, 0.3f, 0);
+                auto tween = card->addMod<StepTween>();
+                if (method == 0) tween->rotateTo(0);
+                if (method == 1) tween->rotateZTo(0);
+                if (method == 2) tween->rotateBy(0);
+                tween->duration(1).start();
+                tween->earlyUpdate();
+                driver->addChild(card);
+            }
+            driver->drawChildren();
+            ctx.updateDeltaTime = savedDelta;
         } else if (is("indexedVertices")) {
             // Two instances, each drawn from a UInt16 (even cells) and a UInt32 (odd cells) buffer.
             grid_.drawVertices(gridEven_, 2);
@@ -462,8 +529,26 @@ class RegressionApp : public App {
         const std::string label = name() + (offscreen ? ".fbo" : ".screen");
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
+        if (is("fontLineHeightEm")) {
+            for (int i = 0; i < 3; ++i) {
+                const float x = 27.f + 72.f * i;
+                const float pitch = i == 2 ? 72.f : 36.f;
+                expect(px, offscreen, label+" first baseline "+std::to_string(i), x, 29,
+                       {255,255,255,255}, s, 0);
+                expect(px, offscreen, label+" em second baseline "+std::to_string(i), x, 26+pitch,
+                       {255,255,255,255}, s, 0);
+                expect(px, offscreen, label+" default spacing absent "+std::to_string(i), x, 29+pitch/2,
+                       {0,0,0,255}, s, 0);
+            }
+        }
+        if (is("viewportBlend")) assertViewportBlendScene(px,offscreen,label,s);
+        if (is("viewportNodeBaseline")) for (int x : {16,96}) {
+            expect(px,offscreen,label+" node interior",float(x+8),24,{255,0,0,255},s,0);
+            expect(px,offscreen,label+" node exterior",float(x+48),24,{0,0,0,255},s,0);
+        }
         assertFollowupScene(px, offscreen, label, s);
         assertLightScene(px, offscreen, label, s);
+        assertProjectorScene(px, label, s);
         if (is("defaultDepth")) {
             const bool depth = variant_ == 0 || variant_ == 2;
             expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
@@ -471,6 +556,7 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" far blue remains visible", w*180/256, h*110/192,
                 {0,0,255,255}, s, 0);
         }
+        assertRoundedRectScene(px, offscreen, label, s);
         assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
@@ -520,6 +606,8 @@ class RegressionApp : public App {
                 {64,80,95,255}, {160,144,191,255}, {0,96,191,255}, {255,64,0,128}};
             for (int i=0;i<6;++i)
                 expect(px, offscreen,label+" blend "+std::to_string(i),24.0f+i*40,32,expected[i],s);
+            for (int i=0;i<6;++i)
+                expect(px, offscreen,label+" bitmap blend "+std::to_string(i),18.0f+i*40,60,expected[i],s);
             expect(px, offscreen, label+" background strip", 24, 64, {64,128,191,255}, s);
         } else if (is("text")) {
             // R glyph's vertical stem in the embedded bitmap font.
@@ -574,6 +662,13 @@ class RegressionApp : public App {
             if (offscreen) {
                 expect(px, true, label+" corrected left edge", 71, 48, {0,0,0,255}, 1, 2);
                 expect(px, true, label+" corrected interior", 72, 48, {232,0,0,255}, 1, 2);
+            }
+        } else if (is("tweenRotationZ")) {
+            for (int method = 0; method < 3; ++method) {
+                const float x = w * (method + 1) / 4;
+                // Avoid the earlier ImGui scene's persistent window overlay at (64,64).
+                expect(px, offscreen, label+" card interior", x-8, h/2, {255,0,0,255}, s, 0);
+                expect(px, offscreen, label+" preserved tilt", x, h/2+30, {0,0,0,255}, s, 0);
             }
         } else if (is("indexedVertices")) {
             // Cell centers of 4x3 grids at x 1/16..7/16 and 9/16..15/16, y 1/8..7/8 of the target.
@@ -638,7 +733,7 @@ class RegressionApp : public App {
         std::string key = name();
         if (is("resizePixelPerfect")) key += "." + std::to_string(logicalW_) + "x" +
             std::to_string(logicalH_) + (internal::pixelPerfectMode() ? ".pixel" : ".logical");
-        if (is("defaultDepth")) key += "." + std::to_string(variant_);
+        if (is("defaultDepth") || is("viewportBlend")) key += "." + std::to_string(variant_);
         key += "." + target;
         captured_.insert(key);
         Json sampled = Json::array();
@@ -736,7 +831,7 @@ class RegressionApp : public App {
             check("grabScreen/readPixels identical RGB pattern", identical);
         }
         phase_ = 0;
-        if ((is("resizePixelPerfect") || is("defaultDepth")) && ++variant_ < 4) { prepare(); return; }
+        if ((is("resizePixelPerfect") || is("defaultDepth") || is("viewportBlend")) && ++variant_ < 4) { prepare(); return; }
         variant_ = 0;
         if (++scene_ < std::size(scenes)) { prepare(); return; }
         if (mode != "--self-check") {
@@ -856,8 +951,23 @@ public:
         receiver_ = createPlane(160,112);
         light_.setShadowArea(Vec3(128,96,0),128);
         camera_.setDistance(180);
+        // CI compiles with relative source paths, so __FILE__ alone does not
+        // locate the font there; fall back to walking up from the executable.
+        auto lineHeightFixture = fs::path(__FILE__).parent_path() / "../../renderTargetState/src/fixture.ttf";
+        for (auto dir = getExecutableDir(); !fs::exists(lineHeightFixture) && dir.has_relative_path(); dir = dir.parent_path()) {
+            if (fs::exists(dir / "renderTargetState/src/fixture.ttf")) lineHeightFixture = dir / "renderTargetState/src/fixture.ttf";
+        }
+        lineHeightFonts_[0].setLineHeightEm(2.f);
+        for (auto& font : lineHeightFonts_) {
+            font.setGridFit(false);
+            check("line height fixture loads", bool(font.load(lineHeightFixture, 18)));
+        }
+        lineHeightFonts_[1].setLineHeightEm(2.f);
+        lineHeightFonts_[2].setLineHeightEm(2.f);
+        check("line height fixture reloads", bool(lineHeightFonts_[2].load(lineHeightFixture, 36)));
         setupFollowupScenes();
         setupNormalScenes();
+        setupProjectorScenes();
         prepare();
         after_ = events().afterFrame.listen([this] { afterFrame(); });
     }

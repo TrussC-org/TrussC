@@ -1567,6 +1567,7 @@ private:
         alignH_ = other.alignH_;
         alignV_ = other.alignV_;
         lineHeight_ = other.lineHeight_;
+        lineHeightEm_ = other.lineHeightEm_;
         writingMode_ = other.writingMode_;
         tcyDigitMax_ = other.tcyDigitMax_;
         tcyDigitInMode_ = other.tcyDigitInMode_;
@@ -1696,15 +1697,17 @@ public:
     // -------------------------------------------------------------------------
     void setLineHeight(float pixels) {
         lineHeight_ = pixels;
+        lineHeightEm_ = 0;
     }
 
     // Set in em units (1.0 = font's default line height, 1.5 = 1.5x)
     void setLineHeightEm(float multiplier) {
-        lineHeight_ = getDefaultLineHeight() * multiplier;
+        lineHeight_ = 0;
+        lineHeightEm_ = multiplier;
     }
 
     void resetLineHeight() {
-        lineHeight_ = 0;  // 0 = use font's default line height
+        lineHeight_ = lineHeightEm_ = 0;  // Use font's default line height
     }
 
     // -------------------------------------------------------------------------
@@ -2765,7 +2768,7 @@ public:
 
     virtual float getLineHeight() const {
         if (lineHeight_ > 0) return lineHeight_;
-        return atlasManager_ ? atlasManager_->getLineHeight() / dpiScale_ : 0;
+        return getDefaultLineHeight() * (lineHeightEm_ > 0 ? lineHeightEm_ : 1.f);
     }
 
     // Get font's default line height (unaffected by setLineHeight)
@@ -2852,7 +2855,8 @@ protected:
     // Settings (protected - accessible to subclasses)
     Direction alignH_ = Direction::Left;
     Direction alignV_ = Direction::Top;
-    float lineHeight_ = 0;  // 0 = use font's default line height
+    float lineHeight_ = 0;    // Positive logical-pixel override
+    float lineHeightEm_ = 0;  // Positive multiplier of current default line height
 
     // Vertical writing settings (default = horizontal, no behavior change)
     WritingMode writingMode_         = WritingMode::Horizontal;

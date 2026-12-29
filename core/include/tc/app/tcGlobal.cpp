@@ -87,6 +87,13 @@
 
 namespace trussc {
 
+void Light::setProjectionTexture(const Texture* tex) {
+    projectionTexture_ = tex;
+    if (tex && tex->isAllocated() && tex->getWidth() > 0 && tex->getHeight() > 0) {
+        projectorAspect_ = static_cast<float>(tex->getWidth()) / tex->getHeight();
+    }
+}
+
 fs::path getWorkingDir() {
     std::error_code ec;
     fs::path path = fs::current_path(ec);

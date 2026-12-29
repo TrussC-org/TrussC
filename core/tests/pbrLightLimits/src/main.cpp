@@ -54,6 +54,23 @@ TC_CORE_TEST_MAIN() {
         if (e.level == LogLevel::Warning) g_warnings.push_back(e.message);
     });
 
+    // #1916: pointer attachment and detachment keep the aspect when no size is available.
+    {
+        Light light;
+        Texture unallocated;
+        check("projector: default aspect is 16:9", light.getProjectorAspect() == 16.0f / 9.0f);
+        light.setProjectionTexture(&unallocated);
+        check("projector: unallocated texture preserves default aspect",
+              light.getProjectorAspect() == 16.0f / 9.0f && light.getProjectionTexture() == &unallocated);
+        light.setProjectorAspect(2.25f);
+        light.setProjectionTexture(nullptr);
+        check("projector: null preserves manual aspect and detaches",
+              light.getProjectorAspect() == 2.25f && !light.hasProjectionTexture());
+        light.setProjectionTexture(&unallocated);
+        check("projector: unallocated texture preserves manual aspect",
+              light.getProjectorAspect() == 2.25f && light.hasProjectionTexture());
+    }
+
     // --- addLight(): 8-light cap ------------------------------------------------
     {
         clearLights();

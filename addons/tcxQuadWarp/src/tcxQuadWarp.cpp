@@ -146,6 +146,8 @@ void QuadWarp::draw() {
 
 void QuadWarp::drawUI() {
     tc::pushStyle();
+    // Editing handles and their bitmap labels stay readable in any app blend mode.
+    tc::setBlendMode(tc::BlendMode::Alpha);
     
     // Draw outline
     tc::setColor(uiColor_);
