@@ -27,6 +27,8 @@ sg_shader sglPremultShader() { return {}; }
 sg_shader sglCoverageShader() { return {}; }
 sg_shader sglCoveragePremultShader() { return {}; }
 }
+#include "bitmapLineVertices.h"
+
 // One-shot failure at the real deferred replay allocation, as in the review.
 static bool failAllocation = false;
 // Unlike the older one-shot probes, reject every allocation until explicitly
@@ -2568,6 +2570,12 @@ int main(int argc, char** argv) {
     desc.environment.defaults.sample_count = 1;
     sg_setup(&desc);
     sgl_desc_t gl = {}; gl.pipeline_pool_size = 256; sgl_setup(&gl);
+    const bool bitmapLines = bitmapLineVertices::run() == 0;
+    if (argc == 2 && std::strcmp(argv[1], "--bitmap-line-vertices") == 0) {
+        sgl_shutdown();
+        sg_shutdown();
+        return bitmapLines ? 0 : 1;
+    }
     DrawingWindowState rootFixture;
     auto& fixture = rootFixture.context;
     renderFixture = &fixture;
@@ -2635,7 +2643,7 @@ int main(int argc, char** argv) {
     const bool curveRollback = curveRollbackProbe();
     const bool retirementRestart = retirementRestartProbe();
     const bool shadowRestart = shadowDeviceRestartProbe();
-    const int result=shaderTextureDraws && textureUploads && strokeStyles && curveRollback && retirementRestart && closedWindows && targetStacks && shadowReplay && shadowRestart && teardown && inherited && replay && normal && flushed && failedLease && stores && pipelines && recipes && lazyResize && tickRestore && interleaved && parity && rawKinds && parking && shadowOwnership && shadowParking && capturePhase && foreignTeardown && retirement && growth && overflowWarning && rawFailure && resizeBeforeDraw && scissorLogical && destruction ? 0 : 1;
+    const int result=bitmapLines && shaderTextureDraws && textureUploads && strokeStyles && curveRollback && retirementRestart && closedWindows && targetStacks && shadowReplay && shadowRestart && teardown && inherited && replay && normal && flushed && failedLease && stores && pipelines && recipes && lazyResize && tickRestore && interleaved && parity && rawKinds && parking && shadowOwnership && shadowParking && capturePhase && foreignTeardown && retirement && growth && overflowWarning && rawFailure && resizeBeforeDraw && scissorLogical && destruction ? 0 : 1;
     return result;
 }
 #else
