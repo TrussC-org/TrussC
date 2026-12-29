@@ -1191,6 +1191,19 @@ cloud.draw();                       // GPU-resident, one draw call
 
 `PointStyle` controls the shape only (all are GPU-resident): `Square` and `Round` are billboarded splats sized by `setPointSize()` (`Round` is anti-aliased via alpha-to-coverage); `Pixel` is a true 1px GPU point primitive (ignores size). `setPointSize` / `setPointStyle` are draw state wrapped by `pushStyle`/`popStyle`. Points share the 3D depth buffer, so they occlude and are occluded correctly. See `examples/3d/pointCloudExample`.
 
+`drawPoint()` always draws a 1 px point. `setPointSize()` and `setPointStyle()` apply only to `PrimitiveMode::Points` meshes. For a single sized or round point, use a one-vertex mesh (`PointStyle::Pixel` ignores the size):
+
+```cpp
+void tcApp::draw() {
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
+    setPointStyle(PointStyle::Round);
+    points.draw();
+}
+```
+
 ### How do I use IBL (environment lighting / reflections)?
 
 Environment-based lighting — metal reflections and ambient — uses IBL. Load an `Environment` and call `setEnvironment()`:
