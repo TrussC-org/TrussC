@@ -980,7 +980,8 @@ namespace internal {
         target.automaticViewport = false;
         updateScreenCameraWithSize(defaultScreenFov(), rect.width, rect.height, 0, 0, !target.isFbo);
         if (sg_isvalid()) {
-            loadPipeline(defaultScreenFov() <= 0 ? activeFill2D() : active3D());
+            // Viewport changes only replace the camera and rectangle. Keep the
+            // selected blend/depth pipeline, including explicit user settings.
             applyTargetDrawingState();
         }
     }

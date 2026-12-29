@@ -81179,7 +81179,7 @@ description.en = "Changes the viewport relative to the last saved viewport, with
 description.ja = "最後の push で保存した viewport を基準に、push せず描画範囲を変更します。"
 description.ko = "마지막 push로 저장한 viewport를 기준으로 push 없이 그리기 영역을 변경합니다."
 details.en = '''
-Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Viewport changes preserve the selected blend pipeline and depth-test flag on both windows and Fbos. Explicit setupScreen calls retain their screen-setup pipeline behavior. Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
 ```cpp
 void tcApp::draw() {
     auto viewport = scopedViewport();
@@ -81189,7 +81189,7 @@ void tcApp::draw() {
 ```
 '''
 details.ja = '''
-連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。viewport の変更は、ウィンドウと Fbo の両方で選択中のブレンド用パイプラインと深度テストのフラグを保持します。明示的な setupScreen 呼び出しのパイプライン動作は変わりません。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
 ```cpp
 void tcApp::draw() {
     auto viewport = scopedViewport();
@@ -81199,7 +81199,7 @@ void tcApp::draw() {
 ```
 '''
 details.ko = '''
-연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. viewport 변경은 창과 Fbo 모두에서 선택된 블렌드 파이프라인과 깊이 테스트 플래그를 유지합니다. 명시적인 setupScreen 호출의 파이프라인 동작은 유지됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
 ```cpp
 void tcApp::draw() {
     auto viewport = scopedViewport();

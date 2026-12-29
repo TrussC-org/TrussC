@@ -200,3 +200,15 @@ radii with adaptive and fixed tessellation. Both scenes use zero channel
 tolerance. The fixtures disconnect the earlier UI scene's render marker before
 starting. No existing scene is intentionally changed; the 2D captures must stay
 byte-identical before and after the z fix. Only the new depth captures change.
+
+`viewportBlend` (#1835) checks two overlapping gray rectangles before, inside,
+and after viewport changes on the window and an Fbo. Every overlap must be
+204 rather than 102 in RGB. Four variants combine orthographic/perspective
+screen defaults with explicit depth disabled/enabled. The rows exercise set,
+normalized set, reset, push/pop (with and without rectangles), normalized push,
+all scoped forms, ViewportNode and a normalized CameraNode. CameraNode keeps
+its explicit depth-enable behavior. Selection assertions also cover all six
+built-in blend modes. `viewportNodeBaseline` captures ordinary Alpha-blended
+ViewportNode and LayerNode children for byte-identical before/after comparison.
+Set `TC_VIEWPORT_TIMING=1` to print CPU recording time for 2000 viewport switches
+with draws per sample; these measurements are diagnostic, never pass criteria.

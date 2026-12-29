@@ -5,6 +5,8 @@
 #include "../../common/tcDisplayTest.h"
 #include "regression.glsl.h"
 #include <array>
+#include <chrono>
+#include <functional>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -59,7 +61,8 @@ constexpr Scene scenes[] = {
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
     {"indexedVertices", 0}, {"fontLineHeightEm", 0}, {"tweenRotationZ", 0},
     {"projectorSquareAspect", 2}, {"projectorWideAspect", 2},
-    {"roundedRectDepth", 0}, {"roundedRect2D", 0}
+    {"roundedRectDepth", 0}, {"roundedRect2D", 0},
+    {"viewportBlend", 0}, {"viewportNodeBaseline", 0}
 };
 class StepTween : public TweenMod {
 public:
@@ -226,11 +229,16 @@ class RegressionApp : public App {
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
     #include "roundedRectScenes.h"
+    #include "viewportBlendScenes.h"
     void prepare() {
         // The earlier ImGui scene's window marker must not overlay these probes.
         if (is("projectorSquareAspect") || is("projectorWideAspect")) afterUi_.disconnect();
         // Earlier UI fixtures leave an onRender marker; isolate the new geometry scenes.
         if (is("roundedRectDepth") || is("roundedRect2D")) afterUi_.disconnect();
+        if (is("viewportBlend") || is("viewportNodeBaseline")) {
+            // The earlier ImGui fixture's after-render marker must not cover probes.
+            afterUi_.disconnect();
+        }
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -238,7 +246,7 @@ class RegressionApp : public App {
             },2000);
         }
         phase_ = 0; settleFrames_ = 0;
-        setDefaultScreenFov(is("defaultDepth") ? TAU / 8 : 0);
+        setDefaultScreenFov((is("defaultDepth") || (is("viewportBlend") && variant_ >= 2)) ? TAU / 8 : 0);
         if (is("defaultDepth")) { disableDepthTest(); resetBlendMode(); }
         const bool resize = is("resizePixelPerfect");
         // Four captures in this scene: both sizes with both coordinate modes.
@@ -285,6 +293,8 @@ class RegressionApp : public App {
                                               Direction::Left, Direction::Baseline);
             return;
         }
+        if (is("viewportBlend")) { drawViewportBlendScene(w,h,offscreen); return; }
+        if (is("viewportNodeBaseline")) { drawViewportNodeBaseline(); return; }
         if (is("pushShaderDraws")) {
             // Small #1825 sketch: identical probes on the window and an Fbo.
             setColor(1,1,1);
@@ -531,6 +541,11 @@ class RegressionApp : public App {
                        {0,0,0,255}, s, 0);
             }
         }
+        if (is("viewportBlend")) assertViewportBlendScene(px,offscreen,label,s);
+        if (is("viewportNodeBaseline")) for (int x : {16,96}) {
+            expect(px,offscreen,label+" node interior",float(x+8),24,{255,0,0,255},s,0);
+            expect(px,offscreen,label+" node exterior",float(x+48),24,{0,0,0,255},s,0);
+        }
         assertFollowupScene(px, offscreen, label, s);
         assertLightScene(px, offscreen, label, s);
         assertProjectorScene(px, label, s);
@@ -718,7 +733,7 @@ class RegressionApp : public App {
         std::string key = name();
         if (is("resizePixelPerfect")) key += "." + std::to_string(logicalW_) + "x" +
             std::to_string(logicalH_) + (internal::pixelPerfectMode() ? ".pixel" : ".logical");
-        if (is("defaultDepth")) key += "." + std::to_string(variant_);
+        if (is("defaultDepth") || is("viewportBlend")) key += "." + std::to_string(variant_);
         key += "." + target;
         captured_.insert(key);
         Json sampled = Json::array();
@@ -816,7 +831,7 @@ class RegressionApp : public App {
             check("grabScreen/readPixels identical RGB pattern", identical);
         }
         phase_ = 0;
-        if ((is("resizePixelPerfect") || is("defaultDepth")) && ++variant_ < 4) { prepare(); return; }
+        if ((is("resizePixelPerfect") || is("defaultDepth") || is("viewportBlend")) && ++variant_ < 4) { prepare(); return; }
         variant_ = 0;
         if (++scene_ < std::size(scenes)) { prepare(); return; }
         if (mode != "--self-check") {
