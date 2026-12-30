@@ -43,7 +43,7 @@ class InstallerTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix='emsdk-test-')
         self.addCleanup(self.temporary.cleanup)
         self.base = Path(self.temporary.name).resolve()
-        self.cache = self.base / 'cache with spaces'
+        self.cache = self.base / 'cache with spaces 日本語'
         self.host = HOST
         self.payloads = {
             '/sdk': tar_bytes({'install/bin/clang': b'fixture',
@@ -53,6 +53,9 @@ class InstallerTests(unittest.TestCase):
             '/node': tar_bytes({'node-fixture/bin/node': b'fixture, never executed'})}
         self.requests = []
         self.gate = None
+        self.redirect = None
+        self.truncate = False
+        self.script_edit = lambda script: script
         self.started = threading.Event()
         owner = self
 
@@ -62,6 +65,11 @@ class InstallerTests(unittest.TestCase):
 
             def do_GET(self):
                 owner.requests.append(self.path)
+                if self.path == '/sdk' and owner.redirect:
+                    self.send_response(302)
+                    self.send_header('Location', owner.redirect)
+                    self.end_headers()
+                    return
                 if self.path == '/sdk':
                     owner.started.set()
                     if owner.gate is not None:
@@ -73,7 +81,7 @@ class InstallerTests(unittest.TestCase):
                 self.send_header('Content-Length', str(len(payload)))
                 self.end_headers()
                 try:
-                    self.wfile.write(payload)
+                    self.wfile.write(payload[:len(payload) // 2] if owner.truncate else payload)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
@@ -96,18 +104,18 @@ class InstallerTests(unittest.TestCase):
         script = WORKER
         if not production:
             script = script.replace('^https://storage[.]googleapis[.]com/webassembly/emscripten-releases-builds/[^?#]+$',
-                                    '^http://127[.]0[.]0[.]1:[0-9]+/[^?#]+$')
+                                    '^https?://127[.]0[.]0[.]1:[0-9]+/[^?#]+$')
         path = self.base / (mode + '.cmake')
         if mode == 'lock':
             script = 'cmake_minimum_required(VERSION 3.20)\nfile(MAKE_DIRECTORY "${cache}/.emsdk-locks")\nfile(LOCK "${cache}/.emsdk-locks/${version}.lock" GUARD PROCESS)\nmessage(STATUS "LOCKED")\nwhile(TRUE)\nstring(TIMESTAMP tick)\nendwhile()\n'
-        path.write_text(script, encoding='utf-8')
+        path.write_text(self.script_edit(script), encoding='utf-8')
         return path
 
-    def child(self, mode='install', production=False):
+    def child(self, mode='install', production=False, **options):
         return subprocess.Popen([CMAKE, '-Dcommand=' + mode, '-Dcache=' + str(self.cache),
                                  '-Dversion=' + self.pin['version'], '-Dhost=' + self.host,
                                  '-Dmanifest=' + json.dumps(self.pin), '-P', str(self.script(mode, production))],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', **options)
 
     def finish(self, child, success=True):
         output, errors = child.communicate(timeout=25)
@@ -168,7 +176,7 @@ class InstallerTests(unittest.TestCase):
         self.addCleanup(self.gate.set)
         child = self.child()
         self.assertTrue(self.started.wait(20))
-        child.terminate()
+        child.kill()
         child.communicate(timeout=20)
         self.assertFalse(self.destination.exists())
         self.gate.set()
@@ -213,7 +221,7 @@ class InstallerTests(unittest.TestCase):
     def test_os_lock_released_when_owner_exits(self):
         child = self.child('lock')
         self.assertIn('LOCKED', child.stdout.readline())
-        child.terminate()
+        child.kill()
         child.communicate(timeout=20)
         self.install()
 
@@ -345,6 +353,221 @@ class InstallerTests(unittest.TestCase):
                         'sha256': hashlib.sha256(data.getvalue()).hexdigest()}
                 self.install()
                 self.assertTrue((self.destination / 'python' / ('python.exe' if windows else 'bin/python3')).is_file())
+
+    @unittest.skipUnless(shutil.which('openssl'), 'requires openssl for loopback TLS fixture')
+    def test_tls_verification_cannot_be_disabled_by_default_variable(self):
+        import ssl
+        certificate = self.base / 'certificate.pem'
+        key = self.base / 'key.pem'
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+                        '-keyout', str(key), '-out', str(certificate), '-days', '1',
+                        '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'],
+                       check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        for artifact in self.pin['platforms'][HOST].values():
+            artifact['url'] = artifact['url'].replace('http:', 'https:')
+        self.script_edit = lambda script: 'set(CMAKE_TLS_VERIFY OFF)\n' + script
+        self.install(success=False)
+        self.assertNotIn('Unpacking', self.progress)
+        self.assertEqual(self.requests, [])
+        self.script_edit = lambda script: f'set(CMAKE_TLS_CAINFO "{certificate}")\n' + script
+        self.install()
+        self.assertTrue(self.valid())
+
+    def test_redirects_followed_and_final_bytes_hashed(self):
+        self.payloads['/redirected'] = self.payloads['/sdk']
+        # CMake follows both same-host and cross-host redirects. No credentials
+        # are sent; the pinned final-body hash remains the authenticity check.
+        for host in ('127.0.0.1', 'localhost'):
+            with self.subTest(host=host):
+                self.redirect = f'http://{host}:{self.server.server_port}/redirected'
+                self.install()
+                self.assertTrue(self.valid())
+                self.finish(self.child('remove'))
+        self.payloads['/redirected'] = b'wrong redirected content'
+        self.install(success=False)
+        self.assertNotIn('Unpacking', self.progress)
+        self.assertFalse(self.destination.exists())
+
+    def test_truncated_download_and_retry(self):
+        self.truncate = True
+        self.install(success=False)
+        self.assertNotIn('Unpacking', self.progress)
+        self.assertFalse(self.destination.exists())
+        self.truncate = False
+        self.install()
+        self.assertTrue(self.valid())
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX file size limit')
+    def test_short_write_download_and_retry(self):
+        import resource
+        import signal
+
+        def limit():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64))
+
+        output = self.finish(self.child(preexec_fn=limit), success=False)
+        self.assertNotIn('Unpacking', output)
+        self.assertFalse(self.destination.exists())
+        self.install()
+        self.assertTrue(self.valid())
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX file size limit')
+    def test_short_write_during_extraction_and_retry(self):
+        import resource
+        import signal
+        original = self.payloads['/sdk']
+        self.payload('sdk', tar_bytes({'install/large': b'x' * 8192}))
+
+        def limit():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+        output = self.finish(self.child(preexec_fn=limit), success=False)
+        self.assertIn('Unpacking Emscripten sdk', output)
+        self.assertFalse(self.destination.exists())
+        self.payload('sdk', original)
+        self.install()
+        self.assertTrue(self.valid())
+
+    def test_special_files_privilege_bits_and_duplicates(self):
+        for kind in ('device', 'fifo', 'setuid', 'setgid', 'duplicate'):
+            with self.subTest(kind=kind):
+                data = io.BytesIO()
+                with tarfile.open(fileobj=data, mode='w:xz') as archive:
+                    entry = tarfile.TarInfo('install/bad')
+                    if kind == 'device':
+                        entry.type = tarfile.CHRTYPE
+                    elif kind == 'fifo':
+                        entry.type = tarfile.FIFOTYPE
+                    else:
+                        entry.size = 1
+                        entry.mode = 0o4755 if kind == 'setuid' else (0o2755 if kind == 'setgid' else 0o755)
+                    archive.addfile(entry, io.BytesIO(b'x') if entry.isfile() else None)
+                    if kind == 'duplicate':
+                        archive.addfile(entry, io.BytesIO(b'y'))
+                self.payload('sdk', data.getvalue())
+                self.install(success=False)
+                self.assertNotIn('Unpacking Emscripten node', self.progress)
+                self.assertFalse(self.destination.exists())
+
+    def test_case_collision_including_implicit_directories(self):
+        for host in ('macos-x86_64', 'windows-x86_64'):
+            self.host = host
+            self.pin['platforms'][host] = dict(self.pin['platforms'][HOST], python=self.pin['platforms'][HOST]['node'])
+            for names in (('install/A', 'install/a'), ('install/A/x', 'install/a/y')):
+                with self.subTest(host=host, names=names):
+                    data = io.BytesIO()
+                    with zipfile.ZipFile(data, 'w') as archive:
+                        for name in names:
+                            archive.writestr(name, b'x')
+                    self.payload('sdk', data.getvalue())
+                    self.pin['platforms'][host]['sdk'] = self.pin['platforms'][HOST]['sdk']
+                    self.install(success=False)
+                    self.assertIn('case collision', self.progress)
+                    self.assertFalse(self.destination.exists())
+
+    def test_windows_aliases_rejected(self):
+        self.host = 'windows-x86_64'
+        self.pin['platforms'][self.host] = dict(self.pin['platforms'][HOST], python=self.pin['platforms'][HOST]['node'])
+        for name in ('install/CON', 'install/nul.txt', 'install/name.', 'install/name '):
+            with self.subTest(name=name):
+                self.payload('sdk', tar_bytes({name: b'x'}))
+                self.pin['platforms'][self.host]['sdk'] = self.pin['platforms'][HOST]['sdk']
+                self.install(success=False)
+                self.assertIn('Windows path', self.progress)
+                self.assertFalse(self.destination.exists())
+
+    def test_long_paths_and_zip_absolute_and_external_link(self):
+        # A >260-character path is legal on this host; no invented MAX_PATH cap.
+        long_name = 'install/' + '/'.join(['long-path'] * 30) + '/file'
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as archive:
+            archive.writestr(long_name, b'x')
+            archive.writestr('install/bin/node', b'x')
+        self.payload('node', data.getvalue())
+        self.install()
+        self.assertTrue((self.destination / 'node' / long_name.removeprefix('install/')).is_file())
+        self.finish(self.child('remove'))
+        for name, target in ((str(self.base / 'outside'), None), ('escape', '../../outside')):
+            with self.subTest(name=name):
+                data = io.BytesIO()
+                with zipfile.ZipFile(data, 'w') as archive:
+                    entry = zipfile.ZipInfo(name)
+                    entry.create_system = 3
+                    entry.external_attr = (0o120777 if target else 0o100644) << 16
+                    archive.writestr(entry, (target or 'x').encode())
+                self.payload('node', data.getvalue())
+                self.install(success=False)
+                self.assertIn('unsafe SDK archive', self.progress)
+                self.assertFalse((self.base / 'outside').exists())
+
+    def test_failures_around_publication_retry_cleanly(self):
+        for boundary in ('file(WRITE "${staging}/.last-used"',
+                         'file(WRITE "${staging}/.installed.json"',
+                         'file(RENAME "${staging}" "${destination}")'):
+            with self.subTest(boundary=boundary):
+                self.script_edit = lambda script: script.replace(boundary, 'message(FATAL_ERROR "injected interruption")\n' + boundary)
+                self.install(success=False)
+                self.assertFalse(self.destination.exists())
+                self.script_edit = lambda script: script
+                self.install()
+                self.assertTrue(self.valid())
+                self.finish(self.child('remove'))
+
+    def test_failure_after_rename_reuses_complete_install(self):
+        self.script_edit = lambda script: script.replace('remove_sdk_tree("${scratch}")',
+            'message(FATAL_ERROR "injected failure after publication")')
+        self.install(success=False)
+        self.assertTrue(self.valid())
+        self.script_edit = lambda script: script
+        self.install()
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+        self.assertEqual(list(self.destination.parent.iterdir()), [self.destination])
+
+    def test_foreign_rename_target_is_not_merged(self):
+        boundary = 'file(RENAME "${staging}" "${destination}")'
+        self.script_edit = lambda script: script.replace(boundary,
+            'file(MAKE_DIRECTORY "${destination}")\nfile(WRITE "${destination}/foreign" "preserved")\n' + boundary)
+        self.install(success=False)
+        self.assertEqual((self.destination / 'foreign').read_text(encoding='utf-8'), 'preserved')
+        self.assertFalse((self.destination / '.installed.json').exists())
+        self.script_edit = lambda script: script
+        self.finish(self.child('remove'))
+        self.install()
+        self.assertTrue(self.valid())
+
+    def test_read_only_cache_and_removal_symlinks(self):
+        self.cache.mkdir()
+        self.cache.chmod(0o555)
+        try:
+            self.install(success=False)
+            self.assertEqual(self.requests, [])
+        finally:
+            self.cache.chmod(0o755)
+        outside = self.base / 'outside'
+        outside.mkdir()
+        sentinel = outside / 'keep'
+        sentinel.write_text('keep', encoding='utf-8')
+        self.destination.parent.mkdir(exist_ok=True)
+        stale = self.destination.parent / ('.' + self.pin['version'] + '-aborted')
+        stale.symlink_to(outside, target_is_directory=True)
+        self.finish(self.child('remove'), success=False)
+        self.assertEqual(sentinel.read_text(encoding='utf-8'), 'keep')
+        stale.unlink()
+        stale.mkdir()
+        (stale / 'nested').symlink_to(outside, target_is_directory=True)
+        self.finish(self.child('remove'))
+        self.assertFalse(stale.exists())
+        self.assertEqual(sentinel.read_text(encoding='utf-8'), 'keep')
+        self.destination.symlink_to(outside, target_is_directory=True)
+        self.finish(self.child('remove'), success=False)
+        self.assertEqual(sentinel.read_text(encoding='utf-8'), 'keep')
+        self.destination.unlink()
+        self.install()
 
     def test_https_policy(self):
         for url in ('http://127.0.0.1/sdk', 'https://example.invalid/a',
@@ -486,9 +709,12 @@ class IntegrationTests(unittest.TestCase):
         (self.bin / 'cmake').chmod(0o755)
 
     def test_consent_and_yes_reaches_installer(self):
-        output = self.run_driver('acquire', success=False, input='')
-        self.assertIn('--yes', output)
-        self.assertNotIn('Download now? [Y/n] ', output)
+        for answer in ('', 'y\n'):
+            with self.subTest(answer=answer):
+                output = self.run_driver('acquire', success=False, input=answer)
+                self.assertIn('--yes', output)
+                self.assertNotIn('Download now? [Y/n] ', output)
+                self.assertFalse(self.cache.exists())
         total = sum(artifact['size_bytes'] for artifact in PIN['platforms'][self.host].values())
         self.assertIn(f'download {total / 1_000_000:.2f} MB', output)
         self.assertFalse(self.cache.exists())
@@ -556,6 +782,25 @@ class IntegrationTests(unittest.TestCase):
         finally:
             owner.terminate()
             owner.communicate(timeout=20)
+
+    def test_worker_is_private_even_with_permissive_umask(self):
+        cached = self.sdk()
+        self.run_driver('cache', 'remove', '--emsdk', PIN['version'], umask=0)
+        self.assertFalse(cached.exists())
+        for directory in (self.cache, self.cache / 'emsdk', self.cache / '.emsdk-locks'):
+            self.assertEqual(directory.stat().st_mode & 0o022, 0)
+        self.assertEqual(list((self.cache / '.emsdk-locks').glob('worker-*')), [])
+
+    def test_cache_override_empty_root_and_relative(self):
+        for value in ('', '/', '/tmp/..'):
+            with self.subTest(value=value):
+                self.env['TRUSSC_CACHE_DIR'] = value
+                self.assertIn('TRUSSC_CACHE_DIR', self.run_driver('cache', 'remove', '--emsdk', PIN['version'], success=False))
+        self.env['TRUSSC_CACHE_DIR'] = 'relative cache 日本語'
+        (self.base / 'relative cache 日本語/emsdk' / PIN['version']).mkdir(parents=True)
+        self.run_driver('cache', 'remove', '--emsdk', PIN['version'], cwd=self.base)
+        self.assertTrue((self.base / 'relative cache 日本語/emsdk').is_dir())
+        self.assertEqual(list((self.base / 'relative cache 日本語/.emsdk-locks').glob('worker-*')), [])
 
     def test_cache_list_remove_mark_and_autoremove(self):
         cached = self.sdk()

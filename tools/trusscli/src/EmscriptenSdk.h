@@ -9,6 +9,7 @@
 #include <random>
 #include <cstdlib>
 #include <cstdint>
+#include <cerrno>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -16,6 +17,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 namespace emscriptenSdk {
 namespace fs = std::filesystem;
@@ -42,14 +46,22 @@ inline bool validVersion(const std::string& value) {
     return digit && dots == 2;
 }
 inline fs::path cacheRoot() {
-    if (const char* value = std::getenv("TRUSSC_CACHE_DIR")) return fs::absolute(value);
+    fs::path root;
+    if (const char* value = std::getenv("TRUSSC_CACHE_DIR")) {
+        if (!*value) throw std::runtime_error("TRUSSC_CACHE_DIR is empty; unset it or select a cache directory");
+        root = fs::absolute(value);
+    } else {
 #ifdef _WIN32
-    const char* homePath = std::getenv("USERPROFILE");
+        const char* homePath = std::getenv("USERPROFILE");
 #else
-    const char* homePath = std::getenv("HOME");
+        const char* homePath = std::getenv("HOME");
 #endif
-    if (!homePath || !*homePath) throw std::runtime_error("cannot find home directory; set TRUSSC_CACHE_DIR");
-    return fs::absolute(fs::path(homePath) / ".trussc");
+        if (!homePath || !*homePath) throw std::runtime_error("cannot find home directory; set TRUSSC_CACHE_DIR");
+        root = fs::absolute(fs::path(homePath) / ".trussc");
+    }
+    root = root.lexically_normal();
+    if (root == root.root_path()) throw std::runtime_error("TRUSSC_CACHE_DIR must not be a filesystem root; select a cache directory");
+    return root;
 }
 inline fs::path cachePath(const std::string& selected) {
     if (!validVersion(selected)) throw std::runtime_error("invalid pinned Emscripten version");
@@ -175,7 +187,7 @@ inline std::string runtimePython(const fs::path& sdk) {
 #endif
 }
 inline void worker(const std::string& command, const std::string& value,
-                   const projectOps::DiagnosticCallback& log, projectOps::CancelHandle* cancel = nullptr) {
+                   const projectOps::DiagnosticCallback& log, projectOps::CancelHandle* cancel = nullptr) try {
     projectOps::ProcessOptions options;
     options.cancel = cancel;
     options.hideConsole = true;
@@ -184,33 +196,66 @@ inline void worker(const std::string& command, const std::string& value,
 #endif
     const auto cmake = projectOps::findExecutable("cmake");
     if (cmake.empty()) throw std::runtime_error("Emscripten cache operations require CMake 3.20 or later on PATH");
+    // Keep all installer writes in the cache. Private parents and an atomic
+    // mode-0700 mkdir keep the verified bytes inaccessible to other users even
+    // with umask 000. Windows uses the user's inherited cache ACL.
+    const auto selected = command == "install" ? Json::parse(value).at("version").get<std::string>() : value;
+    if (!validVersion(selected)) throw std::runtime_error("invalid pinned Emscripten version");
+    const auto root = cacheRoot();
+    const auto sdkRoot = root / "emsdk";
+    const auto helpers = root / ".emsdk-locks";
+    if (!realDirectories(sdkRoot) || !realDirectories(helpers)) throw std::runtime_error("SDK cache requires real directories; select another TRUSSC_CACHE_DIR");
+    for (const auto& directory : {root, sdkRoot, helpers}) {
+        if (!realDirectories(directory)) throw std::runtime_error("SDK cache requires real directories; select another TRUSSC_CACHE_DIR");
+        fs::create_directories(directory);
+#ifndef _WIN32
+        fs::permissions(directory, directory == root
+            ? fs::perms::group_write | fs::perms::others_write
+            : fs::perms::group_all | fs::perms::others_all, fs::perm_options::remove);
+#endif
+    }
     // A private per-invocation script avoids changing a helper used by another process.
     fs::path scriptDir;
     std::random_device random;
     for (int attempt = 0; attempt < 100; ++attempt) {
-        const auto candidate = fs::temp_directory_path() / ("trussc-emsdk-" + std::to_string(random()) + "-" + std::to_string(random()));
-        if (fs::create_directory(candidate)) { scriptDir = candidate; break; }
+        const auto candidate = helpers / ("worker-" + std::to_string(random()) + "-" + std::to_string(random()));
+#ifdef _WIN32
+        const bool created = fs::create_directory(candidate);
+#else
+        const bool created = ::mkdir(candidate.c_str(), 0700) == 0;
+        if (!created && errno != EEXIST) throw std::runtime_error("cannot create SDK staging directory; check cache permissions/free space, retry or set EMSDK");
+#endif
+        if (created) { scriptDir = candidate; break; }
     }
-    if (scriptDir.empty()) throw std::runtime_error("cannot create Emscripten installer script directory");
+    if (scriptDir.empty()) throw std::runtime_error("cannot create Emscripten installer script directory; check cache permissions/free space and retry, or set EMSDK");
     struct Cleanup {
         fs::path path;
-        ~Cleanup() { std::error_code error; fs::remove_all(path, error); }
+        ~Cleanup() {
+            try {
+                if (realDirectories(path) && fs::weakly_canonical(path).parent_path() ==
+                    fs::weakly_canonical(cacheRoot() / ".emsdk-locks")) {
+                    std::error_code error;
+                    fs::remove_all(path, error);
+                }
+            } catch (const std::exception&) { /* Cleanup must not mask the operation's error. */ }
+        }
     } cleanup{scriptDir};
     const auto script = scriptDir / "install.cmake";
     {
         std::ofstream output(script, std::ios::binary);
         output << installer;
         output.close();
-        if (!output) throw std::runtime_error("cannot write Emscripten installer script");
+        if (!output) throw std::runtime_error("cannot write Emscripten installer script; check cache permissions/free space and retry, or set EMSDK");
     }
-    const auto selected = command == "install" ? Json::parse(value).at("version").get<std::string>() : value;
     const auto child = projectOps::runProcess({cmake, "-Dcommand=" + command,
-        "-Dcache=" + cacheRoot().string(), "-Dversion=" + selected,
+        "-Dcache=" + root.string(), "-Dversion=" + selected,
         "-Dmanifest=" + (command == "install" ? value : "{}"), "-Dhost=" + host(), "-P", script.string()}, [&](const char* data, size_t size) {
             if (log) log(std::string(data, size), projectOps::MessageKind::Output);
         }, options);
     if (child.stopped || (cancel && cancel->stopRequested())) throw std::runtime_error("Emscripten installation stopped; retry to install");
-    if (child.exitCode != 0) throw std::runtime_error("Emscripten cache operation failed; see the preceding error. Nothing was activated");
+    if (child.exitCode != 0) throw std::runtime_error("Emscripten cache operation failed; see the preceding error. Check cache permissions/free space and retry, or set EMSDK to an existing SDK");
+} catch (const fs::filesystem_error& error) {
+    throw std::runtime_error(std::string(error.what()) + "; check cache permissions/free space and retry, or set EMSDK to an existing SDK");
 }
 inline void remove(const std::string& selected) {
     if (!validVersion(selected)) throw std::runtime_error("invalid pinned Emscripten version");

@@ -161,6 +161,24 @@ class BuildOperationTests(unittest.TestCase):
         self.assertTrue(all(command['python'] == str(self.base / 'sdk-bin/python3') for command in commands), commands)
         self.assertTrue((sdk / '.last-used').is_file())
 
+    def test_cached_sdk_environment_does_not_reach_native_build(self):
+        _, _, calls = self.web_sdk_fixture(True)
+        self.env.pop('EM_CONFIG', None)
+        self.env.pop('EMSDK_PYTHON', None)
+        presets = self.project / 'CMakePresets.json'
+        data = json.loads(presets.read_text(encoding='utf-8'))
+        data['configurePresets'].append({'name': self.preset, 'generator': 'Unix Makefiles',
+                                         'binaryDir': '${sourceDir}/build-' + self.preset})
+        data['buildPresets'].append({'name': self.preset, 'configurePreset': self.preset})
+        presets.write_text(json.dumps(data), encoding='utf-8')
+        report = self.operate()
+        self.assertTrue(report['success'], report)
+        commands = [json.loads(line) for line in calls.read_text(encoding='utf-8').splitlines()]
+        self.assertTrue(commands)
+        self.assertTrue(all(command['config'] is None and command['python'] is None for command in commands), commands)
+        self.assertNotIn('EM_CONFIG', presets.read_text(encoding='utf-8'))
+        self.assertNotIn('EMSDK_PYTHON', presets.read_text(encoding='utf-8'))
+
     def test_web_build_uses_confirmation_hook_before_configure(self):
         sdk, _, calls = self.web_sdk_fixture(False)
         report = self.operate('sdk-web-build')

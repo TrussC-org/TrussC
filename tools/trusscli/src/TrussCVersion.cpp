@@ -224,14 +224,7 @@ std::string commitAt(const fs::path& root) {
 }
 
 static fs::path cacheRoot() {
-    if (const char* overridePath = std::getenv("TRUSSC_CACHE_DIR")) return fs::absolute(overridePath);
-#ifdef _WIN32
-    const char* homePath = std::getenv("USERPROFILE");
-#else
-    const char* homePath = std::getenv("HOME");
-#endif
-    if (!homePath || !*homePath) throw std::runtime_error("cannot find home directory; set TRUSSC_CACHE_DIR");
-    return fs::path(homePath) / ".trussc";
+    return emscriptenSdk::cacheRoot();
 }
 
 static void checkCachePath(const fs::path& path) {
