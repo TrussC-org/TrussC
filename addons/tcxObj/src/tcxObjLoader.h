@@ -60,9 +60,6 @@ public:
 
 private:
     std::vector<Group> groups_;
-
-    // Compute area-weighted normals, optionally replacing only marked entries.
-    static void computeNormals(Mesh& mesh, const std::vector<bool>& missingNormals = {});
 };
 
 }  // namespace tcx::obj
