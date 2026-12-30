@@ -194,6 +194,21 @@ else:
         self.assertLess(y, image.height)
         self.click(60 if approve else 145, y - 21)
 
+    def assert_waiting_bar_width(self, image):
+        # The build card sits above the modal. Its empty progress outline must
+        # span the card's content width, even while modal dimming is applied.
+        # Scan through the 10 px bar below the headline; a spinner's vertical
+        # stroke (the previous regression) cannot satisfy this width check.
+        left, right = 24, image.width - 24
+        background = image.getpixel((left, 84))
+        widths = []
+        for y in range(88, 106):
+            columns = [x for x in range(left, right)
+                       if image.getpixel((x, y)) != background]
+            widths.append(columns[-1] - columns[0] + 1 if columns else 0)
+        self.assertGreaterEqual(max(widths), right - left - 2,
+                                'waiting progress bar must span the build card')
+
     def test_first_build_consent_progress_cancel_and_reuse(self):
         before = self.shot('web-no-sdk')
         self.assertNotIn('Emscripten', self.transcript())
@@ -206,7 +221,7 @@ else:
         self.fixture.finish(self.fixture.child('remove'))
         self.fixture.requests.clear()
         self.click(95, 246)  # RUN Web
-        self.shot('download-dialog')
+        self.assert_waiting_bar_width(self.shot('download-dialog'))
         self.dialog_click(False)
         self.wait_for(lambda: 'Download canceled.' in self.transcript())
         declined = self.shot('after-cancel')
@@ -244,7 +259,7 @@ else:
         owner.server.RequestHandlerClass = HeldTransfer
         self.addCleanup(released.set)
         self.click(95, 246)
-        self.shot('download-dialog')
+        self.assert_waiting_bar_width(self.shot('download-dialog'))
         self.dialog_click(True)
         self.wait_for(transfer_started.is_set)
         self.wait_for(lambda: "[download " in self.transcript())
@@ -290,7 +305,7 @@ else:
             ('relocated-sdk-cache-日本語-' * 6))
         self.launch()
         self.click(95, 246)
-        self.shot('download-dialog-long-location')
+        self.assert_waiting_bar_width(self.shot('download-dialog-long-location'))
         self.dialog_click(False)
         self.wait_for(lambda: 'Download canceled.' in self.transcript())
         self.assertNotIn('Error:', self.transcript())

@@ -3165,7 +3165,12 @@ class HubApp : public App {
             ImGui::TextColored(theme().palette.textDim, "%s", elapsed.c_str());
             ImGui::PopFont();
         }
-        if (operation.valid() && sdkAcquiring && cancel && !cancel->stopRequested()) {
+        if (operation.valid() && sdkPrompt.pending() && cancel && !cancel->stopRequested()) {
+            // Consent is still part of starting the build, before SDK progress.
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, gui2::corner(5));
+            ImGui::ProgressBar(0.f, ImVec2(-1, 10), "");
+            ImGui::PopStyleVar();
+        } else if (operation.valid() && sdkAcquiring && cancel && !cancel->stopRequested()) {
             gui2::SdkProgress progress;
             { std::lock_guard<std::mutex> lock(logMutex); progress = sdkProgress; }
             ImGui::ProgressBar(progress.percent / 100.f, ImVec2(-1, 10), "");
