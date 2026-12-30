@@ -40,6 +40,13 @@ void reportUndeliverable(const ScreenshotState& state, const SaveResult& result)
         << " (the App that requested it has ended)";
 }
 void complete(const std::shared_ptr<ScreenshotState>& state, SaveResult result, bool reported = false) {
+    if (state->queued && !result && !reported) {
+        if (appRunIsAlive(state->run))
+            logWarning("Screenshot") << pathToDisplayUtf8(state->path) << ": " << result.message;
+        else
+            reportUndeliverable(*state, result);
+        reported = true;
+    }
     // Release the captured pixels before posting completion.
     state->image.reset();
     state->result = result;
@@ -143,8 +150,7 @@ std::shared_ptr<ScreenshotWriteResult> submitScreenshot(WindowContext* window, c
         if (!job) return; // An expired MCP deferral releases an unstarted save.
         job->capture.reset();
         if (!image || !appRunIsAlive(job->run)) {
-            complete(job, SaveResult::fail(SaveError::WriteFailed,
-                                          "Window closed before screenshot capture"));
+            complete(job, SaveResult::fail(SaveError::WriteFailed, "Window closed before screenshot capture"));
             return;
         }
         job->captured = true;

@@ -18,6 +18,7 @@ namespace fs = std::filesystem;
 // A loaded group/object from OBJ file
 struct Group {
     std::string name;
+    std::string materialName; // MTL name; empty for faces without a material
     Mesh mesh;
     Material material;   // PBR material (converted from MTL Phong params)
     Image texture;       // Loaded from MTL map_Kd (empty if none)
@@ -43,12 +44,12 @@ public:
     // Access results
     // -------------------------------------------------------------------------
 
-    // Get all geometry merged into a single mesh
+    // Get all geometry merged into a single mesh; warns each call if materials differ.
     Mesh toMesh() const;
     [[deprecated("Use toMesh. Will be removed in v1.0.0")]]
     Mesh getMesh() const { return toMesh(); }
 
-    // Get groups/objects separately
+    // Get groups/objects split by material, in first-use order within each shape
     std::vector<Group>& getGroups() { return groups_; }
     const std::vector<Group>& getGroups() const { return groups_; }
 

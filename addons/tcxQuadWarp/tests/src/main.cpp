@@ -322,7 +322,38 @@ int main() {
     const auto end = overflow.find(',', coordinate);
     overflow.replace(coordinate + 4, end - coordinate - 4, "1e400");
     rejectText("JSON number overflow", overflow);
-    rejectFile("missing file", files.dir / "missing.json");
+    auto missingFile = [&](const std::string& path) {
+        int diagnostics = 0;
+        auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Warning || e.level == LogLevel::Error) ++diagnostics;
+        });
+        check("missing optional settings return false", !warp.load(path));
+        check("missing optional settings preserve both arrays", sameCorners(before, warp));
+        check("missing optional settings emit no warning or error", diagnostics == 0);
+    };
+    missingFile(pathToUtf8(files.dir / "missing.json"));
+    const fs::path originalRoot = getDataPathRoot();
+    setDataPathRoot(files.dir);
+    missingFile("missing.json");
+    missingFile("missing-parent/settings.json");
+    // The existence check must resolve paths exactly like the JSON loader.
+    rejectFile("relative invalid JSON", "invalid.json");
+    check("relative valid settings load from data root", loaded.load("saved.json"));
+    check("relative valid settings preserve saved corners", sameCorners(saved, loaded));
+    setDataPathRoot(originalRoot);
+
+    // A directory exists but is not a settings file; it must still warn.
+    rejectFile("directory instead of settings file", files.dir);
+
+    bool jsonError = false;
+    {
+        auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Error && e.message.find("file not found:") != std::string::npos)
+                jsonError = true;
+        });
+        loadJson(files.dir / "missing.json");
+    }
+    check("direct JSON loading still reports a missing file as an error", jsonError);
 
     check("valid load still succeeds after failures", warp.load(savedPath));
     check("valid load replaces both arrays", sameCorners(saved, warp));
