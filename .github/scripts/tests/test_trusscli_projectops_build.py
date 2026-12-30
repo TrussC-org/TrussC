@@ -115,6 +115,79 @@ class BuildOperationTests(unittest.TestCase):
         self.x11_directory.mkdir()
         self.env["TEST_X11_DIRECTORY"] = str(self.x11_directory)
 
+    def web_sdk_fixture(self, installed):
+        pin_text = (ROOT / 'tools/trusscli/src/EmscriptenPin.inc').read_text(encoding='utf-8')
+        version = json.loads(pin_text.split('R"EMSDKPIN(', 1)[1].split(')EMSDKPIN"', 1)[0])['version']
+        cache = self.base / 'sdk-cache'
+        sdk = cache / 'emsdk' / version
+        toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        if installed:
+            for relative in ('upstream/emscripten/emcc', 'upstream/emscripten/em++', 'upstream/emscripten/emcmake', 'node/bin/node', '.emscripten',
+                             'upstream/bin/clang', 'upstream/bin/wasm-opt'):
+                path = sdk / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture', encoding='utf-8')
+            toolchain.parent.mkdir(parents=True, exist_ok=True)
+            toolchain.write_text('fixture', encoding='utf-8')
+            host = ('macos' if sys.platform == 'darwin' else 'linux') + ('-arm64' if os.uname().machine in ('arm64', 'aarch64') else '-x86_64')
+            (sdk / '.installed.json').write_text(json.dumps({'version': version, 'host': host}), encoding='utf-8')
+        fake_bin = self.base / 'sdk-bin'
+        fake_bin.mkdir()
+        calls = self.base / 'sdk-cmake-calls.jsonl'
+        cmake = fake_bin / 'cmake'
+        cmake.write_text(f'#!{sys.executable}\n' +
+                         'import json, os, sys\n'
+                         'with open(os.environ["SDK_TEST_CALLS"], "a", encoding="utf-8") as output:\n'
+                         ' output.write(json.dumps({"args": sys.argv[1:], "config": os.environ.get("EM_CONFIG"), "python": os.environ.get("EMSDK_PYTHON")}) + "\\n")\n',
+                         encoding='utf-8')
+        cmake.chmod(0o755)
+        (fake_bin / 'python3').symlink_to(sys.executable)
+        self.env.update(TRUSSC_CACHE_DIR=str(cache), EMSDK='', PATH=str(fake_bin),
+                        SHELL='/bin/false', SDK_TEST_CALLS=str(calls))
+        (self.project / 'CMakePresets.json').write_text(json.dumps({
+            'version': 3, 'configurePresets': [{'name': 'web', 'generator': 'Unix Makefiles',
+                                               'binaryDir': '${sourceDir}/build-web'}],
+            'buildPresets': [{'name': 'web', 'configurePreset': 'web'}]}), encoding='utf-8')
+        return sdk, toolchain, calls
+
+    def test_web_build_reuses_sdk_with_child_only_configuration(self):
+        sdk, toolchain, calls = self.web_sdk_fixture(True)
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertFalse(report['fetchAsked'])
+        commands = [json.loads(line) for line in calls.read_text(encoding='utf-8').splitlines()]
+        self.assertTrue(any('-DCMAKE_TOOLCHAIN_FILE=' + str(toolchain) in command['args'] for command in commands), commands)
+        self.assertTrue(all(command['config'] == str(sdk / '.emscripten') for command in commands), commands)
+        self.assertTrue(all(command['python'] == str(self.base / 'sdk-bin/python3') for command in commands), commands)
+        self.assertTrue((sdk / '.last-used').is_file())
+
+    def test_cached_sdk_environment_does_not_reach_native_build(self):
+        _, _, calls = self.web_sdk_fixture(True)
+        self.env.pop('EM_CONFIG', None)
+        self.env.pop('EMSDK_PYTHON', None)
+        presets = self.project / 'CMakePresets.json'
+        data = json.loads(presets.read_text(encoding='utf-8'))
+        data['configurePresets'].append({'name': self.preset, 'generator': 'Unix Makefiles',
+                                         'binaryDir': '${sourceDir}/build-' + self.preset})
+        data['buildPresets'].append({'name': self.preset, 'configurePreset': self.preset})
+        presets.write_text(json.dumps(data), encoding='utf-8')
+        report = self.operate()
+        self.assertTrue(report['success'], report)
+        commands = [json.loads(line) for line in calls.read_text(encoding='utf-8').splitlines()]
+        self.assertTrue(commands)
+        self.assertTrue(all(command['config'] is None and command['python'] is None for command in commands), commands)
+        self.assertNotIn('EM_CONFIG', presets.read_text(encoding='utf-8'))
+        self.assertNotIn('EMSDK_PYTHON', presets.read_text(encoding='utf-8'))
+
+    def test_web_build_uses_confirmation_hook_before_configure(self):
+        sdk, _, calls = self.web_sdk_fixture(False)
+        report = self.operate('sdk-web-build')
+        self.assertFalse(report['success'])
+        self.assertTrue(report['fetchAsked'])
+        self.assertIn('download was not approved', report['error'])
+        self.assertFalse(calls.exists())
+        self.assertFalse(sdk.exists())
+
     def test_empty_fetch_callback_keeps_missing_version_offline(self):
         (self.project / ".trussc-version").write_text("vMissing\n", encoding="utf-8")
         cache = self.base / "empty-cache"

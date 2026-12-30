@@ -1,0 +1,68 @@
+{
+  "deps_node-v22.16.0-darwin-arm64.tar.gz": [
+    "node-v22.16.0-darwin-arm64/bin/node"
+  ],
+  "deps_node-v22.16.0-darwin-x64.tar.gz": [
+    "node-v22.16.0-darwin-x64/bin/node"
+  ],
+  "deps_node-v22.16.0-linux-arm64.tar.xz": [
+    "node-v22.16.0-linux-arm64/bin/node"
+  ],
+  "deps_node-v22.16.0-linux-x64.tar.xz": [
+    "node-v22.16.0-linux-x64/bin/node"
+  ],
+  "deps_node-v22.16.0-win-x64.zip": [
+    "node-v22.16.0-win-x64/bin/node.exe"
+  ],
+  "deps_python-3.13.3-0-macos-arm64.tar.gz": [
+    "python-3.13.3-0/bin/python3",
+    "python-3.13.3-0/bin/python3.13"
+  ],
+  "deps_python-3.13.3-0-macos-x86_64.tar.gz": [
+    "python-3.13.3-0/bin/python3",
+    "python-3.13.3-0/bin/python3.13"
+  ],
+  "deps_python-3.13.3-0-win-amd64.zip": [
+    "python.exe"
+  ],
+  "linux_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries-arm64.tar.xz": [
+    "install/emscripten/emcmake",
+    "install/emscripten/em++",
+    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+    "install/emscripten/emcc",
+    "install/bin/clang",
+    "install/bin/wasm-opt"
+  ],
+  "linux_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries.tar.xz": [
+    "install/emscripten/emcmake",
+    "install/emscripten/em++",
+    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+    "install/emscripten/emcc",
+    "install/bin/clang",
+    "install/bin/wasm-opt"
+  ],
+  "mac_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries-arm64.tar.xz": [
+    "install/emscripten/em++",
+    "install/emscripten/emcc",
+    "install/emscripten/emcmake",
+    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+    "install/bin/clang",
+    "install/bin/wasm-opt"
+  ],
+  "mac_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries.tar.xz": [
+    "install/emscripten/em++",
+    "install/emscripten/emcc",
+    "install/emscripten/emcmake",
+    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+    "install/bin/clang",
+    "install/bin/wasm-opt"
+  ],
+  "win_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries.zip": [
+    "install/bin/clang.exe",
+    "install/bin/wasm-opt.exe",
+    "install/emscripten/em++.exe",
+    "install/emscripten/emcc.exe",
+    "install/emscripten/emcmake.exe",
+    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+  ]
+}
