@@ -1,4 +1,5 @@
 #include "ProjectGenerator.h"
+#include "EmscriptenSdk.h"
 #include "ProjectState.h"
 #include "ProjectName.h"
 #include "GeneratedFile.h"
@@ -66,6 +67,8 @@ static pair<int, string> executeCommand(const vector<string>& argv,
 static pair<int, string> executeInProject(const vector<string>& argv, const string& path) {
     projectOps::ProcessOptions options;
     options.workingDirectory = path;
+    if (std::find(argv.begin(), argv.end(), "web") != argv.end())
+        options.environment = emscriptenSdk::environment(ProjectGenerator::detectEmscriptenToolchain());
     return executeCommand(argv, options);
 }
 
@@ -90,53 +93,7 @@ string chooseToolchainFile(const string& detected, const string& saved,
 
 // Helper to find Emscripten toolchain. Empty when this shell has none.
 string ProjectGenerator::detectEmscriptenToolchain() {
-    // 1. Check EMSDK environment variable (Official installer)
-    const char* envEmsdk = std::getenv("EMSDK");
-    if (envEmsdk) {
-        fs::path path = fs::path(envEmsdk) / "upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake";
-        if (fs::exists(path)) return path.string();
-    }
-
-    // 2. Check emcc in PATH (Homebrew, package managers)
-    const string emccPath = projectOps::findExecutable("emcc");
-    if (!emccPath.empty()) {
-        
-        fs::path p = emccPath;
-        if (fs::exists(p)) {
-            // Resolve symlink
-            if (fs::is_symlink(p)) {
-                p = fs::read_symlink(p);
-                // If relative symlink, resolve against parent
-                if (p.is_relative()) {
-                    p = fs::path(emccPath).parent_path() / p;
-                }
-            }
-            p = fs::canonical(p); // Absolute path to real emcc executable
-            
-            // Expected structure (Homebrew): .../bin/emcc
-            // Toolchain: .../libexec/cmake/Modules/Platform/Emscripten.cmake
-            
-            // Search patterns relative to emcc's directory or parent
-            fs::path binDir = p.parent_path();
-            fs::path installDir = binDir.parent_path(); // e.g. /opt/.../emscripten/4.0.22
-
-            vector<fs::path> candidates = {
-                installDir / "libexec/cmake/Modules/Platform/Emscripten.cmake", // Homebrew
-                installDir / "cmake/Modules/Platform/Emscripten.cmake",         // Linux standard?
-                binDir / "cmake/Modules/Platform/Emscripten.cmake",
-                installDir / "upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" // EMSDK style if in PATH
-            };
-
-            for (const auto& candidate : candidates) {
-                if (fs::exists(candidate)) {
-                    return candidate.string();
-                }
-            }
-        }
-    }
-    
-    // Not found (the caller falls back to the saved path or kEmscriptenEnvToolchain)
-    return "";
+    return emscriptenSdk::detectToolchain();
 }
 
 // Helper to find the Android NDK toolchain. Empty when this shell has none,

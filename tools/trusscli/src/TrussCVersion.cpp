@@ -1,3 +1,4 @@
+#include "EmscriptenSdk.h"
 #include "OperationLog.h"
 #include "TrussCVersion.h"
 #include "AddonVersions.h"
@@ -679,9 +680,13 @@ static void markUsed(const fs::path& root) {
 void markCachedUsed(const fs::path& path) {
     if (path.empty()) return;
     auto relative = fs::absolute(path).lexically_normal().lexically_relative(cacheRoot().lexically_normal());
-    if (relative.empty() || (*relative.begin() != "versions" && *relative.begin() != "addons")) return;
+    if (relative.empty() || (*relative.begin() != "versions" && *relative.begin() != "addons" && *relative.begin() != "emsdk")) return;
     try {
         checkCachePath(path);
+        if (*relative.begin() == "emsdk") {
+            if (emscriptenSdk::complete(path, path.filename().string())) markUsed(path);
+            return;
+        }
         if (!fs::is_regular_file(fs::symlink_status(path / ".git")) &&
             !fs::is_regular_file(fs::symlink_status(path / ".git_archival.txt"))) return;
         markUsed(path);
@@ -747,7 +752,13 @@ struct CacheEntry {
     bool worktree;
     uintmax_t size;
     std::string date;
+    bool emsdk = false;
 };
+
+static void removeCacheEntry(const CacheEntry& entry) {
+    if (entry.emsdk) emscriptenSdk::remove(entry.spec.ref);
+    else removeCachedVersion(entry.path, entry.spec);
+}
 
 static std::vector<CacheEntry> cacheEntries() {
     std::vector<CacheEntry> entries;
@@ -770,6 +781,19 @@ static std::vector<CacheEntry> cacheEntries() {
             auto spec = parse(owner + "/" + repo + "@" + ref.generic_string());
             entries.push_back({path, spec, addon, worktree, cacheSize(path), lastUsed(path)});
             it.disable_recursion_pending();
+        }
+    }
+    const auto sdkBase = cacheRoot() / "emsdk";
+    checkCachePath(sdkBase);
+    if (fs::exists(sdkBase)) {
+        for (const auto& entry : fs::directory_iterator(sdkBase)) {
+            const auto selected = entry.path().filename().string();
+            if (!emscriptenSdk::validVersion(selected)) continue;
+            checkCachePath(entry.path());
+            if (!fs::is_directory(entry.symlink_status())) continue;
+            Spec spec;
+            spec.ref = selected;
+            entries.push_back({entry.path(), spec, false, false, cacheSize(entry.path()), lastUsed(entry.path()), true});
         }
     }
     std::sort(entries.begin(), entries.end(), [](const CacheEntry& a, const CacheEntry& b) { return a.path < b.path; });
@@ -819,14 +843,15 @@ int cacheCommand(const std::vector<std::string>& args) {
         (known && args.size() == 2 && (args[1] == "--help" || args[1] == "-h"))) {
         std::cout << "Usage: trusscli cache "
             << (args.size() == 2 ? args[0] : "[list|clear|autoremove|remove]") << "\n\n"
-            << "Manage shared TrussC and external addon downloads. Local folders are not cached.\n\n"
+            << "Manage shared TrussC, external addon and Emscripten downloads. Local folders are not cached.\n\n"
             "Commands:\n"
             "  list                   List specs, worktree/tarball, size and last-used date (- if unknown)\n"
             "  remove <spec>          Remove one TrussC version without confirmation\n"
             "  remove --addon <spec>  Remove one external addon version without confirmation\n"
+            "  remove --emsdk <version> Remove one shared Emscripten SDK without confirmation\n"
             "  clear                  Show total size and remove the whole cache after one y/N prompt\n"
             "  autoremove             List and remove versions last used 90 or more days ago (one y/N prompt)\n\n"
-            "Addon rows are marked 'addon'; other rows are marked 'TrussC'.\n"
+            "Rows are marked 'addon', 'emsdk' or 'TrussC'.\n"
             "remove uses specs as for use or addon add; qualify the owner if an addon is ambiguous.\n"
             "A unique short commit ID (7-39 hex characters) is also accepted by remove.\n"
             "Versions without .last-used are never auto-removed.\n"
@@ -836,8 +861,18 @@ int cacheCommand(const std::vector<std::string>& args) {
     }
     if (!args.empty() && args[0] == "remove") {
         bool addon = args.size() == 3 && args[1] == "--addon";
+        bool sdk = args.size() == 3 && args[1] == "--emsdk";
+        if (sdk) {
+            if (!emscriptenSdk::validVersion(args.back())) throw std::runtime_error("expected an exact Emscripten version");
+            const auto path = emscriptenSdk::cachePath(args.back());
+            checkCachePath(path);
+            if (!fs::exists(path)) throw std::runtime_error("Emscripten version is not in the cache");
+            emscriptenSdk::remove(args.back());
+            std::cout << "Removed emsdk " << args.back() << '\n';
+            return 0;
+        }
         if (!addon && args.size() != 2) {
-            throw std::runtime_error("expected cache remove [--addon] <spec>; run `trusscli cache --help`");
+            throw std::runtime_error("expected cache remove [--addon|--emsdk] <spec>; run `trusscli cache --help`");
         }
         const auto& text = args.back();
         Spec spec;
@@ -854,7 +889,7 @@ int cacheCommand(const std::vector<std::string>& args) {
         std::vector<CacheEntry> prefixMatches;
         const bool shortCommit = parse(spec.ref).shortCommit;
         for (const auto& entry : entries) {
-            if (entry.addon != addon || entry.spec.repo != spec.repo ||
+            if (entry.emsdk || entry.addon != addon || entry.spec.repo != spec.repo ||
                 (!spec.owner.empty() && entry.spec.owner != spec.owner)) continue;
             if (entry.spec.ref == spec.ref) matches.push_back(entry);
             else if (shortCommit && entry.spec.commit && entry.spec.ref.rfind(spec.ref, 0) == 0) {
@@ -883,6 +918,11 @@ int cacheCommand(const std::vector<std::string>& args) {
         std::cout << "Total: " << formatCacheSize(cacheSize(root)) << '\n';
         if (confirmCacheRemoval() && fs::exists(root)) {
             for (const auto& entry : fs::directory_iterator(root)) {
+                if (entry.path().filename() == ".emsdk-locks") continue; // Persistent lock identities.
+                if (entry.path().filename() == "emsdk") {
+                    for (const auto& sdk : cacheEntries()) if (sdk.emsdk) removeCacheEntry(sdk);
+                    continue; // Retain scratch folders: another install may own one.
+                }
                 if (fs::is_directory(entry.symlink_status())) removeCacheTree(entry.path());
                 else {
 #ifdef _WIN32
@@ -901,7 +941,10 @@ int cacheCommand(const std::vector<std::string>& args) {
     std::vector<CacheEntry> selected;
     for (const auto& entry : entries) {
         if (args[0] == "autoremove" && !oldDate(entry.date)) continue;
-        std::cout << (entry.addon ? "addon " : "TrussC ")
+        if (entry.emsdk) {
+            std::cout << "emsdk " << entry.spec.ref << " archive " << formatCacheSize(entry.size)
+                << ' ' << entry.date << '\n';
+        } else std::cout << (entry.addon ? "addon " : "TrussC ")
             << entry.spec.owner << '/' << entry.spec.repo << '@' << entry.spec.ref
             << ' ' << (entry.worktree ? "worktree" : "tarball") << ' ' << formatCacheSize(entry.size)
             << ' ' << entry.date << '\n';
@@ -910,7 +953,7 @@ int cacheCommand(const std::vector<std::string>& args) {
     }
     std::cout << "Total: " << formatCacheSize(total) << (args[0] == "list" ? " (versions; bare repos excluded)\n" : "\n");
     if (args[0] == "autoremove" && !selected.empty() && confirmCacheRemoval()) {
-        for (const auto& entry : selected) removeCachedVersion(entry.path, entry.spec);
+        for (const auto& entry : selected) removeCacheEntry(entry);
     }
     return 0;
 }

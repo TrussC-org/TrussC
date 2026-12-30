@@ -1,3 +1,5 @@
+#include "DownloadConsent.h"
+#include "EmscriptenSdk.h"
 #include "SchemaVersion.h"
 #include "TrussC.h"
 #include "Hub.h"
@@ -406,15 +408,14 @@ static CheckResult checkPlatformSDK() {
 
 static CheckResult checkEmscripten() {
     CheckResult r{"Emscripten", CheckStatus::OK, "", ""};
-    auto [code, out] = captureCommand("emcc --version 2>" TC_DEV_NULL);
-    if (code != 0 || out.empty()) {
+    const auto detected = ProjectGenerator::detectEmscriptenToolchain();
+    r.detail = "pinned " + emscriptenSdk::version();
+    if (detected.empty()) {
         r.status = CheckStatus::Error;
-        r.detail = "not found";
-        r.hint = "https://emscripten.org/docs/getting_started/downloads.html";
+        r.detail += "; not found";
+        r.hint = "Run trusscli run --web --yes to approve installation, or set EMSDK to an existing installation. Linux requires python3 on PATH; macOS and Windows use the bundled SDK Python.";
     } else {
-        size_t pos = out.find("emcc");
-        size_t end = out.find('\n', pos);
-        r.detail = (pos != string::npos) ? out.substr(pos, end - pos) : "(detected)";
+        r.detail += "; found at " + detected;
     }
     return r;
 }
@@ -2885,24 +2886,7 @@ static int parseJobsFlag(const vector<string>& args, size_t& i, int& jobs) {
 
 static bool stdinIsTty();
 
-static auto confirmBuildFetch(bool yes) {
-    return [yes](const vector<string>& missing) {
-        cout << "Not in cache:\n";
-        for (const auto& identity : missing) cout << "  " << identity << "\n";
-        if (yes) return true;
-        if (!stdinIsTty()) {
-            cerr << "Re-run with --yes, or run `trusscli update`.\n";
-            return false;
-        }
-        for (;;) {
-            cout << "Download now? [Y/n] " << flush;
-            string answer;
-            if (!trusscli::readPromptLine(answer)) return false;
-            if (answer.empty() || answer == "y" || answer == "Y") return true;
-            if (answer == "n" || answer == "N") return false;
-        }
-    };
-}
+using trusscli::confirmBuildFetch;
 
 static int cmdBuild(const vector<string>& args, bool rememberType = true, bool offerFetch = true, bool forRun = false) {
     string explicitPath;
@@ -3856,6 +3840,7 @@ static void printTopHelp() {
          << "  cache <command>                Manage cached versions: list, remove, autoremove, clear\n"
          << "  cache remove <spec>            Remove one cached TrussC version\n"
          << "  cache remove --addon <spec>    Remove one cached external addon version\n"
+         << "  cache remove --emsdk <version> Remove one cached Emscripten SDK\n"
          << "  info [section]                 Show project / framework info\n"
          << "  doctor                         Check development environment\n"
          << "  clean                          Delete build directories\n"

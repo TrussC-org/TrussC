@@ -1,0 +1,578 @@
+"""Offline SDK acquisition tests. Network transport uses loopback fixtures only.
+
+Builds must run through tcbuild.sh. The installer is embedded verbatim in the
+CLI; run that exact CMake script, with an explicit test-only HTTP transport seam.
+"""
+import datetime
+import hashlib
+import http.server
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import unittest
+import zipfile
+import shutil
+
+ROOT = Path(__file__).resolve().parents[3]
+SOURCE = ROOT / 'tools/trusscli/src'
+WORKER = (SOURCE / 'EmscriptenInstaller.inc').read_text(encoding='utf-8').split('R"EMSDKCMAKE(\n', 1)[1].rsplit(')EMSDKCMAKE"', 1)[0]
+PIN = json.loads((SOURCE / 'EmscriptenPin.inc').read_text(encoding='utf-8').split('R"EMSDKPIN(', 1)[1].split(')EMSDKPIN"', 1)[0])
+HOST = 'linux-x86_64'
+CMAKE = shutil.which('cmake')
+
+
+def tar_bytes(files):
+    result = io.BytesIO()
+    with tarfile.open(fileobj=result, mode='w:xz') as archive:
+        for name, content in files.items():
+            entry = tarfile.TarInfo(name)
+            entry.size = len(content)
+            entry.mode = 0o755
+            archive.addfile(entry, io.BytesIO(content))
+    return result.getvalue()
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='emsdk-test-')
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name).resolve()
+        self.cache = self.base / 'cache with spaces'
+        self.host = HOST
+        self.payloads = {
+            '/sdk': tar_bytes({'install/bin/clang': b'fixture',
+                               'install/bin/wasm-opt': b'fixture',
+                               'install/emscripten/emcc': b'fixture, never executed',
+                               'install/emscripten/cmake/Modules/Platform/Emscripten.cmake': b'fixture'}),
+            '/node': tar_bytes({'node-fixture/bin/node': b'fixture, never executed'})}
+        self.requests = []
+        self.gate = None
+        self.started = threading.Event()
+        owner = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                owner.requests.append(self.path)
+                if self.path == '/sdk':
+                    owner.started.set()
+                    if owner.gate is not None:
+                        if not owner.gate.wait(20):
+                            self.send_error(500)
+                            return
+                payload = owner.payloads[self.path]
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                try:
+                    self.wfile.write(payload)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(self.server.server_close)
+        thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: thread.join(20))
+        self.addCleanup(self.server.shutdown)
+        self.pin = {'version': PIN['version'], 'platforms': {HOST: {
+            kind: {'url': 'http://127.0.0.1:' + str(self.server.server_port) + '/' + kind,
+                   'sha256': hashlib.sha256(self.payloads['/' + kind]).hexdigest()}
+            for kind in ('sdk', 'node')}}}
+
+    @property
+    def destination(self):
+        return self.cache / 'emsdk' / self.pin['version']
+
+    def script(self, mode='install', production=False):
+        script = WORKER
+        if not production:
+            script = script.replace('^https://storage[.]googleapis[.]com/webassembly/emscripten-releases-builds/[^?#]+$',
+                                    '^http://127[.]0[.]0[.]1:[0-9]+/[^?#]+$')
+        path = self.base / (mode + '.cmake')
+        if mode == 'lock':
+            script = 'cmake_minimum_required(VERSION 3.20)\nfile(MAKE_DIRECTORY "${cache}/.emsdk-locks")\nfile(LOCK "${cache}/.emsdk-locks/${version}.lock" GUARD PROCESS)\nmessage(STATUS "LOCKED")\nwhile(TRUE)\nstring(TIMESTAMP tick)\nendwhile()\n'
+        path.write_text(script, encoding='utf-8')
+        return path
+
+    def child(self, mode='install', production=False):
+        return subprocess.Popen([CMAKE, '-Dcommand=' + mode, '-Dcache=' + str(self.cache),
+                                 '-Dversion=' + self.pin['version'], '-Dhost=' + self.host,
+                                 '-Dmanifest=' + json.dumps(self.pin), '-P', str(self.script(mode, production))],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
+
+    def finish(self, child, success=True):
+        output, errors = child.communicate(timeout=25)
+        self.assertEqual(child.returncode == 0, success, output + errors)
+        return output + errors
+
+    def install(self, success=True, production=False):
+        self.progress = self.finish(self.child(production=production), success)
+        return self.destination
+
+    def valid(self):
+        return json.loads((self.destination / '.installed.json').read_text(encoding='utf-8')) == {'version': self.pin['version'], 'host': HOST}
+
+    def payload(self, kind, data):
+        self.payloads['/' + kind] = data
+        self.pin['platforms'][HOST][kind]['sha256'] = hashlib.sha256(data).hexdigest()
+
+    def test_install_reuse_config_and_marker(self):
+        self.install()
+        self.assertIn('[download 100% complete]', self.progress)
+        self.assertIn('Unpacking Emscripten sdk', self.progress)
+        self.assertTrue(self.valid())
+        self.install()
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+        config = {'__file__': str(self.destination / '.emscripten')}
+        exec((self.destination / '.emscripten').read_text(encoding='utf-8'), config)
+        self.assertEqual(config['NODE_JS'], str(self.destination / 'node/bin/node'))
+        self.assertEqual(config['BINARYEN_ROOT'], str(self.destination / 'upstream'))
+        self.assertEqual((self.destination / '.last-used').read_text(encoding='utf-8').strip(), datetime.date.today().isoformat())
+        self.assertEqual(list(self.destination.parent.iterdir()), [self.destination])
+
+    def test_pin_bump_keeps_separate_cache_entries(self):
+        previous = self.install()
+        self.pin['version'] = '99.1.2'
+        self.assertNotEqual(previous, self.install())
+        self.assertTrue(previous.is_dir())
+        self.assertTrue(self.valid())
+
+    def test_sha_mismatch_before_unpack_and_retry(self):
+        good = self.pin['platforms'][HOST]['sdk']['sha256']
+        self.pin['platforms'][HOST]['sdk']['sha256'] = '0' * 64
+        self.install(success=False)
+        self.assertIn('HASH mismatch', self.progress)
+        self.assertNotIn('Unpacking', self.progress)
+        self.assertFalse(self.destination.exists())
+        self.pin['platforms'][HOST]['sdk']['sha256'] = good
+        self.install()
+        self.assertEqual(list(self.destination.parent.iterdir()), [self.destination])
+
+    def test_missing_pin_is_refused_before_transport(self):
+        self.pin['platforms'][HOST]['node']['sha256'] = 'UNAVAILABLE'
+        self.install(success=False)
+        self.assertIn('SHA-256 is unavailable', self.progress)
+        self.assertEqual(self.requests, [])
+
+    def test_interruption_never_publishes_and_retry(self):
+        self.gate = threading.Event()
+        self.addCleanup(self.gate.set)
+        child = self.child()
+        self.assertTrue(self.started.wait(20))
+        child.terminate()
+        child.communicate(timeout=20)
+        self.assertFalse(self.destination.exists())
+        self.gate.set()
+        self.install()
+        self.assertTrue(self.valid())
+
+    def test_retry_cleans_interrupted_scratch(self):
+        abandoned = self.destination.parent / ('.' + self.pin['version'] + '-aborted')
+        abandoned.mkdir(parents=True)
+        (abandoned / 'partial').write_bytes(b'partial')
+        self.install()
+        self.assertFalse(abandoned.exists())
+
+    def test_incomplete_destination_requires_delete(self):
+        self.destination.mkdir(parents=True)
+        self.install(success=False)
+        self.assertIn('delete the folder and retry', self.progress)
+        self.assertEqual(self.requests, [])
+
+    def test_two_installers_share_one_download(self):
+        self.gate = threading.Event()
+        self.addCleanup(self.gate.set)
+        first = self.child()
+        self.assertTrue(self.started.wait(20))
+        second = self.child()
+        self.gate.set()
+        self.finish(first)
+        self.finish(second)
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+
+    def test_remove_serializes_with_install(self):
+        self.gate = threading.Event()
+        self.addCleanup(self.gate.set)
+        installer = self.child()
+        self.assertTrue(self.started.wait(20))
+        remover = self.child('remove')
+        self.gate.set()
+        self.finish(installer)
+        self.finish(remover)
+        self.assertFalse(self.destination.exists())
+
+    def test_os_lock_released_when_owner_exits(self):
+        child = self.child('lock')
+        self.assertIn('LOCKED', child.stdout.readline())
+        child.terminate()
+        child.communicate(timeout=20)
+        self.install()
+
+    def test_archive_paths_and_links(self):
+        for name, link in (('../outside', None), ('/outside', None), ('C:/outside', None),
+                           ('folder\\outside', None), ('inside', '../../outside'), ('inside', '/outside')):
+            with self.subTest(name=name, link=link):
+                data = io.BytesIO()
+                with tarfile.open(fileobj=data, mode='w:xz') as archive:
+                    entry = tarfile.TarInfo(name)
+                    if link:
+                        entry.type = tarfile.SYMTYPE
+                        entry.linkname = link
+                    else:
+                        entry.size = 1
+                    archive.addfile(entry, None if link else io.BytesIO(b'x'))
+                self.payload('sdk', data.getvalue())
+                self.install(success=False)
+                self.assertIn('unsafe SDK archive', self.progress)
+                self.assertFalse(self.destination.exists())
+
+    def test_link_traversal_cannot_write_outside_extraction(self):
+        outside = self.base / 'protected'
+        outside.mkdir()
+        sentinel = outside / 'sentinel'
+        sentinel.write_bytes(b'unchanged')
+        for hard in (False, True):
+            with self.subTest(hard=hard):
+                data = io.BytesIO()
+                with tarfile.open(fileobj=data, mode='w:xz') as archive:
+                    entry = tarfile.TarInfo('escape')
+                    entry.type = tarfile.LNKTYPE if hard else tarfile.SYMTYPE
+                    entry.linkname = str(sentinel if hard else outside)
+                    archive.addfile(entry)
+                    entry = tarfile.TarInfo('escape' if hard else 'escape/sentinel')
+                    entry.size = 7
+                    archive.addfile(entry, io.BytesIO(b'changed'))
+                self.payload('sdk', data.getvalue())
+                self.install(success=False)
+                self.assertEqual(sentinel.read_bytes(), b'unchanged')
+                self.assertFalse(self.destination.exists())
+
+    def test_link_chains_and_cycles_are_rejected_before_extraction(self):
+        for links in ({'a': '.', 'b': 'a/../outside'}, {'a': 'b', 'b': 'a'}):
+            with self.subTest(links=links):
+                data = io.BytesIO()
+                with tarfile.open(fileobj=data, mode='w:xz') as archive:
+                    for name, target in links.items():
+                        entry = tarfile.TarInfo(name)
+                        entry.type = tarfile.SYMTYPE
+                        entry.linkname = target
+                        archive.addfile(entry)
+                self.payload('sdk', data.getvalue())
+                self.install(success=False)
+                self.assertIn('unsafe SDK archive link', self.progress)
+                self.assertFalse(self.destination.exists())
+
+    def test_internal_links_and_compressed_formats(self):
+        # SDK tar.xz has LLVM sibling links and npm ../ links, as in local emsdk.
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w:xz') as archive:
+            for name in ('install/bin/clang-23', 'install/bin/wasm-opt', 'install/emscripten/emcc',
+                         'install/emscripten/cmake/Modules/Platform/Emscripten.cmake',
+                         'install/emscripten/node_modules/terser/bin/terser'):
+                entry = tarfile.TarInfo(name)
+                entry.size = 1
+                archive.addfile(entry, io.BytesIO(b'x'))
+            for name, target in [('install/bin/clang', 'clang-23'),
+                                 ('install/emscripten/node_modules/.bin/terser', '../terser/bin/terser')]:
+                entry = tarfile.TarInfo(name)
+                entry.type = tarfile.SYMTYPE
+                entry.linkname = target
+                archive.addfile(entry)
+        self.payload('sdk', data.getvalue())
+        # macOS Node uses tar.gz.
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w:gz') as archive:
+            entry = tarfile.TarInfo('node-fixture/bin/node')
+            entry.size = 1
+            archive.addfile(entry, io.BytesIO(b'x'))
+        self.payload('node', data.getvalue())
+        self.install()
+        self.assertTrue((self.destination / 'upstream/bin/clang').is_symlink())
+        self.assertTrue((self.destination / 'upstream/emscripten/node_modules/.bin/terser').is_symlink())
+
+    def test_zip_and_zip_traversal(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as archive:
+            archive.writestr('node-fixture/bin/node', b'fixture')
+        self.payload('node', data.getvalue())
+        self.install()
+        self.finish(self.child('remove'))
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as archive:
+            archive.writestr('../outside', b'fixture')
+        self.payload('node', data.getvalue())
+        self.install(success=False)
+        self.assertIn('unsafe SDK archive path', self.progress)
+
+    def test_mac_and_windows_bundle_python_without_running_it(self):
+        for host in ('macos-x86_64', 'macos-arm64', 'windows-x86_64'):
+            with self.subTest(host=host):
+                self.host = host
+                self.pin['version'] = {'macos-x86_64': '1.0.0', 'macos-arm64': '1.0.1', 'windows-x86_64': '1.0.2'}[host]
+                windows = host.startswith('windows')
+                files = {
+                    'sdk': {'install/bin/clang' + ('.exe' if windows else ''): b'x',
+                            'install/bin/wasm-opt' + ('.exe' if windows else ''): b'x',
+                            'install/emscripten/' + ('emcc.bat' if windows else 'emcc'): b'x',
+                            'install/emscripten/cmake/Modules/Platform/Emscripten.cmake': b'x'},
+                    'node': {'node-fixture/' + ('node.exe' if windows else 'bin/node'): b'x'},
+                    'python': {'python-fixture/' + ('python.exe' if windows else 'bin/python3'): b'x'}}
+                self.pin['platforms'][host] = {}
+                for kind, contents in files.items():
+                    data = io.BytesIO()
+                    if windows:
+                        with zipfile.ZipFile(data, 'w') as archive:
+                            for name, value in contents.items():
+                                archive.writestr(name, value)
+                    else:
+                        with tarfile.open(fileobj=data, mode='w:gz') as archive:
+                            for name, value in contents.items():
+                                entry = tarfile.TarInfo(name)
+                                entry.size = len(value)
+                                archive.addfile(entry, io.BytesIO(value))
+                    self.payloads['/' + kind] = data.getvalue()
+                    self.pin['platforms'][host][kind] = {
+                        'url': 'http://127.0.0.1:' + str(self.server.server_port) + '/' + kind,
+                        'sha256': hashlib.sha256(data.getvalue()).hexdigest()}
+                self.install()
+                self.assertTrue((self.destination / 'python' / ('python.exe' if windows else 'bin/python3')).is_file())
+
+    def test_https_policy(self):
+        for url in ('http://127.0.0.1/sdk', 'https://example.invalid/a',
+                    'https://user@storage.googleapis.com/a', 'https://storage.googleapis.com:444/a'):
+            self.pin['platforms'][HOST]['sdk']['url'] = url
+            self.install(success=False, production=True)
+            self.assertIn('pinned HTTPS host', self.progress)
+        self.assertEqual(self.requests, [])
+
+    def test_version_and_cache_containment(self):
+        for version in ('../6.0.2', '6.0', '', '6.0.2/other', '-6.0.2'):
+            self.pin['version'] = version
+            self.install(success=False)
+            self.assertIn('invalid pinned', self.progress)
+        self.pin['version'] = PIN['version']
+        self.cache.mkdir()
+        (self.cache / 'emsdk').symlink_to(self.base / 'elsewhere')
+        self.install(success=False)
+        self.assertIn('real directories', self.progress)
+
+
+@unittest.skipUnless(os.name == 'posix', 'C++ fixture uses POSIX executable fixtures')
+class IntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = tempfile.TemporaryDirectory(prefix='emsdk-driver-')
+        cls.addClassCleanup(cls.scratch.cleanup)
+        cls.driver = Path(os.environ.get('EMSDK_TEST_DRIVER', Path(cls.scratch.name) / 'driver'))
+        if 'EMSDK_TEST_DRIVER' not in os.environ:
+            subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-pthread', '-Wall', '-Wextra', '-Werror',
+                            '-I', str(SOURCE), '-I', str(ROOT / 'core/include'),
+                            str(ROOT / '.github/scripts/tests/emscripten_sdk_driver.cpp'),
+                            *[str(SOURCE / (name + '.cpp')) for name in ('ProcessCapture', 'TrussCVersion', 'AddonVersions')],
+                            '-o', str(cls.driver)], check=True)
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='emsdk-integration-')
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name).resolve()
+        self.bin = self.base / 'bin'
+        self.bin.mkdir()
+        (self.bin / 'python3').symlink_to(sys.executable)
+        (self.bin / 'cmake').symlink_to(CMAKE)
+        self.cache = self.base / 'cache'
+        self.env = dict(os.environ, HOME=str(self.base), TRUSSC_CACHE_DIR=str(self.cache), PATH=str(self.bin), EMSDK='')
+        self.host = 'macos-arm64' if sys.platform == 'darwin' and os.uname().machine == 'arm64' else ('macos-x86_64' if sys.platform == 'darwin' else HOST)
+
+    def run_driver(self, *args, success=True, **options):
+        result = subprocess.run([str(self.driver), *args], env=self.env, capture_output=True,
+                                text=True, encoding='utf-8', timeout=30, **options)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def sdk(self, name=PIN['version']):
+        root = self.cache / 'emsdk' / name
+        for relative in ('upstream/emscripten/emcc', 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake',
+                         '.emscripten', 'node/bin/node', 'upstream/bin/clang', 'upstream/bin/wasm-opt'):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('fixture', encoding='utf-8')
+        if sys.platform == 'darwin':
+            runtime = root / 'python/bin/python3'
+            runtime.parent.mkdir(parents=True, exist_ok=True)
+            runtime.write_text('fixture', encoding='utf-8')
+        (root / '.installed.json').write_text(json.dumps({'version': name, 'host': self.host}), encoding='utf-8')
+        return root
+
+    def test_pin_and_ci_agree(self):
+        self.assertEqual(json.loads(self.run_driver('pin')), PIN)
+        for workflow in ('build.yml', 'daily.yml'):
+            content = (ROOT / '.github/workflows' / workflow).read_text(encoding='utf-8')
+            self.assertIn("version: '" + PIN['version'] + "'", content)
+
+    def test_production_artifact_metadata_is_complete(self):
+        expected = {
+            'linux-x86_64': [290630564, 30425588],
+            'linux-arm64': [270722892, 29126496],
+            'macos-x86_64': [256906808, 49423532, 43704726],
+            'macos-arm64': [265137732, 47716750, 44280478],
+            'windows-x86_64': [644520296, 37497627, 29736374],
+        }
+        for host, sizes in expected.items():
+            artifacts = PIN['platforms'][host]
+            self.assertEqual([entry['size_bytes'] for entry in artifacts.values()], sizes)
+            for entry in artifacts.values():
+                self.assertRegex(entry['sha256'], r'^[0-9a-f]{64}$')
+                self.assertTrue(entry['url'].startswith('https://storage.googleapis.com/webassembly/emscripten-releases-builds/'))
+                self.assertNotIn('UNAVAILABLE', entry['url'])
+
+    def test_detection_order_and_child_environment(self):
+        cached = self.sdk()
+        toolchain = 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        self.assertEqual(self.run_driver(), str(cached / toolchain))
+        env = json.loads(self.run_driver('environment'))
+        self.assertEqual(env['EM_CONFIG'], str(cached / '.emscripten'))
+        path_sdk = self.base / 'path-sdk'
+        compiler = path_sdk / 'emcc'
+        compiler.parent.mkdir()
+        compiler.write_text('fixture', encoding='utf-8')
+        compiler.chmod(0o755)
+        (self.bin / 'emcc').symlink_to(compiler)
+        path_toolchain = path_sdk / 'cmake/Modules/Platform/Emscripten.cmake'
+        path_toolchain.parent.mkdir(parents=True)
+        path_toolchain.write_text('fixture', encoding='utf-8')
+        self.assertEqual(self.run_driver(), str(path_toolchain))
+        self.assertEqual(json.loads(self.run_driver('environment')), {})
+        user_sdk = self.base / 'user-sdk'
+        (user_sdk / toolchain).parent.mkdir(parents=True)
+        (user_sdk / toolchain).write_text('fixture', encoding='utf-8')
+        self.env['EMSDK'] = str(user_sdk)
+        self.assertEqual(self.run_driver(), str(user_sdk / toolchain))
+        self.env['EMSDK'] = str(self.base / 'stale')
+        self.assertEqual(self.run_driver(), str(path_toolchain))
+
+    def test_cache_removal_does_not_need_python(self):
+        cached = self.sdk()
+        (self.bin / 'python3').unlink()
+        self.run_driver('cache', 'remove', '--emsdk', PIN['version'])
+        self.assertFalse(cached.exists())
+
+    def test_default_home_cache_layout(self):
+        self.env.pop('TRUSSC_CACHE_DIR')
+        self.cache = self.base / '.trussc'
+        cached = self.sdk()
+        self.assertEqual(self.run_driver(), str(cached / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'))
+
+    def test_exact_pin_and_marker_required(self):
+        self.sdk('5.0.0')
+        self.assertEqual(self.run_driver(), '')
+        cached = self.sdk()
+        (cached / '.installed.json').unlink()
+        self.assertEqual(self.run_driver(), '')
+        self.assertIn('delete the folder', self.run_driver('acquire', success=False))
+
+    def stub_installer(self):
+        # Stop at the process boundary: never send production pins to transport.
+        (self.bin / 'cmake').unlink()
+        (self.bin / 'cmake').write_text('#!/bin/sh\necho "fixture installer invoked"\nexit 1\n', encoding='utf-8')
+        (self.bin / 'cmake').chmod(0o755)
+
+    def test_consent_and_yes_reaches_installer(self):
+        output = self.run_driver('acquire', success=False, input='')
+        self.assertIn('--yes', output)
+        self.assertNotIn('Download now? [Y/n] ', output)
+        total = sum(artifact['size_bytes'] for artifact in PIN['platforms'][self.host].values())
+        self.assertIn(f'download {total / 1_000_000:.2f} MB', output)
+        self.assertFalse(self.cache.exists())
+        self.stub_installer()
+        output = self.run_driver('acquire', 'yes', success=False)
+        self.assertIn('emdawnwebgpu', output)
+        self.assertIn('fixture installer invoked', output)
+        self.assertFalse((self.cache / 'emsdk' / PIN['version']).exists())
+
+    def test_missing_linux_python_is_reported_before_consent(self):
+        if sys.platform != 'linux':
+            self.skipTest('Linux runtime prerequisite')
+        (self.bin / 'python3').unlink()
+        output = self.run_driver('acquire', 'yes', success=False)
+        self.assertIn('requires python3 on Linux', output)
+        self.assertNotIn('Download now?', output)
+        self.assertFalse(self.cache.exists())
+
+    def terminal_driver(self, *args, answer=b'y\n', **options):
+        master, slave = os.openpty()
+        try:
+            os.write(master, answer)
+            return self.run_driver(*args, stdin=slave, **options)
+        finally:
+            os.close(master)
+            os.close(slave)
+
+    def test_terminal_default_accepts_once_then_starts_installer(self):
+        self.stub_installer()
+        output = self.terminal_driver('acquire', answer=b'\n', success=False)
+        self.assertEqual(output.count('Download now? [Y/n]'), 1)
+        self.assertIn('fixture installer invoked', output)
+
+    def test_terminal_decline_does_not_start_install(self):
+        output = self.terminal_driver('acquire', answer=b'n\n', success=False)
+        self.assertEqual(output.count('Download now? [Y/n]'), 1)
+        self.assertIn('download was not approved', output)
+        self.assertFalse(self.cache.exists())
+
+    def test_confirmed_autoremove_and_clear_preserve_other_versions(self):
+        old = self.sdk('5.0.0')
+        (old / '.last-used').write_text('2000-01-01\n', encoding='utf-8')
+        cached = self.sdk()
+        self.run_driver('mark')
+        self.terminal_driver('cache', 'autoremove')
+        self.assertFalse(old.exists())
+        self.assertTrue(cached.is_dir())
+        self.terminal_driver('cache', 'clear')
+        self.assertFalse(cached.exists())
+        self.assertTrue((self.cache / '.emsdk-locks').is_dir())
+        self.assertIn('Total: 0 B', self.run_driver('cache', 'list'))
+
+    def test_process_cancellation_stops_cache_worker(self):
+        cached = self.sdk()
+        # Hold the real SDK lock in another process. Cancellation must stop the
+        # worker waiting on that lock without touching the completed SDK.
+        script = self.base / 'lock.cmake'
+        script.write_text('cmake_minimum_required(VERSION 3.20)\nfile(MAKE_DIRECTORY "${cache}/.emsdk-locks")\nfile(LOCK "${cache}/.emsdk-locks/${version}.lock" GUARD PROCESS)\nmessage(STATUS "LOCKED")\nwhile(TRUE)\nstring(TIMESTAMP tick)\nendwhile()\n', encoding='utf-8')
+        owner = subprocess.Popen([CMAKE, '-Dcache=' + str(self.cache), '-Dversion=' + PIN['version'], '-P', str(script)],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
+        try:
+            self.assertIn('-- LOCKED\n', [owner.stdout.readline()])
+            self.assertIn('stopped', self.run_driver('cancel-remove', success=False))
+            self.assertTrue(cached.is_dir())
+        finally:
+            owner.terminate()
+            owner.communicate(timeout=20)
+
+    def test_cache_list_remove_mark_and_autoremove(self):
+        cached = self.sdk()
+        self.run_driver('mark')
+        date = datetime.date.today().isoformat()
+        self.assertEqual((cached / '.last-used').read_text(encoding='utf-8').strip(), date)
+        self.assertIn('emsdk ' + PIN['version'], self.run_driver('cache', 'list'))
+        self.assertNotIn('emsdk ' + PIN['version'], self.run_driver('cache', 'autoremove', input='y\n'))
+        old = self.sdk('5.0.0')
+        (old / '.last-used').write_text('2000-01-01\n', encoding='utf-8')
+        self.assertIn('emsdk 5.0.0', self.run_driver('cache', 'autoremove', input='y\n'))
+        self.assertTrue(old.exists(), 'non-TTY must refuse deletion')
+        self.run_driver('cache', 'remove', '--emsdk', '5.0.0')
+        self.assertFalse(old.exists())
+        self.assertTrue(cached.exists())
+        self.run_driver('cache', 'remove', '--emsdk', '../outside', success=False)
+
+
+if __name__ == '__main__':
+    unittest.main()

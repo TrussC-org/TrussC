@@ -557,8 +557,6 @@ static Result runTarget(const RunInput& input, const LogCallback& callback, Canc
     try {
         ensureTargetEnvironment(cancel);
         if (cancel->stopRequested()) throw runtime_error("Run stopped");
-        if (input.target == RunTarget::Web && ProjectGenerator::detectEmscriptenToolchain().empty())
-            throw runtime_error("Emscripten not found (EMSDK is not set and emcc is not on PATH)");
         auto buildInput = input.build;
         buildInput.targetPreset = input.target == RunTarget::Web ? "web" : "android";
         buildInput.cancel = cancel;
