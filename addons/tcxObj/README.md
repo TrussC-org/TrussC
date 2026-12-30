@@ -9,6 +9,8 @@ void tcApp::setup() { tcx::obj::Loader loader; }
 
 `tcx::obj::Loader` loads Wavefront OBJ geometry, MTL materials and diffuse textures.
 
+Missing normals are computed per position over the whole shape using area-weighted face normals, so shading stays smooth across material boundaries and UV seams. Normals supplied by the file keep their exact values.
+
 ```cpp
 tcx::obj::Loader model;
 auto result = model.load("model.obj");
@@ -41,16 +43,18 @@ void tcApp::setup() {
 
 void tcApp::draw() {
     for (auto& g : loader.getGroups()) {
-        g.material.begin();
+        setMaterial(g.material);
         g.mesh.draw();
-        g.material.end();
+        clearMaterial();
     }
 }
 ```
 
 Here `loader` is a `tcx::obj::Loader` member of `tcApp`.
 
-日本語: 形状内の材質ごとに初出順で `Group` を作り、`name` は元の `o` / `g` 名、
+日本語: 欠けている法線は形状全体の位置ごとに面積で重み付けした面法線から計算し、材質境界や UV の継ぎ目でも滑らかにつながります。ファイルに指定された法線はそのまま保持します。
+
+形状内の材質ごとに初出順で `Group` を作り、`name` は元の `o` / `g` 名、
 `materialName` は MTL 名（材質なしは空文字列）です。`d` / `Tr` はアルファに反映され、
 1 未満では `AlphaMode::Blend` を使います。両方ある場合は `d` が優先されます。
 頂点色なしのファイルでは色を補わないため、材質なしの描画で `setColor()` が効きます。
@@ -65,14 +69,16 @@ void tcApp::setup() {
 
 void tcApp::draw() {
     for (auto& g : loader.getGroups()) {
-        g.material.begin();
+        setMaterial(g.material);
         g.mesh.draw();
-        g.material.end();
+        clearMaterial();
     }
 }
 ```
 
-한국어: 한 형상을 재질별 첫 사용 순서대로 `Group`으로 나눕니다. `name`은 원래
+한국어: 누락된 법선은 형상 전체의 위치별로 면적 가중 면 법선에서 계산하므로 재질 경계와 UV 이음새에서도 부드럽게 이어집니다. 파일에 지정된 법선 값은 그대로 유지합니다.
+
+한 형상을 재질별 첫 사용 순서대로 `Group`으로 나눕니다. `name`은 원래
 `o` / `g` 이름이며 `materialName`은 MTL 이름입니다(재질이 없으면 빈 문자열).
 `d` / `Tr`는 알파에 반영되며 1 미만이면 `AlphaMode::Blend`를 사용합니다.
 둘 다 있으면 `d`가 우선합니다. 모든 정점에 지정된 RGB는 유지하고, 정점 색상이 없는
@@ -88,9 +94,9 @@ void tcApp::setup() {
 
 void tcApp::draw() {
     for (auto& g : loader.getGroups()) {
-        g.material.begin();
+        setMaterial(g.material);
         g.mesh.draw();
-        g.material.end();
+        clearMaterial();
     }
 }
 ```

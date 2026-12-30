@@ -26,6 +26,42 @@ static LoadResult recoveryFailure(const char* reason, const char* detail = nullp
     return result;
 }
 
+// Accumulate over the whole shape, before material/UV vertex splits. Use the
+// main pass's index predicate so rejected faces never contribute to shading.
+template<class IndexInRange>
+static unordered_map<int, Vec3> computeShapeNormals(
+        const tinyobj::attrib_t& attrib, const tinyobj::shape_t& shape,
+        const vector<size_t>& faceOffsets, IndexInRange indexInRange) {
+    unordered_map<int, Vec3> normals;
+    auto position = [&](int index) {
+        const size_t offset = 3 * static_cast<size_t>(index);
+        return Vec3(attrib.vertices[offset], attrib.vertices[offset + 1], attrib.vertices[offset + 2]);
+    };
+    for (size_t f = 0; f < faceOffsets.size(); ++f) {
+        const size_t offset = faceOffsets[f];
+        const int count = shape.mesh.num_face_vertices[f];
+        bool faceOk = true;
+        for (int v = 0; v < count && faceOk; ++v)
+            faceOk = indexInRange(shape.mesh.indices[offset + v]);
+        if (!faceOk) continue;
+        for (int v = 1; v < count - 1; ++v) {
+            const int i0 = shape.mesh.indices[offset].vertex_index;
+            const int i1 = shape.mesh.indices[offset + v].vertex_index;
+            const int i2 = shape.mesh.indices[offset + v + 1].vertex_index;
+            const Vec3 fn = (position(i1) - position(i0)).cross(position(i2) - position(i0));
+            for (int index : {i0, i1, i2}) {
+                auto [it, inserted] = normals.try_emplace(index, Vec3(0, 0, 0));
+                it->second = it->second + fn;
+            }
+        }
+    }
+    for (auto& [index, normal] : normals) {
+        const float len = normal.length();
+        normal = len > 0.0f ? normal / len : Vec3(0, 0, 1);
+    }
+    return normals;
+}
+
 // =============================================================================
 // Load
 // =============================================================================
@@ -122,6 +158,29 @@ LoadResult Loader::load(const fs::path& path) try {
             faceOffsets.push_back(offset);
             offset += count;
         }
+        bool hasNormals = !attrib.normals.empty();
+        bool hasTexCoords = !attrib.texcoords.empty();
+
+        // Check each face index against the list it is read from.
+        const size_t numPositions = attrib.vertices.size() / 3;
+        const size_t numNormals = attrib.normals.size() / 3;
+        const size_t numTexCoords = attrib.texcoords.size() / 2;
+        auto indexInRange = [&](const tinyobj::index_t& idx) {
+            if (idx.vertex_index < 0 || static_cast<size_t>(idx.vertex_index) >= numPositions) {
+                return false;
+            }
+            if (hasNormals && idx.normal_index >= 0 &&
+                static_cast<size_t>(idx.normal_index) >= numNormals) {
+                return false;
+            }
+            if (hasTexCoords && idx.texcoord_index >= 0 &&
+                static_cast<size_t>(idx.texcoord_index) >= numTexCoords) {
+                return false;
+            }
+            return true;
+        };
+
+        const auto normals = computeShapeNormals(attrib, shape, faceOffsets, indexInRange);
         for (const auto& bucket : shapeGroups[si]) {
             groups_.emplace_back();
             auto& group = groups_.back();
@@ -137,29 +196,6 @@ LoadResult Loader::load(const fs::path& path) try {
                 }
             };
             unordered_map<tuple<int,int,int>, unsigned int, IndexHash> vertexMap;
-
-            bool hasNormals = !attrib.normals.empty();
-            bool hasTexCoords = !attrib.texcoords.empty();
-            vector<bool> missingNormals;
-
-            // Check each face index against the list it is read from.
-            const size_t numPositions = attrib.vertices.size() / 3;
-            const size_t numNormals = attrib.normals.size() / 3;
-            const size_t numTexCoords = attrib.texcoords.size() / 2;
-            auto indexInRange = [&](const tinyobj::index_t& idx) {
-                if (idx.vertex_index < 0 || static_cast<size_t>(idx.vertex_index) >= numPositions) {
-                    return false;
-                }
-                if (hasNormals && idx.normal_index >= 0 &&
-                    static_cast<size_t>(idx.normal_index) >= numNormals) {
-                    return false;
-                }
-                if (hasTexCoords && idx.texcoord_index >= 0 &&
-                    static_cast<size_t>(idx.texcoord_index) >= numTexCoords) {
-                    return false;
-                }
-                return true;
-            };
 
             for (size_t f : bucket.faces) {
                 const size_t indexOffset = faceOffsets[f];
@@ -207,10 +243,8 @@ LoadResult Loader::load(const fs::path& path) try {
                                 float ny = attrib.normals[3 * ni + 1];
                                 float nz = attrib.normals[3 * ni + 2];
                                 group.mesh.addNormal(nx, ny, nz);
-                                missingNormals.push_back(false);
-                            } else if (hasNormals) {
-                                group.mesh.addNormal(0, 0, 0);
-                                missingNormals.push_back(true);
+                            } else {
+                                group.mesh.addNormal(normals.at(idx.vertex_index));
                             }
 
                             // Texture coordinate
@@ -262,13 +296,6 @@ LoadResult Loader::load(const fs::path& path) try {
                         }
                     }
                 }
-            }
-
-            // Auto-compute normals if not present
-            if (!group.mesh.hasNormals() && group.mesh.hasIndices()) {
-                computeNormals(group.mesh);
-            } else if (find(missingNormals.begin(), missingNormals.end(), true) != missingNormals.end()) {
-                computeNormals(group.mesh, missingNormals);
             }
         }
     }
@@ -324,56 +351,6 @@ Mesh Loader::toMesh() const {
         merged.append(group.mesh);
     }
     return merged;
-}
-
-// =============================================================================
-// Compute per-vertex normals (smooth shading)
-// =============================================================================
-
-void Loader::computeNormals(Mesh& mesh, const vector<bool>& missingNormals) {
-    auto& vertices = mesh.getVertices();
-    auto& indices = mesh.getIndices();
-    int numVerts = mesh.getNumVertices();
-
-    // Initialize normals to zero
-    vector<Vec3> normals(numVerts, Vec3(0, 0, 0));
-
-    // Accumulate face normals per vertex
-    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
-        unsigned int i0 = indices[i];
-        unsigned int i1 = indices[i + 1];
-        unsigned int i2 = indices[i + 2];
-
-        if (i0 >= (unsigned)numVerts || i1 >= (unsigned)numVerts || i2 >= (unsigned)numVerts)
-            continue;
-
-        Vec3 e1 = vertices[i1] - vertices[i0];
-        Vec3 e2 = vertices[i2] - vertices[i0];
-        Vec3 fn = e1.cross(e2);
-
-        for (auto index : {i0, i1, i2}) {
-            if (missingNormals.empty() || missingNormals[index]) {
-                normals[index] = normals[index] + fn;
-            }
-        }
-    }
-
-    // Fill only missing normals; authored normals keep their exact values.
-    for (size_t i = 0; i < normals.size(); ++i) {
-        if (!missingNormals.empty() && !missingNormals[i]) continue;
-        auto& n = normals[i];
-        float len = n.length();
-        if (len > 0.0f) {
-            n = n / len;
-        } else {
-            n = Vec3(0, 0, 1);
-        }
-        if (missingNormals.empty()) {
-            mesh.addNormal(n);
-        } else {
-            mesh.setNormal(i, n);
-        }
-    }
 }
 
 } // namespace tcx::obj
