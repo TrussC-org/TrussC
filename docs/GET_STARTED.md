@@ -167,7 +167,7 @@ The wrench icon on the project screen sets the editor, the graphics backend, the
 ### Web Build
 
 A TrussC project can also be built as a Web version that runs in the browser. Web builds use **WebGPU**
-(with WebGL as a fallback) and need [Emscripten](https://emscripten.org/) installed first. For the steps
+(with WebGL as a fallback). The first Web build asks to download Emscripten if needed. For the steps
 and caveats, see [WEB_BUILD.md](guides/WEB_BUILD.md).
 
 ---

@@ -161,6 +161,20 @@ class BuildOperationTests(unittest.TestCase):
         self.assertTrue(all(command['python'] == str(self.base / 'sdk-bin/python3') for command in commands), commands)
         self.assertTrue((sdk / '.last-used').is_file())
 
+    def test_web_build_through_symlinked_sdk_cache(self):
+        sdk, toolchain, calls = self.web_sdk_fixture(True)
+        root = sdk.parent.parent
+        real = self.base / 'relocated-sdk-cache'
+        root.rename(real)
+        root.symlink_to(real, target_is_directory=True)
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertFalse(report['fetchAsked'])
+        commands = [json.loads(line) for line in calls.read_text(encoding='utf-8').splitlines()]
+        self.assertTrue(any('-DCMAKE_TOOLCHAIN_FILE=' + str(toolchain.resolve()) in command['args'] for command in commands), commands)
+        self.assertTrue(all(command['config'] == str((sdk / '.emscripten').resolve()) for command in commands), commands)
+        self.assertTrue((sdk / '.last-used').is_file())
+
     def test_cached_sdk_environment_does_not_reach_native_build(self):
         _, _, calls = self.web_sdk_fixture(True)
         self.env.pop('EM_CONFIG', None)

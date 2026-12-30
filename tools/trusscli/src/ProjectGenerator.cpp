@@ -524,7 +524,7 @@ void ProjectGenerator::writeCMakePresets(const string& destPath) {
         string emDetected = detectEmscriptenToolchain();
         string emToolchain = chooseToolchainFile(
             emDetected, settings_.savedWebToolchainFile, kEmscriptenEnvToolchain);
-        if (emDetected.empty() && emToolchain != kEmscriptenEnvToolchain) {
+        if (!settings_.deferMissingWebSdk && emDetected.empty() && emToolchain != kEmscriptenEnvToolchain) {
             log("Emscripten not found in this shell. Keeping the saved toolchain: " + emToolchain);
         }
         webPreset["toolchainFile"] = emToolchain;

@@ -157,7 +157,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
                                             readPresetState(projectPath).webToolchainFile, "");
         if (detected.empty()) {
-            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun);
+            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun, input.confirmSdkDownload);
             detected = ProjectGenerator::detectEmscriptenToolchain();
             if (input.dryRun && detected.empty())
                 detected = emscriptenSdk::toolchain(emscriptenSdk::cachePath(emscriptenSdk::version())).string();
@@ -664,7 +664,10 @@ Result build(const BuildInput& input, const LogCallback& callback) {
         if (!result.success && result.failureReason.empty())
             result.failureReason = result.stopped ? "Build stopped" : "Build failed (exit code " + to_string(result.exitCode) + ").";
     } catch (const exception& error) {
-        err << "Error: " << error.what() << "\n";
+        // The Hub owns its neutral SDK cancellation note. Preserve ordinary CLI
+        // diagnostics and all errors that were not a user-requested stop.
+        if (!(input.confirmSdkDownload && input.cancel && input.cancel->stopRequested()))
+            err << "Error: " << error.what() << "\n";
     }
     result.stopped |= input.cancel && input.cancel->stopRequested();
     if (!result.success && !result.stopped) {

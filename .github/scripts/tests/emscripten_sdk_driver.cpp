@@ -33,6 +33,14 @@ int main(int argc, char** argv) {
             });
             emscriptenSdk::worker("remove", emscriptenSdk::version(), {}, &cancel);
         }
+        else if (command == "retarget-cache") {
+            emscriptenSdk::acquire([&](const std::vector<std::string>&) {
+                const auto alias = std::filesystem::path(std::getenv("TRUSSC_CACHE_DIR"));
+                std::filesystem::remove(alias);
+                std::filesystem::create_directory_symlink(argv[2], alias);
+                return true;
+            }, [](const std::string& text, projectOps::MessageKind) { std::cout << text; }, nullptr, false);
+        }
         else if (command == "acquire") {
             const auto confirm = trusscli::confirmBuildFetch(argc > 2 && std::string(argv[2]) == "yes");
             emscriptenSdk::acquire(confirm, [](const std::string& text, projectOps::MessageKind) {

@@ -135,10 +135,31 @@ class InstallerTests(unittest.TestCase):
         self.payloads['/' + kind] = data
         self.pin['platforms'][HOST][kind]['sha256'] = hashlib.sha256(data).hexdigest()
 
+    def test_install_through_symlinked_root(self):
+        real = self.base / 'real-cache'
+        real.mkdir()
+        self.cache.symlink_to(real, target_is_directory=True)
+        self.install()
+        self.assertTrue(self.valid())
+        self.assertTrue(self.cache.is_symlink())
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+        self.install()
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+
+    def test_absent_cache_under_symlinked_parent(self):
+        real = self.base / 'real-parent'
+        real.mkdir()
+        linked = self.base / 'linked-parent'
+        linked.symlink_to(real, target_is_directory=True)
+        self.cache = linked / 'not-created' / 'cache'
+        self.install()
+        self.assertTrue(self.valid())
+        self.assertTrue((real / 'not-created/cache/emsdk' / self.pin['version']).is_dir())
+
     def test_install_reuse_config_and_marker(self):
         self.install()
         self.assertIn('[download 100% complete]', self.progress)
-        self.assertIn('Unpacking Emscripten sdk', self.progress)
+        self.assertIn('Unpacking Emscripten SDK (1 of 2): sdk', self.progress)
         self.assertTrue(self.valid())
         self.assertFalse((self.cache / '.emsdk-archives').exists())
         self.install()
@@ -453,7 +474,7 @@ class InstallerTests(unittest.TestCase):
             resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
 
         output = self.finish(self.child(preexec_fn=limit), success=False)
-        self.assertIn('Unpacking Emscripten sdk', output)
+        self.assertIn('Unpacking Emscripten SDK (1 of 2): sdk', output)
         self.assertFalse(self.destination.exists())
         self.payload('sdk', original)
         self.install()
@@ -477,7 +498,7 @@ class InstallerTests(unittest.TestCase):
                         archive.addfile(entry, io.BytesIO(b'y'))
                 self.payload('sdk', data.getvalue())
                 self.install(success=False)
-                self.assertNotIn('Unpacking Emscripten node', self.progress)
+                self.assertNotIn('Unpacking Emscripten SDK (2 of 2): node', self.progress)
                 self.assertFalse(self.destination.exists())
 
     def test_case_collision_including_implicit_directories(self):
@@ -736,6 +757,21 @@ class IntegrationTests(unittest.TestCase):
         cached = self.sdk()
         self.assertEqual(self.run_driver(), str(cached / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'))
 
+    def test_symlinked_cache_root(self):
+        real = self.base / 'real-cache'
+        real.mkdir()
+        self.cache.symlink_to(real, target_is_directory=True)
+        cached = self.sdk().resolve()
+        self.assertEqual(self.run_driver(), str(cached / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'))
+        self.run_driver('cache', 'remove', '--emsdk', PIN['version'])
+        self.assertFalse(cached.exists())
+        self.assertTrue(self.cache.is_symlink())
+
+    def test_symlinked_default_home_cache(self):
+        self.env.pop('TRUSSC_CACHE_DIR')
+        self.cache = self.base / '.trussc'
+        self.test_symlinked_cache_root()
+
     def test_exact_pin_and_marker_required(self):
         self.sdk('5.0.0')
         self.assertEqual(self.run_driver(), '')
@@ -749,6 +785,21 @@ class IntegrationTests(unittest.TestCase):
         (self.bin / 'cmake').unlink()
         (self.bin / 'cmake').write_text('#!/bin/sh\necho "fixture installer invoked"\nexit 1\n', encoding='utf-8')
         (self.bin / 'cmake').chmod(0o755)
+
+    def test_consent_keeps_the_resolved_cache_destination(self):
+        original = self.base / 'original-cache'
+        relocated = self.base / 'relocated-cache'
+        original.mkdir()
+        relocated.mkdir()
+        self.cache.symlink_to(original, target_is_directory=True)
+        (self.bin / 'cmake').unlink()
+        (self.bin / 'cmake').write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 1\n', encoding='utf-8')
+        (self.bin / 'cmake').chmod(0o755)
+        output = self.run_driver('retarget-cache', str(relocated), success=False)
+        self.assertIn('-Dcache=' + str(original), output)
+        self.assertNotIn('-Dcache=' + str(relocated), output)
+        self.assertEqual(self.cache.resolve(), relocated)
+        self.assertFalse((relocated / 'emsdk').exists())
 
     def test_consent_and_yes_reaches_installer(self):
         for answer in ('', 'y\n'):
