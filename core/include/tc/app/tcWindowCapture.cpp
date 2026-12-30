@@ -102,13 +102,15 @@ bool windowCaptureMinimized(const WindowContext& ctx) {
     return binding.bound && binding.metadata.trust_hidden_signals && binding.metadata.iconified;
 }
 void failWindowCaptures(WindowContext& ctx, bool includeWaiting) noexcept {
+    failWindowCaptures(ctx, includeWaiting, windowCaptureMinimized(ctx));
+}
+void failWindowCaptures(WindowContext& ctx, bool includeWaiting, bool minimized) noexcept {
     auto& queue = ctx.windowCaptures;
     TeardownSteps steps;
     includeWaiting |= ctx.hostWindow && WindowRequestAccess::closeRequested(*ctx.hostWindow);
     // Keep both queued and active transfers intact until restore. Native
     // staging buffers/results survive without polling; close must still win.
-    if (!includeWaiting && windowCaptureMinimized(ctx) &&
-        !WindowRequestAccess::closeRequested(*ctx.hostWindow)) return;
+    if (!includeWaiting && minimized) return;
     for (auto& weak : queue.pending) if (auto request = weak.lock()) {
         if (includeWaiting || !request->waitWhileHidden) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
     }

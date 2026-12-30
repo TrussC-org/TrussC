@@ -29,7 +29,7 @@ void checkMinimizedScreenshots() {
         ++results;
         Pixels pixels;
         if (!event.result || !isMainThread() || !pixels.load(event.path) ||
-            pixels.getWidth() != 2 || pixels.getData()[0] != 255) ++failures;
+            pixels.getWidth() != 2 || pixels.getHeight() != 2 || pixels.getData()[0] != 255) ++failures;
     });
     // Xvfb has no window manager here. Exercise the production visibility
     // decision with addressed native metadata and an independently held transfer.
@@ -78,6 +78,59 @@ void checkMinimizedScreenshots() {
         internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
         if (results != before + 1) ++failures;
     }
+    // Restore/minimize from update(), after the tick sampled visibility.
+    // Keep a Pending readback active so a false cancellation cannot be hidden
+    // by a backend that already completed before the transition.
+    for (bool restore : {true, false}) for (bool admitted : {false, true}) {
+        const int beforeFailures = failures;
+        tcCoreTest::WindowFixture fixture;
+        auto& ctx = internal::WindowRequestAccess::context(*fixture.window);
+        auto& metadata = internal::WindowRequestAccess::binding(*fixture.window).metadata;
+        metadata.trust_hidden_signals = true;
+        metadata.hidden = metadata.occluded = metadata.iconified = false;
+        fixture.window->setUpdateWhileHidden(true);
+        auto backend = std::make_shared<CaptureBackend>();
+        ctx.windowCaptures.backend = backend;
+        const auto path = directory / (std::string(restore ? "update-restore" : "update-minimize") +
+            (admitted ? "-admitted.png" : "-app.png"));
+        auto save = internal::submitScreenshot(&ctx, path, admitted ? std::make_shared<int>(1) : nullptr);
+        internal::advanceWindowCaptures(&ctx, true);
+        internal::advanceWindowCaptures(&ctx, false);
+        if (backend->starts != 1 || backend->polls != 1 || ctx.windowCaptures.active.size() != 1) ++failures;
+        metadata.iconified = restore;
+        int updates = 0;
+        auto update = ctx.coreEvents->update.listen([&] {
+            ++updates;
+            metadata.iconified = !restore;
+        });
+        const int before = results;
+        // A newly minimized window has no drawable; both paths exit without presenting.
+        const internal::WindowTickPresentation presentation{[] {}, [] { return false; }, [] {}};
+        if (internal::runWindowTick(std::chrono::steady_clock::now(), .016, false, &presentation, restore)) ++failures;
+        update.disconnect();
+        internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+        if (updates != 1 || save->done.load() || results != before || fs::exists(path) ||
+            backend->starts != 1 || ctx.windowCaptures.active.size() != 1) ++failures;
+        // Service must also leave a newly minimized transfer untouched.
+        const int polls = backend->polls;
+        internal::advanceWindowCaptures(&ctx, false);
+        if (!restore && backend->polls != polls) ++failures;
+        if (save->done.load()) ++failures;
+        metadata.iconified = false;
+        backend->ready = true;
+        internal::advanceWindowCaptures(&ctx, false);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (results == before && std::chrono::steady_clock::now() < deadline) {
+            internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+            std::this_thread::yield();
+        }
+        if (!save->done.load() || !save->result || results != before + 1 || backend->starts != 1) ++failures;
+        internal::advanceWindowCaptures(&ctx, false);
+        internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
+        if (results != before + 1) ++failures;
+        std::printf("active capture %s inside update (%s): %s\n", restore ? "restored" : "minimized",
+            admitted ? "admitted" : "app", failures == beforeFailures ? "PASS" : "FAIL");
+    }
     listener.disconnect();
     // Closing a minimized window still fails every accepted request once, with
     // the closed reason and one warning, whether queued or already active.
@@ -102,7 +155,7 @@ void checkMinimizedScreenshots() {
             if (active) internal::advanceWindowCaptures(&ctx, true);
             metadata.iconified = true;
             internal::WindowRequestAccess::acceptCodeQuit(*fixture.window);
-            internal::failWindowCaptures(ctx, false);
+            internal::failWindowCaptures(ctx, false, true);
             if (!save->done.load()) ++failures;
         }
         internal::deliverResourceLoadBatch(internal::takeResourceLoadBatch());
@@ -193,7 +246,7 @@ TC_CORE_TEST_MAIN() {
     std::printf("window close completes with failure: %s\n", failures ? "FAIL" : "PASS");
     int endedRunErrors = 0;
     auto logs = getLogger().onLog.listen([&](LogEventArgs& args) {
-        if (args.level == LogLevel::Warning &&
+        if (args.level == LogLevel::Error &&
             args.message.find("ended-run.png") != std::string::npos &&
             args.message.find("Window closed before screenshot capture (the App that requested it has ended)") != std::string::npos)
             ++endedRunErrors;

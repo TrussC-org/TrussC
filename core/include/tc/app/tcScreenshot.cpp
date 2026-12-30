@@ -36,13 +36,15 @@ Writer& writer() { static auto* value = new Writer; return *value; }
 // are gone. A written file needs no report; a failure is still logged.
 void reportUndeliverable(const ScreenshotState& state, const SaveResult& result) {
     if (result) return;
-    logWarning("Screenshot") << pathToDisplayUtf8(state.path) << ": " << result.message
+    logError("Screenshot") << pathToDisplayUtf8(state.path) << ": " << result.message
         << " (the App that requested it has ended)";
 }
 void complete(const std::shared_ptr<ScreenshotState>& state, SaveResult result, bool reported = false) {
     if (state->queued && !result && !reported) {
-        logWarning("Screenshot") << pathToDisplayUtf8(state->path) << ": " << result.message
-            << (appRunIsAlive(state->run) ? "" : " (the App that requested it has ended)");
+        if (appRunIsAlive(state->run))
+            logWarning("Screenshot") << pathToDisplayUtf8(state->path) << ": " << result.message;
+        else
+            reportUndeliverable(*state, result);
         reported = true;
     }
     // Release the captured pixels before posting completion.
