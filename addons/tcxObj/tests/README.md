@@ -82,3 +82,10 @@ LogStream delivery failures are guarded in core.
 OOM recovery is supported in Release builds, or with iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, constructing or moving even an empty `LoadResult` / `SaveResult` string or STL container can allocate a container proxy, so persistent allocation failure can terminate in a `noexcept` operation. Diagnostic text and logging remain best effort.
 
 STL-wide persistent allocation-failure cases SKIP when `_ITERATOR_DEBUG_LEVEL != 0`, with the reason printed. Targeted one-shot payload failures still run. Exhaustive one-shot STL sweeps, including the optional-MTL open regression, SKIP too: they deliberately target noexcept container proxy construction and moves, which can terminate even after a single refused proxy allocation. MSVC Debug CRT reports go to stderr and abort dialogs are disabled by the shared test support header.
+
+Issue #1912 adds material bucket ordering, repeated material faces, original
+shape names, `materialName`, unassigned faces, `d` / `Tr` alpha and alpha modes,
+per-call merge warnings, and absent/authored vertex colors (including points).
+Optional `TCX_OBJ_TEST_GPU` mode also reads back exact red/green Fbo pixels:
+`setColor()` tints colorless OBJ geometry and authored RGB still wins. No
+existing renderRegression scene or reference image changes.

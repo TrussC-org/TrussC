@@ -47,9 +47,10 @@ LoadResult Loader::load(const fs::path& path) try {
 
     // This bundled tinyobjloader converts UTF-8 to wide paths for both
     // LoadObj and MaterialFileReader on Windows (including long paths).
+    // Triangulate faces, but do not synthesize white vertex colors.
     bool ok = tinyobj::LoadObj(&attrib, &shapes, &materials, &warn, &err,
                                pathToUtf8(objPath).c_str(),
-                               (pathToUtf8(baseDir) + "/").c_str());
+                               (pathToUtf8(baseDir) + "/").c_str(), true, false);
 
     // Preserve pending parser Warnings even when a later OBJ statement fails.
     if (!warn.empty()) {
@@ -82,170 +83,194 @@ LoadResult Loader::load(const fs::path& path) try {
 
     size_t skippedFaces = 0;
 
-    // Image's noexcept move can allocate. Reserve before constructing any
-    // group, then fill in place so neither insertion nor growth moves Images.
-    groups_.reserve(shapes.empty() ? 1 : shapes.size());
-    // Process each shape
-    for (auto& shape : shapes) {
-        // Bound (abi): Mesh exposes signed int vertex counts. Overflow rejects the model and is reported by the load result.
+    // Plan all material buckets before constructing Images: their noexcept
+    // moves can allocate, so groups_ must never grow after construction starts.
+    struct MaterialFaces {
+        int materialId;
+        vector<size_t> faces;
+    };
+    vector<vector<MaterialFaces>> shapeGroups(shapes.size());
+    size_t groupCount = 0;
+    for (size_t si = 0; si < shapes.size(); ++si) {
+        const auto& shape = shapes[si];
+        // Mesh exposes signed int counts; reject unrepresentable geometry.
         if (shape.mesh.indices.size() > static_cast<size_t>(INT_MAX))
             throw length_error("mesh indices exceed the Mesh index width");
-        // Bound (security): face counts must fit the parsed index table before reads. Overflow rejects the model and is reported by the load result.
+        // Validate face ranges before computing offsets or reading indices.
         size_t remainingIndices = shape.mesh.indices.size();
-        for (auto count : shape.mesh.num_face_vertices) {
+        unordered_map<int, size_t> buckets;
+        for (size_t f = 0; f < shape.mesh.num_face_vertices.size(); ++f) {
+            const auto count = shape.mesh.num_face_vertices[f];
             if (count > remainingIndices)
                 throw runtime_error("face count exceeds its index table");
             remainingIndices -= count;
+            int matId = f < shape.mesh.material_ids.size() ? shape.mesh.material_ids[f] : -1;
+            if (matId < 0 || static_cast<size_t>(matId) >= materials.size()) matId = -1;
+            auto [it, inserted] = buckets.emplace(matId, shapeGroups[si].size());
+            if (inserted) shapeGroups[si].push_back({matId, {}});
+            shapeGroups[si][it->second].faces.push_back(f);
         }
-        groups_.emplace_back();
-        auto& group = groups_.back();
-        group.name = shape.name;
+        if (shapeGroups[si].empty()) shapeGroups[si].push_back({-1, {}});
+        groupCount += shapeGroups[si].size();
+    }
+    groups_.reserve(groupCount ? groupCount : 1);
+    for (size_t si = 0; si < shapes.size(); ++si) {
+        auto& shape = shapes[si];
+        vector<size_t> faceOffsets;
+        size_t offset = 0;
+        for (auto count : shape.mesh.num_face_vertices) {
+            faceOffsets.push_back(offset);
+            offset += count;
+        }
+        for (const auto& bucket : shapeGroups[si]) {
+            groups_.emplace_back();
+            auto& group = groups_.back();
+            group.name = shape.name;
 
-        // Key: (vertex_index, normal_index, texcoord_index) -> unified index
-        struct IndexHash {
-            size_t operator()(const tuple<int,int,int>& t) const {
-                auto h1 = hash<int>{}(get<0>(t));
-                auto h2 = hash<int>{}(get<1>(t));
-                auto h3 = hash<int>{}(get<2>(t));
-                return h1 ^ (h2 << 16) ^ (h3 << 8);
-            }
-        };
-        unordered_map<tuple<int,int,int>, unsigned int, IndexHash> vertexMap;
+            // Key: (vertex_index, normal_index, texcoord_index) -> unified index
+            struct IndexHash {
+                size_t operator()(const tuple<int,int,int>& t) const {
+                    auto h1 = hash<int>{}(get<0>(t));
+                    auto h2 = hash<int>{}(get<1>(t));
+                    auto h3 = hash<int>{}(get<2>(t));
+                    return h1 ^ (h2 << 16) ^ (h3 << 8);
+                }
+            };
+            unordered_map<tuple<int,int,int>, unsigned int, IndexHash> vertexMap;
 
-        bool hasNormals = !attrib.normals.empty();
-        bool hasTexCoords = !attrib.texcoords.empty();
-        vector<bool> missingNormals;
+            bool hasNormals = !attrib.normals.empty();
+            bool hasTexCoords = !attrib.texcoords.empty();
+            vector<bool> missingNormals;
 
-        // Check each face index against the list it is read from.
-        const size_t numPositions = attrib.vertices.size() / 3;
-        const size_t numNormals = attrib.normals.size() / 3;
-        const size_t numTexCoords = attrib.texcoords.size() / 2;
-        auto indexInRange = [&](const tinyobj::index_t& idx) {
-            if (idx.vertex_index < 0 || static_cast<size_t>(idx.vertex_index) >= numPositions) {
-                return false;
-            }
-            if (hasNormals && idx.normal_index >= 0 &&
-                static_cast<size_t>(idx.normal_index) >= numNormals) {
-                return false;
-            }
-            if (hasTexCoords && idx.texcoord_index >= 0 &&
-                static_cast<size_t>(idx.texcoord_index) >= numTexCoords) {
-                return false;
-            }
-            return true;
-        };
+            // Check each face index against the list it is read from.
+            const size_t numPositions = attrib.vertices.size() / 3;
+            const size_t numNormals = attrib.normals.size() / 3;
+            const size_t numTexCoords = attrib.texcoords.size() / 2;
+            auto indexInRange = [&](const tinyobj::index_t& idx) {
+                if (idx.vertex_index < 0 || static_cast<size_t>(idx.vertex_index) >= numPositions) {
+                    return false;
+                }
+                if (hasNormals && idx.normal_index >= 0 &&
+                    static_cast<size_t>(idx.normal_index) >= numNormals) {
+                    return false;
+                }
+                if (hasTexCoords && idx.texcoord_index >= 0 &&
+                    static_cast<size_t>(idx.texcoord_index) >= numTexCoords) {
+                    return false;
+                }
+                return true;
+            };
 
-        size_t indexOffset = 0;
-        for (size_t f = 0; f < shape.mesh.num_face_vertices.size(); f++) {
-            int fv = shape.mesh.num_face_vertices[f];
+            for (size_t f : bucket.faces) {
+                const size_t indexOffset = faceOffsets[f];
+                int fv = shape.mesh.num_face_vertices[f];
 
-            // Skip a face with any index out of range
-            bool faceOk = true;
-            for (int v = 0; v < fv && faceOk; v++) {
-                faceOk = indexInRange(shape.mesh.indices[indexOffset + v]);
-            }
-            if (!faceOk) {
-                skippedFaces++;
-                indexOffset += fv;
-                continue;
-            }
+                // Skip a face with any index out of range
+                bool faceOk = true;
+                for (int v = 0; v < fv && faceOk; v++) {
+                    faceOk = indexInRange(shape.mesh.indices[indexOffset + v]);
+                }
+                if (!faceOk) {
+                    skippedFaces++;
+                    continue;
+                }
 
-            // Triangulate N-gon (fan triangulation)
-            for (int v = 1; v < fv - 1; v++) {
-                // Triangle: vertex 0, v, v+1
-                int triIndices[3] = {0, v, v + 1};
+                // Triangulate N-gon (fan triangulation)
+                for (int v = 1; v < fv - 1; v++) {
+                    // Triangle: vertex 0, v, v+1
+                    int triIndices[3] = {0, v, v + 1};
 
-                for (int ti = 0; ti < 3; ti++) {
-                    auto& idx = shape.mesh.indices[indexOffset + triIndices[ti]];
+                    for (int ti = 0; ti < 3; ti++) {
+                        auto& idx = shape.mesh.indices[indexOffset + triIndices[ti]];
 
-                    auto key = make_tuple(idx.vertex_index, idx.normal_index, idx.texcoord_index);
-                    auto it = vertexMap.find(key);
+                        auto key = make_tuple(idx.vertex_index, idx.normal_index, idx.texcoord_index);
+                        auto it = vertexMap.find(key);
 
-                    if (it != vertexMap.end()) {
-                        group.mesh.addIndex(it->second);
-                    } else {
-                        unsigned int newIdx = static_cast<unsigned int>(group.mesh.getNumVertices());
+                        if (it != vertexMap.end()) {
+                            group.mesh.addIndex(it->second);
+                        } else {
+                            unsigned int newIdx = static_cast<unsigned int>(group.mesh.getNumVertices());
 
-                        // Offsets are computed in size_t
-                        size_t vi = static_cast<size_t>(idx.vertex_index);
+                            // Offsets are computed in size_t
+                            size_t vi = static_cast<size_t>(idx.vertex_index);
 
-                        // Position
-                        float vx = attrib.vertices[3 * vi + 0];
-                        float vy = attrib.vertices[3 * vi + 1];
-                        float vz = attrib.vertices[3 * vi + 2];
-                        group.mesh.addVertex(vx, vy, vz);
+                            // Position
+                            float vx = attrib.vertices[3 * vi + 0];
+                            float vy = attrib.vertices[3 * vi + 1];
+                            float vz = attrib.vertices[3 * vi + 2];
+                            group.mesh.addVertex(vx, vy, vz);
 
-                        // Normal
-                        if (hasNormals && idx.normal_index >= 0) {
-                            size_t ni = static_cast<size_t>(idx.normal_index);
-                            float nx = attrib.normals[3 * ni + 0];
-                            float ny = attrib.normals[3 * ni + 1];
-                            float nz = attrib.normals[3 * ni + 2];
-                            group.mesh.addNormal(nx, ny, nz);
-                            missingNormals.push_back(false);
-                        } else if (hasNormals) {
-                            group.mesh.addNormal(0, 0, 0);
-                            missingNormals.push_back(true);
+                            // Normal
+                            if (hasNormals && idx.normal_index >= 0) {
+                                size_t ni = static_cast<size_t>(idx.normal_index);
+                                float nx = attrib.normals[3 * ni + 0];
+                                float ny = attrib.normals[3 * ni + 1];
+                                float nz = attrib.normals[3 * ni + 2];
+                                group.mesh.addNormal(nx, ny, nz);
+                                missingNormals.push_back(false);
+                            } else if (hasNormals) {
+                                group.mesh.addNormal(0, 0, 0);
+                                missingNormals.push_back(true);
+                            }
+
+                            // Texture coordinate
+                            if (hasTexCoords && idx.texcoord_index >= 0) {
+                                size_t ti = static_cast<size_t>(idx.texcoord_index);
+                                float u = attrib.texcoords[2 * ti + 0];
+                                float v_coord = attrib.texcoords[2 * ti + 1];
+                                // OBJ V=0 is bottom, TrussC V=0 is top
+                                group.mesh.addTexCoord(u, 1.0f - v_coord);
+                            } else if (hasTexCoords) {
+                                group.mesh.addTexCoord(0, 0);
+                            }
+
+                            // Vertex color (if present in OBJ)
+                            if (attrib.colors.size() > 3 * vi + 2) {
+                                float cr = attrib.colors[3 * vi + 0];
+                                float cg = attrib.colors[3 * vi + 1];
+                                float cb = attrib.colors[3 * vi + 2];
+                                group.mesh.addColor(cr, cg, cb, 1.0f);
+                            }
+
+                            vertexMap[key] = newIdx;
+                            group.mesh.addIndex(newIdx);
                         }
-
-                        // Texture coordinate
-                        if (hasTexCoords && idx.texcoord_index >= 0) {
-                            size_t ti = static_cast<size_t>(idx.texcoord_index);
-                            float u = attrib.texcoords[2 * ti + 0];
-                            float v_coord = attrib.texcoords[2 * ti + 1];
-                            // OBJ V=0 is bottom, TrussC V=0 is top
-                            group.mesh.addTexCoord(u, 1.0f - v_coord);
-                        } else if (hasTexCoords) {
-                            group.mesh.addTexCoord(0, 0);
-                        }
-
-                        // Vertex color (if present in OBJ)
-                        if (attrib.colors.size() > 3 * vi + 2) {
-                            float cr = attrib.colors[3 * vi + 0];
-                            float cg = attrib.colors[3 * vi + 1];
-                            float cb = attrib.colors[3 * vi + 2];
-                            group.mesh.addColor(cr, cg, cb, 1.0f);
-                        }
-
-                        vertexMap[key] = newIdx;
-                        group.mesh.addIndex(newIdx);
                     }
                 }
             }
 
-            indexOffset += fv;
-        }
+            // Each bucket retains its own material and diffuse texture.
+            {
+                int matId = bucket.materialId;
+                if (matId >= 0 && matId < static_cast<int>(materials.size())) {
+                    auto& mtl = materials[matId];
+                    group.materialName = mtl.name;
+                    // Convert Phong MTL params to PBR Material
+                    Color diffuse(mtl.diffuse[0], mtl.diffuse[1], mtl.diffuse[2], mtl.dissolve);
+                    Color specular(mtl.specular[0], mtl.specular[1], mtl.specular[2]);
+                    Color emissive(mtl.emission[0], mtl.emission[1], mtl.emission[2]);
+                    group.material = Material::fromPhong(diffuse, specular, mtl.shininess, emissive);
+                    if (mtl.dissolve < 1.0f) group.material.setAlphaMode(AlphaMode::Blend);
 
-        // Load material and texture from first material used by this shape
-        if (!shape.mesh.material_ids.empty()) {
-            int matId = shape.mesh.material_ids[0];
-            if (matId >= 0 && matId < static_cast<int>(materials.size())) {
-                auto& mtl = materials[matId];
-                // Convert Phong MTL params to PBR Material
-                Color diffuse(mtl.diffuse[0], mtl.diffuse[1], mtl.diffuse[2]);
-                Color specular(mtl.specular[0], mtl.specular[1], mtl.specular[2]);
-                Color emissive(mtl.emission[0], mtl.emission[1], mtl.emission[2]);
-                group.material = Material::fromPhong(diffuse, specular, mtl.shininess, emissive);
-
-                // Load diffuse texture
-                if (!texturePaths[matId].empty()) {
-                    if (group.texture.load(texturePaths[matId])) {
-                        group.hasTexture = true;
-                    } else {
-                        getLogger().log(LogLevel::Warning, "ObjLoader: failed to load texture: " +
-                                        tc::internal::pathToDisplayUtf8(texturePaths[matId]));
+                    // Load diffuse texture
+                    if (!texturePaths[matId].empty()) {
+                        if (group.texture.load(texturePaths[matId])) {
+                            group.hasTexture = true;
+                        } else {
+                            getLogger().log(LogLevel::Warning, "ObjLoader: failed to load texture: " +
+                                            tc::internal::pathToDisplayUtf8(texturePaths[matId]));
+                        }
                     }
                 }
             }
-        }
 
-        // Auto-compute normals if not present
-        if (!group.mesh.hasNormals() && group.mesh.hasIndices()) {
-            computeNormals(group.mesh);
-        } else if (find(missingNormals.begin(), missingNormals.end(), true) != missingNormals.end()) {
-            computeNormals(group.mesh, missingNormals);
+            // Auto-compute normals if not present
+            if (!group.mesh.hasNormals() && group.mesh.hasIndices()) {
+                computeNormals(group.mesh);
+            } else if (find(missingNormals.begin(), missingNormals.end(), true) != missingNormals.end()) {
+                computeNormals(group.mesh, missingNormals);
+            }
         }
-
     }
 
     if (skippedFaces > 0) {
@@ -264,6 +289,8 @@ LoadResult Loader::load(const fs::path& path) try {
         group.name = "default";
         for (size_t i = 0; i + 2 < attrib.vertices.size(); i += 3) {
             group.mesh.addVertex(attrib.vertices[i], attrib.vertices[i+1], attrib.vertices[i+2]);
+            if (i + 2 < attrib.colors.size())
+                group.mesh.addColor(attrib.colors[i], attrib.colors[i+1], attrib.colors[i+2], 1.0f);
         }
     }
 
@@ -286,6 +313,12 @@ LoadResult Loader::load(const fs::path& path) try {
 // =============================================================================
 
 Mesh Loader::toMesh() const {
+    if (!groups_.empty() && any_of(groups_.begin(), groups_.end(), [&](const Group& group) {
+            return group.materialName != groups_.front().materialName;
+        })) {
+        logWarning() << "ObjLoader::toMesh: merging multiple materials loses material assignments; "
+                        "use getGroups() to keep materials";
+    }
     Mesh merged;
     for (auto& group : groups_) {
         merged.append(group.mesh);

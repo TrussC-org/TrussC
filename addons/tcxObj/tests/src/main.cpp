@@ -168,6 +168,12 @@ static void testExporterSaves() {
 
     auto result = exporter.save(obj);
     check("export: baked material succeeds without Errors", result.ok() && errors == 0);
+    Loader bakedRoundTrip;
+    check("export: opaque baked MTL reloads with named material", bakedRoundTrip.load(obj).ok() &&
+          bakedRoundTrip.getNumGroups() == 1 && bakedRoundTrip.getGroups()[0].materialName == "mat_triangle" &&
+          bakedRoundTrip.getGroups()[0].material.getBaseColor().a == 1 &&
+          bakedRoundTrip.getGroups()[0].material.getAlphaMode() == AlphaMode::Opaque &&
+          bakedRoundTrip.getGroups()[0].hasTexture && !bakedRoundTrip.getGroups()[0].mesh.hasColors());
     const auto previousObj = readFile(obj);
     const auto previousMtl = readFile(mtl);
     const auto previousPng = readFile(png);
@@ -237,6 +243,10 @@ static void testExporterSaves() {
     geometryOnly.addMesh(mesh);
     const auto geometryPath = g_dir / "geometry.obj";
     check("export: geometry without material succeeds", geometryOnly.save(geometryPath).ok());
+    Loader rgbRoundTrip;
+    check("export: VertexRGB reloads authored colors", rgbRoundTrip.load(geometryPath).ok() &&
+          rgbRoundTrip.getGroups()[0].mesh.getColors().size() == 3 &&
+          rgbRoundTrip.getGroups()[0].mesh.getColors()[0].r == 1);
     check("export: geometry without material leaves no MTL or temporary",
           !fs::exists(g_dir / "geometry.mtl") && !fs::exists(tempPath(geometryPath)));
 }
@@ -560,6 +570,76 @@ static int runTests() {
         setDataPathRoot(oldRoot);
     }
 
+    // Material buckets keep first-use order, shape names, and every face.
+    {
+        Pixels swatch;
+        swatch.allocate(1, 1, 4);
+        swatch.setColor(0, 0, Color(1, 0, 0));
+        check("materials: red texture fixture", swatch.save(g_dir / "red.png").ok());
+        swatch.setColor(0, 0, Color(0, 1, 0));
+        check("materials: green texture fixture", swatch.save(g_dir / "green.png").ok());
+        ofstream(g_dir / "materials.mtl") <<
+            "newmtl glass\nKd 1 0 0\nd 0.25\nmap_Kd red.png\n"
+            "newmtl smoke\nKd 0 1 0\nTr 0.3\nmap_Kd green.png\n"
+            "newmtl solid\nKd 0 0 1\n";
+        Loader loader;
+        check("materials: load", loader.load(writeObj("mtllib materials.mtl\no chair\n" + TRI_V +
+              "f 1 2 3\nusemtl smoke\nf 1 2 3\nusemtl glass\nf 1 2 3\n"
+              "usemtl smoke\nf 3 2 1\nf 1 2 99\nusemtl solid\nf 1 2 3\ng leg\nf 1 2 3\n")).ok());
+        const auto& groups = loader.getGroups();
+        check("materials: four buckets in chair and one in leg", groups.size() == 5);
+        if (groups.size() == 5) {
+            check("materials: first-use order and original shape names",
+                  groups[0].name == "chair" && groups[1].name == "chair" &&
+                  groups[2].name == "chair" && groups[3].name == "chair" && groups[4].name == "leg" &&
+                  groups[0].materialName.empty() && groups[1].materialName == "smoke" &&
+                  groups[2].materialName == "glass" && groups[3].materialName == "solid" &&
+                  groups[4].materialName == "solid");
+            check("materials: repeated material combines faces",
+                  groups[0].mesh.getNumIndices() == 3 && groups[1].mesh.getNumIndices() == 6 &&
+                  groups[2].mesh.getNumIndices() == 3 && groups[3].mesh.getNumIndices() == 3 &&
+                  groups[4].mesh.getNumIndices() == 3);
+            check("materials: each bucket keeps its own texture",
+                  !groups[0].hasTexture && groups[1].hasTexture && groups[2].hasTexture &&
+                  groups[1].texture.getColor(0, 0).g == 1 && groups[2].texture.getColor(0, 0).r == 1 &&
+                  !groups[3].hasTexture);
+            check("materials: d and Tr alpha use Blend; default stays Opaque",
+                  fabs(groups[1].material.getBaseColor().a - 0.7f) < 1e-5f &&
+                  fabs(groups[2].material.getBaseColor().a - 0.25f) < 1e-5f &&
+                  groups[1].material.getAlphaMode() == AlphaMode::Blend &&
+                  groups[2].material.getAlphaMode() == AlphaMode::Blend &&
+                  groups[3].material.getBaseColor().a == 1 &&
+                  groups[3].material.getAlphaMode() == AlphaMode::Opaque);
+        }
+        int warnings = 0;
+        auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Warning && e.message.find("getGroups()") != string::npos) ++warnings;
+        });
+        check("materials: toMesh keeps all triangles", loader.toMesh().getNumIndices() == 18);
+        loader.toMesh();
+        check("materials: toMesh warns on each call", warnings == 2);
+        check("materials: single material across shapes loads", loader.load(writeObj(
+              "mtllib materials.mtl\n" + TRI_V + "usemtl solid\no a\nf 1 2 3\no b\nf 1 2 3\n")).ok());
+        loader.toMesh();
+        check("materials: same material across shapes does not warn", warnings == 2);
+        check("materials: reload without materials", loader.load(writeObj(TRI_V + "f 1 2 3\n")).ok());
+        loader.toMesh();
+        loader.clear();
+        check("materials: clearing removes merged geometry", loader.toMesh().getNumVertices() == 0);
+        check("materials: unassigned and empty meshes do not warn", warnings == 2);
+    }
+    {
+        auto plain = loadObjText(TRI_V + "f 1 2 3\n");
+        auto colored = loadObjText("v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3\n");
+        check("colors: absent colors stay absent", plain.ok && !plain.mesh.hasColors());
+        check("colors: authored RGB stays aligned", colored.ok && colored.mesh.getColors().size() == 3 &&
+              colored.mesh.getColors()[0].r == 1 && colored.mesh.getColors()[1].g == 1 &&
+              colored.mesh.getColors()[2].b == 1);
+        auto points = loadObjText("v 0 0 0 0.2 0.3 0.4\n");
+        check("colors: point-only RGB survives", points.ok && points.mesh.getColors().size() == 1 &&
+              fabs(points.mesh.getColors()[0].r - 0.2f) < 1e-5f);
+    }
+
     // ----- valid faces load as before -----------------------------------------
     {
         auto r = loadObjText(TRI_V + "f 1 2 3\n");
@@ -844,6 +924,30 @@ static int runTests() {
         for (const auto& n : r.mesh.getNormals()) fallback = fallback && vecNear(n, 0, 0, 1);
         check("opposite faces: canceling sums keep fallback normal", fallback);
     }
+
+#ifdef TCX_OBJ_TEST_GPU
+    {
+        const string positions = "v 0 0 0\nv 32 0 0\nv 0 32 0\nf 1 2 3\n";
+        auto plain = loadObjText(positions);
+        auto colored = loadObjText("v 0 0 0 0 1 0\nv 32 0 0 0 1 0\nv 0 32 0 0 1 0\nf 1 2 3\n");
+        setDefaultScreenFov(0);
+        Fbo target;
+        target.allocate(64, 32);
+        target.begin(0, 0, 0, 1);
+        clearMaterial();
+        setColor(1, 0, 0);
+        plain.mesh.draw();
+        pushMatrix(); translate(32, 0); colored.mesh.draw(); popMatrix();
+        target.end();
+        Pixels pixels;
+        bool read = target.readPixels(pixels);
+        check("colors: unlit setColor red pixel", read && pixels.getColor(8, 8).r == 1 &&
+              pixels.getColor(8, 8).g == 0 && pixels.getColor(8, 8).b == 0);
+        check("colors: authored green overrides setColor pixel", read && pixels.getColor(40, 8).r == 0 &&
+              pixels.getColor(40, 8).g == 1 && pixels.getColor(40, 8).b == 0);
+        setColor(1, 1, 1);
+    }
+#endif
 
 #ifdef TCX_OBJ_TEST_GPU
     {
