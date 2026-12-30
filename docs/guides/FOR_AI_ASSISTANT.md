@@ -427,16 +427,29 @@ Path glyph = font.getGlyphPath(U'あ');                // em-normalized
 expand to the right name per platform, so the same source compiles on
 macOS / Windows / Linux without bundling font files.
 ```cpp
+// tcApp.h (inside class tcApp : public App)
 Font font;
-font.load(TC_FONT_SANS_JA, 24);          // HiraginoSans-W3 / Yu Gothic / Noto Sans JP
-font.load("HiraginoSans-W3", 24);        // Direct PostScript name (macOS)
 
-string path = systemFontPath("Helvetica");   // -> "/System/Library/Fonts/..." or ""
-auto names = listSystemFonts();              // all installed font names
+// tcApp.cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+}
 ```
+The first face containing a glyph supplies it. `addFallback` accepts the same
+file/name/Web URL inputs as `load`, at the main font's size. On Web, fallbacks
+arrive asynchronously while the main face remains usable. Reloading the main
+face clears fallbacks. Default line metrics provisionally use the largest values
+across loaded faces (deepest descent), pending owner review.
+
 Available macros: `TC_FONT_SANS`, `TC_FONT_SERIF`, `TC_FONT_MONO`,
 `TC_FONT_SANS_JA`, `TC_FONT_SERIF_JA`. Backends: CoreText (macOS/iOS),
-DirectWrite (Windows), fontconfig (Linux). Web falls back to a Noto CDN URL.
+DirectWrite (Windows), fontconfig (Linux). Web resolves the macro names through a pinned Noto CDN table. Japanese names load Latin first and Japanese as a fallback, so the macro alone covers both. Named Web fonts become ready only after all their files finish; a later-file failure logs an error and retains successful files. An explicit `addFallback(URL)` remains asynchronous: glyphs unique to it are missing until it arrives, including in measurements and outlines. Unknown Web names report that system fonts are unavailable; use a macro or a file/URL:
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS_JA, 24);
+}
+```
 
 ### Why is my small text blurry, and how do I sharpen it?
 
@@ -4037,6 +4050,7 @@ FileWriter & FileWriter::writeLine(const std::string & text = std::string(""))  
 ### Font — Provides TrueType font rendering and text layout.
 
 ```cpp
+LoadResult Font::addFallback(const fs::path & nameOrPath, int faceIndex = 0)  // Adds a fallback face at the main font's size.
 Vec2 Font::calcAlignOffset(const std::string & text, Direction h, Direction v) const  // Calculate a text alignment offset.
 void Font::clearAtlas()  // Clears the font's cached glyphs and atlas pages.
 void Font::compactAtlas()  // Schedules a merge of frozen font atlas pages.

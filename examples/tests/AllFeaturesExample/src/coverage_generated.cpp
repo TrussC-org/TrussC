@@ -1862,6 +1862,7 @@ struct Cover_Font : af::Scope<Font> {
     ~Cover_Font(); // Never instantiated.
     static void run() {
         (void)Font();
+        (void)af::val<Font>().addFallback(af::val<const fs::path>(), af::val<int>());
         (void)af::val<Font>().clearAtlas();
         (void)af::val<Font>().compactAtlas();
         (void)af::val<const Font>().drawString(af::val<const std::string>(), af::val<float>(), af::val<float>());

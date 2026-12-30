@@ -21,7 +21,8 @@ EM_JS(void, startFontStream, (const char* url, void* request, unsigned timeout, 
         let buffer = 0, size = 0, status = 0;
         try {
             const response = await fetch(address, {signal: entry.controller.signal});
-            if (!response.ok || !response.body) throw new Error('font fetch failed');
+            if (!response.ok) { status = response.status; throw new Error('font fetch failed'); }
+            if (!response.body) throw new Error('font fetch has no body');
             const length = response.headers.get('Content-Length');
             if (length !== null && Number(length) > limit) {
                 status = -1; await response.body.cancel(); throw new Error('font limit');
@@ -97,15 +98,16 @@ void finishFontStream(BoundedFontFetch* request, char* data, size_t size, int st
     request->status = status;
     // Completion detaches AsyncState::fetch and owns the callback holder.
     // Defer close/delete until it returns, then log with no live owner edge.
-    const bool warn = status == -1 && rejectedFontFetches++ == 0;
+    const bool rejected = status == -1;
+    if (rejected) ++rejectedFontFetches;
     auto complete = request->complete;
     request->complete = nullptr;
     request->completing = true;
     if (complete) complete(request, status >= 200 && status < 300);
     request->completing = false;
     if (request->closePending) closeBoundedFontFetch(request);
-    if (warn) {
-        logWarning("Font") << "URL font rejected: capacity " << fontFetchByteLimit
+    if (rejected) {
+        logError("Font") << "URL font rejected: capacity " << fontFetchByteLimit
             << ", needed at least " << fontFetchByteLimit + 1 << " bytes (one whole fetch lost)";
     }
 }

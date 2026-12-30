@@ -11709,23 +11709,81 @@ void tcApp::draw() {
 }
 '''
 
+["Font::addFallback"]
+keywords = ["font", "fallback", "Japanese", "Unicode"]
+description.en = "Adds a fallback face at the main font's size."
+description.ja = "メインフォントと同じサイズのフォールバック書体を追加します。"
+description.ko = "주 폰트와 같은 크기의 대체 서체를 추가합니다."
+details.en = '''
+- Call after loading the main font, using a file path, font name, or Web URL. `faceIndex` selects a collection face just as in `load`. Native URL loading returns `UnsupportedFormat`.
+```cpp
+void tcApp::setup() {
+    font.addFallback(TC_FONT_SANS_JA);
+}
+```
+- The main face is searched first, then fallbacks in insertion order. A missing glyph uses the main face's missing-glyph shape if no face contains it. Drawing, measurement, wrapping, outlines, and GlyphBatch use the same selection. No kerning is applied between faces. Vertical placement uses the supplying face's metrics.
+- Each file keeps its existing shared atlas cache. Memory, page, and loaded-glyph counts include all loaded faces, counting a shared cache entry once. `getAtlas` walks those pages in face order. Atlas clearing and compaction apply to every loaded face.
+- On Web, URLs and known names start bounded asynchronous loads. A successful return means the request was accepted; the main font stays usable while fallbacks arrive. Glyphs present only in an explicit URL fallback are missing until it arrives, including during measurement, wrapping, and outline creation. Loading a `TC_FONT_*` name waits for its whole file set and has no such gap. Files load synchronously. Each downloaded file has the same streaming size checks as `load`. Reloading the main font clears its fallback list; destroying the last owning Font safely cancels pending fallback loads.
+- Calls before any main load fail. Calls during `loadAsync` queue until the main font commits and use its new size/DPI. Repeating the same resolved face (including the main face or a pending/failed Web request) succeeds without adding entries or fetching again; reload the main font to retry a failed Web request. `clearAtlas` keeps fallback faces and their pending fetches; reloading drops the list. Copies/moves preserve pending fallback fetches; a shared fetch is canceled when its last owner is released.
+- Provisionally, default line height and ascent use the largest values over loaded faces; descent uses the deepest value. The values do not depend on the text and may change as Web fallbacks arrive. Explicit line-height settings still apply. The metric policy is pending owner review.
+'''
+details.ja = '''
+- メインフォントの読み込み後に、ファイルパス、フォント名、Web の URL を指定します。`faceIndex` は `load` と同様にコレクション内の書体を選びます。ネイティブ環境の URL 読み込みは `UnsupportedFormat` を返します。
+```cpp
+void tcApp::setup() {
+    font.addFallback(TC_FONT_SANS_JA);
+}
+```
+- メイン書体、追加順のフォールバックの順に検索します。どの書体にもない文字はメイン書体の欠落グリフになります。描画、計測、折り返し、輪郭、GlyphBatch は同じ選択を使います。書体間のカーニングは行いません。縦書きの配置は文字を供給する書体のメトリクスを使います。
+- 各ファイルは既存の共有アトラスキャッシュを使います。メモリ、ページ数、読み込み済みグリフ数は全書体を含み、同じキャッシュ項目は一度だけ数えます。`getAtlas` は書体順にページを参照します。アトラスのクリアと結合は全読み込み済み書体に適用します。
+- Web の URL と既知の名前は、サイズ制限付きの非同期読み込みを開始します。戻り値の成功は要求の受理を示し、フォールバックを待つ間もメイン書体を使えます。明示的な URL フォールバックにしかないグリフは到着まで欠落し、計測、折り返し、輪郭生成も影響を受けます。`TC_FONT_*` 名の読み込みは全ファイルを待つため、この空白期間はありません。ファイルは同期読み込みです。各ダウンロードには `load` と同じストリーミングのサイズ検査を適用します。メイン書体の再読み込みはフォールバック一覧を解除し、Font の破棄は処理中のフォールバック読み込みを安全にキャンセルします。
+- メイン書体の読み込み前は失敗し、`loadAsync` 中は完了まで保留して新しいサイズと DPI を使います。同じ解決済み書体の再追加は成功扱いで重複しません。失敗した Web 要求の再試行にはメイン書体を再読み込みします。`clearAtlas` はフォールバックと処理中の取得を保持し、再読み込みは一覧を解除します。コピーとムーブは処理中のフォールバック取得を保持し、最後の所有者の解放でキャンセルします。
+- 暫定で、既定の行の高さとアセントは読み込み済み書体の最大値、ディセントは最も深い値を使います。文字列には依存せず、Web のフォールバック到着時には変化する場合があります。明示的な行の高さの設定は引き続き有効です。メトリクスの規則はオーナーの確認待ちです。
+'''
+details.ko = '''
+- 주 폰트를 로드한 뒤 파일 경로, 폰트 이름 또는 Web URL을 지정합니다. `faceIndex`는 `load`와 같이 컬렉션 안의 서체를 선택합니다. 네이티브 URL 로드는 `UnsupportedFormat`을 반환합니다.
+```cpp
+void tcApp::setup() {
+    font.addFallback(TC_FONT_SANS_JA);
+}
+```
+- 주 서체를 먼저 찾고 추가 순서대로 대체 서체를 찾습니다. 모든 서체에 없는 문자는 주 서체의 누락 글리프를 사용합니다. 그리기, 측정, 줄바꿈, 윤곽선 및 GlyphBatch는 같은 선택을 사용합니다. 서체 사이에 커닝을 적용하지 않습니다. 세로 배치는 글리프를 제공하는 서체의 메트릭을 사용합니다.
+- 각 파일은 기존 공유 아틀라스 캐시를 유지합니다. 메모리, 페이지 및 로드된 글리프 수는 모든 로드된 서체를 포함하며 같은 캐시 항목은 한 번만 셉니다. `getAtlas`는 서체 순서대로 페이지를 참조합니다. 아틀라스 지우기와 병합은 모든 로드된 서체에 적용됩니다.
+- Web URL과 알려진 이름은 크기가 제한된 비동기 로드를 시작합니다. 성공 반환은 요청이 수락되었음을 뜻하며 대체 서체를 기다리는 동안 주 폰트를 사용할 수 있습니다. 명시적 URL 대체 서체에만 있는 글리프는 도착 전까지 누락되며 측정, 줄바꿈, 윤곽선 생성에도 영향을 줍니다. `TC_FONT_*` 이름 로드는 전체 파일을 기다리므로 이런 공백이 없습니다. 파일은 동기적으로 로드됩니다. 각 다운로드에는 `load`와 같은 스트리밍 크기 검사를 적용합니다. 주 폰트를 다시 로드하면 대체 목록을 지우고 Font를 소멸하면 진행 중인 대체 로드를 안전하게 취소합니다.
+- 주 폰트 로드 전에는 실패하고 `loadAsync` 중에는 완료까지 대기하여 새 크기와 DPI를 사용합니다. 같은 해석된 서체의 반복 추가는 중복 없이 성공합니다. 실패한 Web 요청은 주 폰트를 다시 로드하여 재시도합니다. `clearAtlas`는 대체 서체와 진행 중인 요청을 유지하며 다시 로드하면 목록을 지웁니다. 복사와 이동은 진행 중인 대체 요청을 유지하고 마지막 소유자가 해제되면 취소합니다.
+- 잠정적으로 기본 줄 높이와 어센트는 로드된 서체의 최댓값을, 디센트는 가장 깊은 값을 사용합니다. 텍스트 내용에는 의존하지 않으며 Web 대체 서체가 도착하면 바뀔 수 있습니다. 명시적 줄 높이 설정은 계속 적용됩니다. 메트릭 규칙은 소유자 검토를 기다립니다.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Font font;
+
+// tcApp.cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+}
+'''
+
 ["Font::clearAtlas"]
 description.en = "Clears the font's cached glyphs and atlas pages."
 description.ja = "フォントのキャッシュ済みグリフとアトラスページを消去する。"
 description.ko = "폰트의 캐시된 글리프와 아틀라스 페이지를 지운다."
 details.en = '''
+- Includes all loaded fallback faces; a shared cache entry is counted or cleared once. See `Font::addFallback`.
 - Preserves the loaded font data and metrics, clears cached glyphs, and replaces the atlas pages with one empty 256 × 256 page when a font is loaded.
 - Glyphs are rasterized again when next needed by drawing, layout, or measurement; GPU resource destruction is deferred so previously queued text can finish drawing.
 - Also cancels this Font's pending asynchronous load without delivering its completion event.
 - Other fonts sharing this atlas are affected; see `Font::getMemoryUsage` for sharing rules and `Font::drawString` for thread rules.
 '''
 details.ja = '''
+- 読み込み済みの全フォールバック書体を含み、同じ共有キャッシュ項目は一度だけ集計またはクリアします。`Font::addFallback` を参照してください。
 - 読み込んだフォントデータとメトリクスを保持したまま、キャッシュ済みグリフを消去します。フォントが読み込み済みの場合、アトラスページは空の 256 × 256 ページ 1 枚に置き換わります。
 - 次の描画、配置、計測で必要になったグリフを再ラスタライズします。すでに描画キューに入ったテキストを描画できるよう、GPU リソースの破棄は遅延されます。
 - この Font で進行中の非同期読み込みもキャンセルし、その完了イベントは通知しません。
 - 同じアトラスを共有する他のフォントにも影響します。共有の扱いは `Font::getMemoryUsage`、スレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 로드된 모든 대체 서체를 포함하며 같은 공유 캐시 항목은 한 번만 계산하거나 지웁니다. `Font::addFallback`을 참조하세요.
 - 로드된 폰트 데이터와 메트릭은 유지하면서 캐시된 글리프를 지웁니다. 폰트가 로드되어 있으면 아틀라스 페이지를 빈 256 × 256 페이지 하나로 교체합니다.
 - 이후 그리기, 배치 또는 측정에 필요한 글리프를 다시 래스터화합니다. 이미 대기 중인 텍스트 그리기를 완료할 수 있도록 GPU 리소스 해제를 지연합니다.
 - 이 Font에서 진행 중인 비동기 로드도 취소하며 완료 이벤트를 전달하지 않습니다.
@@ -11900,14 +11958,17 @@ description.en = "Returns the font's ascent above the baseline."
 description.ja = "ベースラインより上側のアセントを返す。"
 description.ko = "기준선 위쪽의 어센트를 반환한다."
 details.en = '''
+- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
 - Returns the font's ascent metric scaled for the loaded size, or zero when no font is loaded.
 - `setLineHeight` and grid fitting do not change this metric; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
+- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
 - 読み込みサイズに合わせて拡大縮小したフォントのアセントを返します。フォントが未読み込みの場合は 0 を返します。
 - `setLineHeight` やグリッドフィットはこのメトリクスを変更しません。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
 - 로드한 크기에 맞게 조정된 폰트의 어센트 메트릭을 반환합니다. 폰트가 로드되지 않았으면 0을 반환합니다.
 - `setLineHeight`와 그리드 맞춤은 이 메트릭을 변경하지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
 '''
@@ -11917,14 +11978,17 @@ description.en = "Returns the number of atlas pages."
 description.ja = "アトラスページ数を返す。"
 description.ko = "아틀라스 페이지 수를 반환한다."
 details.en = '''
+- Includes all loaded fallback faces; a shared cache entry is counted or cleared once. See `Font::addFallback`.
 - Returns the current page count as `size_t`, or zero when no font is loaded; a newly created atlas starts with one page, while a cache hit retains the existing page count.
 - `clearAtlas` resets a loaded atlas to one empty page. See `Font::getMemoryUsage` for atlas sharing and `Font::drawString` for thread rules.
 '''
 details.ja = '''
+- 読み込み済みの全フォールバック書体を含み、同じ共有キャッシュ項目は一度だけ集計またはクリアします。`Font::addFallback` を参照してください。
 - 現在のページ数を `size_t` で返します。フォントが未読み込みの場合は 0 です。新しく作成されたアトラスは 1 ページから始まり、キャッシュにあるアトラスを再利用する場合は既存のページ数を保持します。
 - `clearAtlas` は読み込み済みのアトラスを空の 1 ページに戻します。アトラスの共有は `Font::getMemoryUsage`、スレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 로드된 모든 대체 서체를 포함하며 같은 공유 캐시 항목은 한 번만 계산하거나 지웁니다. `Font::addFallback`을 참조하세요.
 - 현재 페이지 수를 `size_t`로 반환합니다. 폰트가 로드되지 않았으면 0을 반환하며, 새로 생성된 아틀라스는 한 페이지로 시작하고, 캐시된 아틀라스를 재사용하면 기존 페이지 수를 유지합니다.
 - `clearAtlas`는 로드된 아틀라스를 빈 페이지 하나로 초기화합니다. 아틀라스 공유는 `Font::getMemoryUsage`, 스레드 규칙은 `Font::drawString`을 참조하세요.
 '''
@@ -11980,14 +12044,17 @@ description.en = "Returns the font's default line height."
 description.ja = "フォントの既定の行の高さを返す。"
 description.ko = "폰트의 기본 줄 높이를 반환한다."
 details.en = '''
+- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
 - Returns the scaled font metrics `ascent - descent + lineGap`, or zero when no font is loaded.
 - This value is unaffected by `setLineHeight`, `setLineHeightEm`, or grid fitting; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
+- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
 - フォントのメトリクス `ascent - descent + lineGap` を拡大縮小した値を返します。フォントが未読み込みの場合は 0 です。
 - `setLineHeight`、`setLineHeightEm`、グリッドフィットの影響は受けません。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
 - 폰트 메트릭 `ascent - descent + lineGap`을 크기에 맞게 조정한 값을 반환합니다. 폰트가 로드되지 않았으면 0입니다.
 - `setLineHeight`, `setLineHeightEm` 및 그리드 맞춤의 영향을 받지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
 '''
@@ -11998,14 +12065,17 @@ description.en = "Returns the font's descent below the baseline."
 description.ja = "ベースラインより下側のディセントを返す。"
 description.ko = "기준선 아래쪽의 디센트를 반환한다."
 details.en = '''
+- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
 - Returns the font's signed descent metric scaled for the loaded size, normally a negative value, or zero when no font is loaded.
 - `setLineHeight` and grid fitting do not change this metric; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
+- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
 - 読み込みサイズに合わせて拡大縮小した、符号付きのディセントを返します。通常は負の値で、フォントが未読み込みの場合は 0 です。
 - `setLineHeight` やグリッドフィットはこのメトリクスを変更しません。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
 - 로드한 크기에 맞게 조정된 부호 있는 디센트 메트릭을 반환합니다. 일반적으로 음수이며 폰트가 로드되지 않았으면 0입니다.
 - `setLineHeight`와 그리드 맞춤은 이 메트릭을 변경하지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
 '''
@@ -12116,16 +12186,19 @@ description.en = "Returns the current line spacing."
 description.ja = "現在の行送りを返す。"
 description.ko = "현재 줄 간격을 반환한다."
 details.en = '''
+- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
 - Returns the effective spacing in logical pixels: a positive pixel setting, or the current `getDefaultLineHeight()` multiplied by the stored positive em setting; otherwise returns the default.
 - A positive pixel setting is returned even when no font is loaded; an em setting needs a loaded font and returns zero until then. See `Font::setLineHeightEm` for usage.
 - Controls row spacing in horizontal writing and column spacing in vertical writing; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
+- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
 - 実際に使う間隔を論理ピクセル単位で返します。正のピクセル指定値、または現在の `getDefaultLineHeight()` に保存済みの正の倍率を掛けた値です。それ以外は既定値を返します。
 - 正のピクセル指定値はフォント未読み込みでも返します。倍率指定では読み込み済みフォントが必要で、それまでは 0 を返します。使用例は `Font::setLineHeightEm` を参照してください。
 - 横書きでは行の間隔、縦書きでは列の間隔を制御します。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
 - 실제 간격을 논리 픽셀 단위로 반환합니다. 양수인 픽셀 설정값 또는 현재 `getDefaultLineHeight()`에 저장된 양수 배수를 곱한 값이며, 그 외에는 기본값을 반환합니다.
 - 양수인 픽셀 설정값은 폰트가 로드되지 않았어도 반환합니다. 배수 설정에는 로드된 폰트가 필요하며 그때까지 0을 반환합니다. 사용 예는 `Font::setLineHeightEm`를 참조하세요.
 - 가로쓰기에서는 행 간격, 세로쓰기에서는 열 간격을 제어합니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
@@ -12142,16 +12215,19 @@ description.en = "Returns the number of cached glyph entries."
 description.ja = "キャッシュされたグリフ項目数を返す。"
 description.ko = "캐시된 글리프 항목 수를 반환한다."
 details.en = '''
+- Includes all loaded fallback faces; a shared cache entry is counted or cleared once. See `Font::addFallback`.
 - Returns the number of cached codepoint entries as `size_t`, or zero when no font is loaded; this is not the number of glyphs available in the font.
 - Includes entries for spaces and failed glyph rasterizations. `clearAtlas` resets the count to zero.
 - The count belongs to the shared atlas; see `Font::getMemoryUsage` for sharing rules and `Font::drawString` for thread rules.
 '''
 details.ja = '''
+- 読み込み済みの全フォールバック書体を含み、同じ共有キャッシュ項目は一度だけ集計またはクリアします。`Font::addFallback` を参照してください。
 - キャッシュされたコードポイントの項目数を `size_t` で返します。フォントが未読み込みの場合は 0 です。フォントが収録するグリフの総数ではありません。
 - スペースやラスタライズに失敗したグリフの項目も含みます。`clearAtlas` で 0 に戻ります。
 - この数は共有アトラスに属します。共有の扱いは `Font::getMemoryUsage`、スレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 로드된 모든 대체 서체를 포함하며 같은 공유 캐시 항목은 한 번만 계산하거나 지웁니다. `Font::addFallback`을 참조하세요.
 - 캐시된 코드 포인트 항목 수를 `size_t`로 반환합니다. 폰트가 로드되지 않았으면 0입니다. 폰트에 포함된 전체 글리프 수는 아닙니다.
 - 공백과 글리프 래스터화에 실패한 항목도 포함합니다. `clearAtlas`는 개수를 0으로 초기화합니다.
 - 이 개수는 공유 아틀라스에 속합니다. 공유 규칙은 `Font::getMemoryUsage`, 스레드 규칙은 `Font::drawString`을 참조하세요.
@@ -12183,16 +12259,19 @@ description.en = "Returns the CPU atlas pixel storage size."
 description.ja = "CPU 上のアトラス画素データのサイズを返す。"
 description.ko = "CPU 아틀라스 픽셀 데이터의 크기를 반환한다."
 details.en = '''
+- Includes all loaded fallback faces; a shared cache entry is counted or cleared once. See `Font::addFallback`.
 - Returns a `size_t` byte count equal to the sum of each atlas page's width × height, including unused texels, at one byte per texel; returns zero when no font is loaded.
 - Counts CPU pixel data only, excluding font-file bytes, glyph metadata, GPU textures, mipmaps, and deferred GPU resources; it is not total font memory or total GPU memory.
 - Copies and fonts with the same resolved font path, face index, physical raster size, oversampling, and mipmap setting share an atlas, so their counts overlap and `clearAtlas` affects all sharers. See `Font::drawString` for thread rules.
 '''
 details.ja = '''
+- 読み込み済みの全フォールバック書体を含み、同じ共有キャッシュ項目は一度だけ集計またはクリアします。`Font::addFallback` を参照してください。
 - 各アトラスページの幅 × 高さを合計したバイト数を `size_t` で返します。未使用のテクセルも含み、1 テクセルあたり 1 バイトです。フォントが未読み込みの場合は 0 を返します。
 - CPU の画素データだけを数え、フォントファイルのデータ、グリフ情報、GPU テクスチャ、ミップマップ、破棄待ちの GPU リソースは含みません。フォント全体や GPU 全体のメモリ使用量ではありません。
 - コピーした Font や、解決済みフォントパス、フェイス番号、物理ラスタライズサイズ、オーバーサンプリング、ミップマップ設定が同じフォントはアトラスを共有します。そのため使用量は重複し、`clearAtlas` は共有するすべての Font に影響します。スレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
+- 로드된 모든 대체 서체를 포함하며 같은 공유 캐시 항목은 한 번만 계산하거나 지웁니다. `Font::addFallback`을 참조하세요.
 - 각 아틀라스 페이지의 너비 × 높이를 합산한 바이트 수를 `size_t`로 반환합니다. 사용하지 않는 텍셀도 포함하며 텍셀당 1바이트입니다. 폰트가 로드되지 않았으면 0을 반환합니다.
 - CPU 픽셀 데이터만 집계하며 폰트 파일 데이터, 글리프 메타데이터, GPU 텍스처, 밉맵 및 해제 대기 중인 GPU 리소스는 포함하지 않습니다. 폰트 전체나 GPU 전체의 메모리 사용량은 아닙니다.
 - 복사한 Font와 해석된 폰트 경로, 페이스 인덱스, 물리 래스터 크기, 오버샘플링 및 밉맵 설정이 같은 폰트는 아틀라스를 공유합니다. 따라서 사용량이 중복되며 `clearAtlas`는 공유하는 모든 Font에 영향을 줍니다. 스레드 규칙은 `Font::drawString`을 참조하세요.
@@ -12355,16 +12434,16 @@ description.en = "Returns whether the font is loaded."
 description.ja = "フォントが読み込み済みかを返す。"
 description.ko = "폰트가 로드되었는지 반환한다."
 details.en = '''
-- Returns `true` when this font holds an atlas manager, and `false` otherwise; glyphs and GPU textures need not have been generated yet.
-- During `loadAsync()`, this reports the currently committed font, not whether loading is in progress.
+- Returns `true` when this font holds an atlas manager and its named Web set has finished, and `false` otherwise; glyphs and GPU textures need not have been generated yet.
+- During ordinary `loadAsync()`, this reports the currently committed font. A named Web set reports `false` until every file finishes; see `Font::load`.
 '''
 details.ja = '''
-- このフォントがアトラス管理オブジェクトを保持していれば `true`、それ以外は `false` を返します。グリフや GPU テクスチャがまだ生成されていない場合もあります。
-- `loadAsync()` の実行中は、読み込みの進行状況ではなく、現在反映されているフォントの状態を返します。
+- アトラス管理オブジェクトを保持し、名前で指定した Web の全ファイルの処理が終わっていれば `true`、それ以外は `false` を返します。グリフや GPU テクスチャがまだ生成されていない場合もあります。
+- 通常の `loadAsync()` 中は現在反映されているフォントの状態を返します。Web の名前では全ファイルの処理まで `false` です。`Font::load` を参照してください。
 '''
 details.ko = '''
-- 이 폰트가 아틀라스 관리 객체를 보유하면 `true`, 그렇지 않으면 `false`를 반환합니다. 글리프나 GPU 텍스처는 아직 생성되지 않았을 수 있습니다.
-- `loadAsync()` 실행 중에는 로드 진행 상태가 아니라 현재 적용된 폰트의 상태를 반환합니다.
+- 아틀라스 관리 객체를 보유하고 이름으로 지정한 Web 파일 전체의 처리가 끝났으면 `true`, 아니면 `false`를 반환합니다. 글리프나 GPU 텍스처는 아직 생성되지 않았을 수 있습니다.
+- 일반 `loadAsync()` 중에는 현재 적용된 폰트의 상태를 반환합니다. Web 이름은 모든 파일의 처리가 끝날 때까지 `false`입니다. `Font::load`를 참조하세요.
 '''
 
 ["Font::isWrapEnabled"]
@@ -12392,6 +12471,12 @@ description.en = "Loads a font from a file, a system font name, or a Web URL."
 description.ja = "ファイル、システムフォント名、または Web の URL からフォントを読み込む。"
 description.ko = "파일, 시스템 폰트 이름 또는 Web URL에서 폰트를 로드한다."
 details.en = '''
+- `TC_FONT_*` macros are font names on Web. Known Noto names resolve to pinned files; Japanese names load Latin first and Japanese as a fallback. The name is one font: `load` returns and `loadAsync` signals completion only after every file finishes. `isLoaded()` stays false while the set loads. A failed later file logs one error and the font becomes loaded with the files that succeeded; failure of the first file fails the load. Unknown names report that system fonts are not available on Web; use the macros shown below or a file/URL. Reloading clears previous fallbacks.
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS_JA, 24);
+}
+```
 - URL loading is Web-only. Native builds return `UnsupportedFormat` for HTTP(S) URLs.
 - Local font files have no additional encoded-size cap beyond the backend addressing guard (below 1 GiB). The sfnt directory and glyph sections are validated against actual bytes. Per-glyph outline/raster allocations are checked against glyph counts and raster metrics, without a per-glyph workspace cap; a failure reports an Error and publishes no partial glyph. Allocation recovery requires standard-library configurations without iterator debugging; MSVC Debug iterator-proxy allocation is outside this guarantee.
 - Call `load(nameOrPath, size, faceIndex = 0)` with an integer font size in logical pixels. Rasterization uses the display DPI scale captured at loading, while drawing and metrics use logical coordinates.
@@ -12404,6 +12489,12 @@ details.en = '''
 - Cancels any pending `loadAsync()` operation. Matching resolved paths, faces, physical sizes, oversampling settings, and mipmap settings share an atlas; changing any of these selects a separate cache entry. Glyphs are rasterized lazily.
 '''
 details.ja = '''
+- Web の `TC_FONT_*` マクロはフォント名です。既知の Noto 名は固定バージョンのファイルに解決し、日本語名は Latin をメイン、Japanese をフォールバックとして読み込みます。名前全体を 1 つのフォントとして扱い、全ファイルの処理後に `load` が戻り、`loadAsync` が完了を通知します。処理中の `isLoaded()` は false です。後続ファイルの失敗はエラーを 1 回記録し、成功したファイルで読み込み済みになります。先頭ファイルの失敗は読み込み全体の失敗です。未知の名前は Web でシステムフォントが使えないことを報告します。下のマクロまたはファイル・URL を使ってください。再読み込みは以前のフォールバックを解除します。
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS_JA, 24);
+}
+```
 - URL 読み込みは Web 専用です。ネイティブ環境では HTTP(S) URL に `UnsupportedFormat` を返します。
 - ローカルフォントファイルには、バックエンドのアドレス範囲（1 GiB 未満）以外の符号化サイズ上限を設けません。sfnt ディレクトリとグリフの区画を実際のバイト数に対して検証します。グリフごとの輪郭・ラスタライズでは件数とラスタ寸法を検証し、グリフごとの作業メモリに上限は設けません。失敗時は Error を出力し、部分的なグリフを公開しません。メモリ確保失敗からの復旧は、イテレーターデバッグを無効にした標準ライブラリ構成が対象です。MSVC Debug のイテレータープロキシ確保は保証対象外です。
 - `load(nameOrPath, size, faceIndex = 0)` に、論理ピクセル単位の整数のフォントサイズを渡します。ラスタライズには読み込み時の画面の DPI スケールを使い、描画と寸法の取得には論理座標を使います。
@@ -12416,6 +12507,12 @@ details.ja = '''
 - 処理中の `loadAsync()` をキャンセルします。解決済みパス、書体、物理サイズ、オーバーサンプリング設定、ミップマップ設定が一致する場合はアトラスを共有し、いずれかが異なる場合は別のキャッシュ項目を使います。グリフは必要になった時点でラスタライズします。
 '''
 details.ko = '''
+- Web의 `TC_FONT_*` 매크로는 폰트 이름입니다. 알려진 Noto 이름은 고정 버전 파일로 해석하며 일본어 이름은 Latin을 주 서체로, Japanese를 대체 서체로 로드합니다. 이름 전체를 하나의 폰트로 취급하여 모든 파일의 처리가 끝난 뒤 `load`가 반환하고 `loadAsync`가 완료를 알립니다. 처리 중 `isLoaded()`는 false입니다. 후속 파일이 실패하면 오류를 한 번 기록하고 성공한 파일들로 로드된 상태가 되며 첫 파일이 실패하면 전체 로드가 실패합니다. 알 수 없는 이름은 Web에서 시스템 폰트를 사용할 수 없다고 보고합니다. 아래 매크로 또는 파일/URL을 사용하세요. 다시 로드하면 이전 대체 목록을 지웁니다.
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS_JA, 24);
+}
+```
 - URL 로드는 Web 전용입니다. 네이티브 빌드에서는 HTTP(S) URL에 `UnsupportedFormat`을 반환합니다.
 - 로컬 폰트 파일에는 백엔드의 주소 범위(1 GiB 미만) 외의 인코딩 크기 제한을 두지 않습니다. sfnt 디렉터리와 글리프 구역은 실제 바이트 범위와 대조하여 검증합니다. 글리프별 윤곽선·래스터 할당은 글리프 수와 래스터 치수로 검증하며 글리프별 작업 메모리에 별도 상한을 두지 않습니다. 실패하면 Error를 기록하고 일부 글리프를 공개하지 않습니다. 할당 실패 복구는 반복자 디버깅이 없는 표준 라이브러리 구성을 대상으로 하며 MSVC Debug의 반복자 프록시 할당은 보장 대상이 아닙니다.
 - `load(nameOrPath, size, faceIndex = 0)`에 논리 픽셀 단위의 정수 폰트 크기를 전달합니다. 래스터화에는 로드 시점의 화면 DPI 배율을 사용하고, 그리기와 치수 측정에는 논리 좌표를 사용합니다.
@@ -73418,7 +73515,7 @@ description.ko = "폰트를 비동기로 로드하고 이벤트로 완료를 알
 details.en = '''
 - Moving a loading Image, or copying, assigning or moving a loading SoundBuffer or Font, is not supported; the destination is not loading. If you keep loading objects in a container, make sure it does not move them: call `reserve()` on a `vector` before loading, or hold them through pointers such as `unique_ptr`.
 - Asynchronous Image, SoundBuffer and Font loads share active preparation slots (default 4); `setResourceLoadConcurrency` changes their number. Local-file requests wait in a growable queue without pending/live-request admission caps; successful local results are kept even above the shared 1 GiB retained-byte budget, with at most one Notice per app run on the first overage (an undelivered Notice may be omitted when its run or completion batch is discarded). Local loads still fail for file, decode, representation or allocation errors. Anything passed as a file path is local, including UNC/network-share paths; URLs and buffers received from the network are network/external. Paths from untrusted sources (drops, clipboard, network messages) are treated as local; validate them in the app before loading. Bound (security): URL/network-buffer loads keep 64 pending requests, 68 live-request credits and 1 GiB of retained decoded results awaiting main-thread application. Whole external requests/results that cannot fit report `TooLarge` once through `onLoad`; the first admission loss logs a Warning and later losses are counted internally. Request and byte credits include local loads and remain held until application or cancellation; external admission can therefore reject while local loads exceed these budgets. Credits are returned on application, cancellation, destruction and app exit/hot reload. Generic app-authored jobs are unaffected. Decoder working memory is governed separately.
-- Call `loadAsync(nameOrPath, size, faceIndex = 0)` with a file path, system font name, or Web URL. Size is in logical pixels; path precedence and collection-face selection follow `Font::load`.
+- Call `loadAsync(nameOrPath, size, faceIndex = 0)` with a file path, system font name, or Web URL. Size is in logical pixels; path precedence, collection-face selection, and named Web set readiness/failure follow `Font::load`.
 - Returns no result directly. Success, failure, and cache hits are applied on the main thread in a later frame, never during this call; `isLoading()` becomes `false` before the single `onLoad` notification.
 - On native platforms, a worker prepares owned font bytes and CPU metrics. Shared-cache access and GPU work remain on the main thread, glyph rasterization stays lazy, and the request captures the current DPI, oversampling, and mipmap options.
 - Serialize all operations on each `Font`, including access, copying, moving, and destruction, on the main thread. Previously committed data remains readable until the new result is applied.
@@ -73432,7 +73529,7 @@ details.en = '''
 details.ja = '''
 - 読み込み中の Image の移動や、読み込み中の SoundBuffer・Font のコピー・代入・移動はサポートしません。コピー先・移動先は読み込み中にはなりません。読み込み中のオブジェクトをコンテナに入れる場合は、中身が移動しないようにしてください。`vector` なら読み込む前に `reserve()` するか、`unique_ptr` などのポインタで持ちます。
 - Image・SoundBuffer・Font の非同期読み込みは、同時準備枠（既定 4 件）を共有します。件数は `setResourceLoadConcurrency` で変更できます。ローカルファイルの要求は、待機数・未反映要求数による受付制限のない拡張可能なキューで待ちます。成功したローカル結果は、共有の保持バイト予算 1 GiB を超えても保持し、アプリの実行ごとに最初の超過で Notice を最大一度記録します（実行や完了バッチの破棄時に未配信なら省略する場合があります）。ファイル・デコード・表現上の制約・メモリ確保の実際のエラーは通常どおり失敗します。ファイルパスとして渡されたものは UNC／ネットワーク共有パスも含めてすべてローカルとし、URL とネットワークから受信したバッファはネットワーク／外部入力として扱います。信頼できない送信元（ドロップ、クリップボード、ネットワークメッセージ）のパスもローカルとして扱うため、読み込む前にアプリ側で検証してください。Bound (security): URL／ネットワーク受信バッファの読み込みは、待機要求 64 件、未反映要求クレジット 68 件、メインスレッドでの反映待ちのデコード結果 1 GiB の上限を維持します。収まらない外部要求や結果は全体を拒否し、`onLoad` で `TooLarge` を一度通知します。最初の admission 拒否は Warning を記録し、その後の拒否は内部で累計します。要求・バイトクレジットにはローカル読み込みも含め、反映・取消しまで保持するため、ローカル読み込みが予算を超えている間は外部入力が拒否されることがあります。クレジットは反映・取消し・破棄・アプリ終了／ホットリロードで返却します。アプリが作る一般のジョブには適用しません。デコーダーの作業メモリは別に管理します。
-- `loadAsync(nameOrPath, size, faceIndex = 0)` にファイルパス、システムフォント名、または Web の URL を渡します。サイズの単位は論理ピクセルです。パスの優先順位とコレクション内の書体選択は `Font::load` と同じです。
+- `loadAsync(nameOrPath, size, faceIndex = 0)` にファイルパス、システムフォント名、または Web の URL を渡します。サイズの単位は論理ピクセルです。パスの優先順位、コレクション内の書体選択、Web の名前の完了判定と失敗の扱いは `Font::load` と同じです。
 - 結果を直接返しません。成功、失敗、キャッシュへの一致はいずれも後のフレームでメインスレッドに反映し、この呼び出し中には通知しません。`isLoading()` が `false` になってから `onLoad` を一度通知します。
 - ネイティブ環境では、ワーカーが所有するフォントデータと CPU メトリクスを準備します。共有キャッシュへのアクセスと GPU 処理はメインスレッドで行い、グリフのラスタライズは遅延したままです。要求時点の DPI、オーバーサンプリング、ミップマップ設定を記録します。
 - 参照、コピー、移動、破棄を含む各 `Font` の操作は、すべてメインスレッドで直列に行ってください。新しい結果が反映されるまでは、確定済みのデータを参照できます。
