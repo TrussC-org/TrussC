@@ -136,7 +136,9 @@ function(check_virtual_path entry)
         endif()
     endwhile()
 endfunction()
-
+)EMSDKCMAKE"
+// MSVC limits one string literal to 16380 bytes (C2026); keep every piece below that.
+R"EMSDKCMAKE(
 function(unpack archive tree)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E tar tf "${archive}"
         OUTPUT_VARIABLE entries ERROR_VARIABLE error RESULT_VARIABLE result)
@@ -246,7 +248,9 @@ function(unpack archive tree)
     file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${tree}")
     check_tree("${tree}" "${tree}")
 endfunction()
-
+)EMSDKCMAKE"
+// MSVC limits one string literal to 16380 bytes (C2026); keep every piece below that.
+R"EMSDKCMAKE(
 if(NOT version MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
     fail("invalid pinned Emscripten version")
 endif()
