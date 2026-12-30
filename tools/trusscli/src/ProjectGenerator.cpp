@@ -349,6 +349,7 @@ static void checkWebNinja(const ProjectSettings& settings) {
 #ifdef _WIN32
     // Kept targets retain their existing configure-failure warning behavior.
     if (settings.generateWebBuild && !settings.webKept &&
+        !(settings.deferMissingWebSdk && ProjectGenerator::detectEmscriptenToolchain().empty()) &&
         selectedWindowsToolchainPins(settings).makeProgram.empty() &&
         executeCommand(vector<string>{"ninja", "--version"}).first != 0) {
         throw runtime_error("Ninja not found for Web builds. Install Visual Studio's "
@@ -1172,7 +1173,7 @@ bool ProjectGenerator::runCrossCompilePresets(const string& path) {
     // --preset web` fails with "build-web is not a directory". The web preset
     // carries the Emscripten toolchainFile, so a plain `cmake --preset web`
     // configures correctly without needing `emcmake`.
-    if (settings_.generateWebBuild) presets.push_back("web");
+    if (settings_.generateWebBuild && !(settings_.deferMissingWebSdk && detectEmscriptenToolchain().empty())) presets.push_back("web");
 
     bool ok = true;
     for (auto& preset : presets) {

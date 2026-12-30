@@ -49,6 +49,8 @@ class InstallerTests(unittest.TestCase):
             '/sdk': tar_bytes({'install/bin/clang': b'fixture',
                                'install/bin/wasm-opt': b'fixture',
                                'install/emscripten/emcc': b'fixture, never executed',
+                               'install/emscripten/em++': b'fixture',
+                               'install/emscripten/emcmake': b'fixture',
                                'install/emscripten/cmake/Modules/Platform/Emscripten.cmake': b'fixture'}),
             '/node': tar_bytes({'node-fixture/bin/node': b'fixture, never executed'})}
         self.requests = []
@@ -283,7 +285,7 @@ class InstallerTests(unittest.TestCase):
         # SDK tar.xz has LLVM sibling links and npm ../ links, as in local emsdk.
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode='w:xz') as archive:
-            for name in ('install/bin/clang-23', 'install/bin/wasm-opt', 'install/emscripten/emcc',
+            for name in ('install/bin/clang-23', 'install/bin/wasm-opt', 'install/emscripten/emcc', 'install/emscripten/em++', 'install/emscripten/emcmake',
                          'install/emscripten/cmake/Modules/Platform/Emscripten.cmake',
                          'install/emscripten/node_modules/terser/bin/terser'):
                 entry = tarfile.TarInfo(name)
@@ -330,10 +332,12 @@ class InstallerTests(unittest.TestCase):
                 files = {
                     'sdk': {'install/bin/clang' + ('.exe' if windows else ''): b'x',
                             'install/bin/wasm-opt' + ('.exe' if windows else ''): b'x',
-                            'install/emscripten/' + ('emcc.bat' if windows else 'emcc'): b'x',
+                            'install/emscripten/' + ('emcc.exe' if windows else 'emcc'): b'x',
                             'install/emscripten/cmake/Modules/Platform/Emscripten.cmake': b'x'},
-                    'node': {'node-fixture/' + ('node.exe' if windows else 'bin/node'): b'x'},
+                    'node': {'node-fixture/' + ('bin/node.exe' if windows else 'bin/node'): b'x'},
                     'python': {'python-fixture/' + ('python.exe' if windows else 'bin/python3'): b'x'}}
+                for wrapper in ('em++', 'emcmake'):
+                    files['sdk']['install/emscripten/' + wrapper + ('.exe' if windows else '')] = b'x'
                 self.pin['platforms'][host] = {}
                 for kind, contents in files.items():
                     data = io.BytesIO()
@@ -386,6 +390,8 @@ class InstallerTests(unittest.TestCase):
                 self.install()
                 self.assertTrue(self.valid())
                 self.finish(self.child('remove'))
+                # Each redirect case must reach transport despite archive reuse.
+                shutil.rmtree(self.cache / '.emsdk-archives')
         self.payloads['/redirected'] = b'wrong redirected content'
         self.install(success=False)
         self.assertNotIn('Unpacking', self.progress)
@@ -623,7 +629,7 @@ class IntegrationTests(unittest.TestCase):
 
     def sdk(self, name=PIN['version']):
         root = self.cache / 'emsdk' / name
-        for relative in ('upstream/emscripten/emcc', 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake',
+        for relative in ('upstream/emscripten/emcc', 'upstream/emscripten/em++', 'upstream/emscripten/emcmake', 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake',
                          '.emscripten', 'node/bin/node', 'upstream/bin/clang', 'upstream/bin/wasm-opt'):
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -723,6 +729,31 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn('emdawnwebgpu', output)
         self.assertIn('fixture installer invoked', output)
         self.assertFalse((self.cache / 'emsdk' / PIN['version']).exists())
+
+    def test_cmake_filesystem_failure_reaps_scratch_immediately(self):
+        # Trigger a real CMake fatal filesystem error, bypassing fail(). The
+        # C++ worker must run its locked cleanup operation after child failure.
+        failure = self.base / 'filesystem-failure.cmake'
+        failure.write_text(
+            'cmake_minimum_required(VERSION 3.20)\n'
+            'set(scratch "${cache}/emsdk/.${version}-forced")\n'
+            'file(MAKE_DIRECTORY "${scratch}/staging")\n'
+            'file(WRITE "${scratch}/partial" "partial")\n'
+            'file(WRITE "${scratch}/blocked" "file")\n'
+            'file(MAKE_DIRECTORY "${scratch}/blocked")\n', encoding='utf-8')
+        (self.bin / 'cmake').unlink()
+        (self.bin / 'cmake').write_text(
+            f'#!{sys.executable}\nimport os, sys\n'
+            'args = sys.argv[1:]\n'
+            'if "-Dcommand=install" in args:\n'
+            f'    args[-1] = {str(failure)!r}\n'
+            f'os.execv({CMAKE!r}, [{CMAKE!r}, *args])\n', encoding='utf-8')
+        (self.bin / 'cmake').chmod(0o755)
+        output = self.run_driver('acquire', 'yes', success=False)
+        self.assertIn('CMake Error', output)
+        self.assertIn('blocked', output)
+        self.assertEqual(list((self.cache / 'emsdk').iterdir()), [])
+        self.assertEqual(list((self.cache / '.emsdk-locks').glob('worker-*')), [])
 
     def test_missing_linux_python_is_reported_before_consent(self):
         if sys.platform != 'linux':

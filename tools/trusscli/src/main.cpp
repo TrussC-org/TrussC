@@ -862,6 +862,7 @@ static int cmdNew(const vector<string>& args) {
     settings.addons = availableAddons;
     settings.addonSelected = addonSelected;
     settings.generateWebBuild = web;
+    settings.deferMissingWebSdk = true;
     settings.generateAndroidBuild = android;
     settings.generateIosBuild = ios;
     settings.detectBuildEnvironment();
@@ -893,6 +894,8 @@ static int cmdNew(const vector<string>& args) {
         cerr << "Error: " << err << "\n";
         return 1;
     }
+    if (web && emscriptenSdk::detectToolchain().empty())
+        cout << "Emscripten SDK will be installed at the first trusscli build --web.\n";
     cout << "Created " << projectName << " (" << projPath.string() << ")\n";
     for (const auto& line : configured) cout << line << "\n";
     if (configured.empty()) cout << "Build files generated (" << ideStr << ").\n";

@@ -104,15 +104,16 @@ inline bool complete(const fs::path& sdk, const std::string& selected) {
         std::ifstream input(marker);
         const auto data = Json::parse(input, nullptr, false);
 #ifdef _WIN32
-        const char* compiler = "upstream/emscripten/emcc.bat";
-        const char* node = "node/node.exe";
+        const char* compiler = "upstream/emscripten/emcc.exe";
+        const char* node = "node/bin/node.exe";
 #else
         const char* compiler = "upstream/emscripten/emcc";
         const char* node = "node/bin/node";
 #endif
         return data == Json{{"version", selected}, {"host", host()}} &&
-            fs::is_regular_file(toolchain(sdk)) && (fs::is_regular_file(sdk / compiler) ||
-            (host().compare(0, 8, "windows-") == 0 && fs::is_regular_file(sdk / "upstream/emscripten/emcc.exe"))) &&
+            fs::is_regular_file(toolchain(sdk)) && fs::is_regular_file(sdk / compiler) &&
+            fs::is_regular_file(sdk / "upstream/emscripten" / (host().compare(0, 8, "windows-") == 0 ? "em++.exe" : "em++")) &&
+            fs::is_regular_file(sdk / "upstream/emscripten" / (host().compare(0, 8, "windows-") == 0 ? "emcmake.exe" : "emcmake")) &&
             fs::is_regular_file(sdk / ".emscripten") &&
             (host().compare(0, 6, "linux-") == 0 || fs::is_regular_file(sdk / "python" /
                 (host().compare(0, 8, "windows-") == 0 ? "python.exe" : "bin/python3"))) && fs::is_regular_file(sdk / node) &&
@@ -252,6 +253,14 @@ inline void worker(const std::string& command, const std::string& value,
         "-Dmanifest=" + (command == "install" ? value : "{}"), "-Dhost=" + host(), "-P", script.string()}, [&](const char* data, size_t size) {
             if (log) log(std::string(data, size), projectOps::MessageKind::Output);
         }, options);
+    // CMake filesystem errors can bypass fail(). Reap scratch under the same
+    // version lock, including after cancellation, without touching verified archives.
+    if (command == "install" && (child.stopped || child.exitCode != 0 || (cancel && cancel->stopRequested()))) {
+        projectOps::ProcessOptions cleanupOptions;
+        cleanupOptions.hideConsole = true;
+        projectOps::runProcess({cmake, "-Dcommand=clean", "-Dcache=" + root.string(),
+            "-Dversion=" + selected, "-P", script.string()}, {}, cleanupOptions);
+    }
     if (child.stopped || (cancel && cancel->stopRequested())) throw std::runtime_error("Emscripten installation stopped; retry to install");
     if (child.exitCode != 0) throw std::runtime_error("Emscripten cache operation failed; see the preceding error. Check cache permissions/free space and retry, or set EMSDK to an existing SDK");
 } catch (const fs::filesystem_error& error) {

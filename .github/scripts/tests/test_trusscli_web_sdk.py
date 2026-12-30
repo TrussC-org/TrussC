@@ -20,6 +20,18 @@ class WebSdkTests(output.OutputFixture):
         result = self.cli('new', self.project, '--web', '--ide', 'cmake')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_new_without_sdk_defers_web_configure(self):
+        project = self.base / 'deferred'
+        result = self.cli('new', project, '--web', '--ide', 'cmake')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Emscripten SDK will be installed at the first trusscli build --web.\n', result.stdout)
+        calls = project / 'cmake-calls'
+        if calls.exists():
+            self.assertNotIn('--preset web', calls.read_text(encoding='utf-8'))
+        self.assertTrue((project / 'CMakePresets.json').is_file())
+        self.assertFalse((project / 'build-web').exists())
+        self.assertFalse(self.cache.exists())
+
     def files(self):
         return {p.relative_to(self.project): p.read_bytes()
                 for p in self.project.rglob('*') if p.is_file()}
@@ -99,7 +111,7 @@ class WebSdkTests(output.OutputFixture):
         pin = (output.ROOT / 'tools/trusscli/src/EmscriptenPin.inc').read_text(encoding='utf-8')
         version = json.loads(pin.split('R"EMSDKPIN(', 1)[1].split(')EMSDKPIN"', 1)[0])['version']
         sdk = self.cache / 'emsdk' / version
-        for relative in ('upstream/emscripten/emcc', 'node/bin/node', '.emscripten',
+        for relative in ('upstream/emscripten/emcc', 'upstream/emscripten/em++', 'upstream/emscripten/emcmake', 'node/bin/node', '.emscripten',
                          'upstream/bin/clang', 'upstream/bin/wasm-opt'):
             path = sdk / relative
             path.parent.mkdir(parents=True, exist_ok=True)

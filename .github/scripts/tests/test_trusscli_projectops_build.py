@@ -122,7 +122,7 @@ class BuildOperationTests(unittest.TestCase):
         sdk = cache / 'emsdk' / version
         toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
         if installed:
-            for relative in ('upstream/emscripten/emcc', 'node/bin/node', '.emscripten',
+            for relative in ('upstream/emscripten/emcc', 'upstream/emscripten/em++', 'upstream/emscripten/emcmake', 'node/bin/node', '.emscripten',
                              'upstream/bin/clang', 'upstream/bin/wasm-opt'):
                 path = sdk / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
