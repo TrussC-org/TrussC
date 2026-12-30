@@ -3840,7 +3840,7 @@ static void printTopHelp() {
          << "  cache <command>                Manage cached versions: list, remove, autoremove, clear\n"
          << "  cache remove <spec>            Remove one cached TrussC version\n"
          << "  cache remove --addon <spec>    Remove one cached external addon version\n"
-         << "  cache remove --emsdk <version> Remove one cached Emscripten SDK\n"
+         << "  cache remove --emsdk <ver>     Remove one cached Emscripten SDK\n"
          << "  info [section]                 Show project / framework info\n"
          << "  doctor                         Check development environment\n"
          << "  clean                          Delete build directories\n"

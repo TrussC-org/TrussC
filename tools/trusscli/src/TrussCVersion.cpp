@@ -841,7 +841,7 @@ int cacheCommand(const std::vector<std::string>& args) {
             "  list                   List specs, worktree/tarball, size and last-used date (- if unknown)\n"
             "  remove <spec>          Remove one TrussC version without confirmation\n"
             "  remove --addon <spec>  Remove one external addon version without confirmation\n"
-            "  remove --emsdk <version> Remove one shared Emscripten SDK without confirmation\n"
+            "  remove --emsdk <ver>   Remove one shared Emscripten SDK without confirmation\n"
             "  clear                  Show total size and remove the whole cache after one y/N prompt\n"
             "  autoremove             List and remove versions last used 90 or more days ago (one y/N prompt)\n\n"
             "Rows are marked 'addon', 'emsdk' or 'TrussC'.\n"

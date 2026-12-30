@@ -112,12 +112,12 @@ inline bool complete(const fs::path& sdk, const std::string& selected) {
 #endif
         return data == Json{{"version", selected}, {"host", host()}} &&
             fs::is_regular_file(toolchain(sdk)) && (fs::is_regular_file(sdk / compiler) ||
-            (host().starts_with("windows-") && fs::is_regular_file(sdk / "upstream/emscripten/emcc.exe"))) &&
+            (host().compare(0, 8, "windows-") == 0 && fs::is_regular_file(sdk / "upstream/emscripten/emcc.exe"))) &&
             fs::is_regular_file(sdk / ".emscripten") &&
-            (host().starts_with("linux-") || fs::is_regular_file(sdk / "python" /
-                (host().starts_with("windows-") ? "python.exe" : "bin/python3"))) && fs::is_regular_file(sdk / node) &&
-            fs::is_regular_file(sdk / "upstream/bin" / (host().starts_with("windows-") ? "clang.exe" : "clang")) &&
-            fs::is_regular_file(sdk / "upstream/bin" / (host().starts_with("windows-") ? "wasm-opt.exe" : "wasm-opt"));
+            (host().compare(0, 6, "linux-") == 0 || fs::is_regular_file(sdk / "python" /
+                (host().compare(0, 8, "windows-") == 0 ? "python.exe" : "bin/python3"))) && fs::is_regular_file(sdk / node) &&
+            fs::is_regular_file(sdk / "upstream/bin" / (host().compare(0, 8, "windows-") == 0 ? "clang.exe" : "clang")) &&
+            fs::is_regular_file(sdk / "upstream/bin" / (host().compare(0, 8, "windows-") == 0 ? "wasm-opt.exe" : "wasm-opt"));
     } catch (const std::exception&) { return false; }
 }
 inline std::string cachedToolchain() {
@@ -268,6 +268,12 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
                     bool dryRun) {
     if (!cachedToolchain().empty()) return;
     const auto sdk = cachePath(version());
+    // Preview needs neither an SDK nor its runtime prerequisites, consent or writes.
+    if (dryRun) {
+        if (log) log("[dry-run] would install Emscripten " + version() + " at " + sdk.string() + "\n",
+                     projectOps::MessageKind::Output);
+        return;
+    }
     if (fs::exists(sdk) || fs::is_symlink(fs::symlink_status(sdk)))
         throw std::runtime_error("Incomplete Emscripten cache at " + sdk.string() + "; delete the folder and retry");
     if (!pin().at("platforms").contains(host()))
@@ -283,7 +289,6 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
     const auto fraction = hundredths % 100;
     const auto size = std::to_string(hundredths / 100) + "." +
         (fraction < 10 ? "0" : "") + std::to_string(fraction) + " MB";
-    if (dryRun) throw std::runtime_error("Emscripten " + version() + " is not cached; dry run cannot install it");
     if (cancel && cancel->stopRequested()) throw std::runtime_error("Emscripten installation stopped");
     if (!confirm || !confirm({"Emscripten " + version() + " (download " + size +
             "; about 1.6 GB installed) -> " + sdk.string()}))

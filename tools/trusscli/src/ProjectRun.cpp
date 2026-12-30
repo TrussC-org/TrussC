@@ -561,6 +561,12 @@ static Result runTarget(const RunInput& input, const LogCallback& callback, Canc
         buildInput.targetPreset = input.target == RunTarget::Web ? "web" : "android";
         buildInput.cancel = cancel;
         const string project = buildInput.update.projectPath.empty() ? detectProjectRoot() : buildInput.update.projectPath;
+        // Offline embedding callers retain the run preflight diagnostic. With
+        // a consent hook, build owns acquisition at the Web child boundary.
+        if (input.target == RunTarget::Web && !buildInput.confirmFetch && !buildInput.dryRun &&
+            chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
+                project.empty() ? string() : readPresetState(project).webToolchainFile, "").empty())
+            throw runtime_error("Emscripten not found (EMSDK is not set and emcc is not on PATH)");
         if (project.empty()) throw runtime_error("not inside a TrussC project.");
         buildInput.update.projectPath = fs::absolute(project).string();
         result = build(buildInput, emit);
