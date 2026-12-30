@@ -140,6 +140,7 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('[download 100% complete]', self.progress)
         self.assertIn('Unpacking Emscripten sdk', self.progress)
         self.assertTrue(self.valid())
+        self.assertFalse((self.cache / '.emsdk-archives').exists())
         self.install()
         self.assertEqual(self.requests, ['/sdk', '/node'])
         config = {'__file__': str(self.destination / '.emscripten')}
@@ -148,6 +149,25 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(config['BINARYEN_ROOT'], str(self.destination / 'upstream'))
         self.assertEqual((self.destination / '.last-used').read_text(encoding='utf-8').strip(), datetime.date.today().isoformat())
         self.assertEqual(list(self.destination.parent.iterdir()), [self.destination])
+
+    def test_success_preserves_unrelated_archives(self):
+        downloads = self.cache / '.emsdk-archives'
+        downloads.mkdir(parents=True)
+        unrelated = downloads / (('f' * 64) + '.archive')
+        unrelated.write_bytes(b'keep')
+        self.install()
+        self.assertEqual(list(downloads.iterdir()), [unrelated])
+        self.assertEqual(unrelated.read_bytes(), b'keep')
+
+    def test_remove_cleans_failed_install_archives(self):
+        boundary = 'file(RENAME "${staging}" "${destination}")'
+        self.script_edit = lambda script: script.replace(boundary, 'message(FATAL_ERROR "forced failure")')
+        self.install(success=False)
+        downloads = self.cache / '.emsdk-archives'
+        self.assertEqual(len(list(downloads.iterdir())), 2)
+        self.script_edit = lambda script: script
+        self.finish(self.child('remove'))
+        self.assertFalse(downloads.exists())
 
     def test_pin_bump_keeps_separate_cache_entries(self):
         previous = self.install()
@@ -389,9 +409,9 @@ class InstallerTests(unittest.TestCase):
                 self.redirect = f'http://{host}:{self.server.server_port}/redirected'
                 self.install()
                 self.assertTrue(self.valid())
+                self.assertFalse((self.cache / '.emsdk-archives').exists())
                 self.finish(self.child('remove'))
-                # Each redirect case must reach transport despite archive reuse.
-                shutil.rmtree(self.cache / '.emsdk-archives')
+                self.assertFalse((self.cache / '.emsdk-archives').exists())
         self.payloads['/redirected'] = b'wrong redirected content'
         self.install(success=False)
         self.assertNotIn('Unpacking', self.progress)
@@ -519,9 +539,14 @@ class InstallerTests(unittest.TestCase):
                 self.script_edit = lambda script: script.replace(boundary, 'message(FATAL_ERROR "injected interruption")\n' + boundary)
                 self.install(success=False)
                 self.assertFalse(self.destination.exists())
+                self.assertEqual(len(list((self.cache / '.emsdk-archives').iterdir())), 2)
+                requests = list(self.requests)
                 self.script_edit = lambda script: script
                 self.install()
                 self.assertTrue(self.valid())
+                self.assertEqual(self.requests, requests)
+                self.assertEqual(self.progress.count('Reusing verified Emscripten'), 2)
+                self.assertFalse((self.cache / '.emsdk-archives').exists())
                 self.finish(self.child('remove'))
 
     def test_failure_after_rename_reuses_complete_install(self):
@@ -690,9 +715,20 @@ class IntegrationTests(unittest.TestCase):
 
     def test_cache_removal_does_not_need_python(self):
         cached = self.sdk()
+        downloads = self.cache / '.emsdk-archives'
+        downloads.mkdir()
+        for artifacts in PIN['platforms'].values():
+            for artifact in artifacts.values():
+                (downloads / (artifact['sha256'] + '.archive')).write_bytes(b'fixture')
+        unrelated = downloads / '.unrelated'
+        unrelated.write_bytes(b'keep')
         (self.bin / 'python3').unlink()
         self.run_driver('cache', 'remove', '--emsdk', PIN['version'])
         self.assertFalse(cached.exists())
+        self.assertEqual(list(downloads.iterdir()), [unrelated])
+        unrelated.unlink()
+        self.run_driver('cache', 'remove', '--emsdk', PIN['version'])
+        self.assertFalse(downloads.exists())
 
     def test_default_home_cache_layout(self):
         self.env.pop('TRUSSC_CACHE_DIR')

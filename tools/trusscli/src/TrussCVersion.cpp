@@ -859,7 +859,9 @@ int cacheCommand(const std::vector<std::string>& args) {
             if (!emscriptenSdk::validVersion(args.back())) throw std::runtime_error("expected an exact Emscripten version");
             const auto path = emscriptenSdk::cachePath(args.back());
             checkCachePath(path);
-            if (!fs::exists(path)) throw std::runtime_error("Emscripten version is not in the cache");
+            // The pinned version may have only retained archives after a failed install.
+            if (!fs::exists(path) && args.back() != emscriptenSdk::version())
+                throw std::runtime_error("Emscripten version is not in the cache");
             emscriptenSdk::remove(args.back());
             std::cout << "Removed emsdk " << args.back() << '\n';
             return 0;

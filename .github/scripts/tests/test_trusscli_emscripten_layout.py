@@ -91,6 +91,7 @@ class OfflineInstallerTests(unittest.TestCase):
                 exec((sdk / '.emscripten').read_text(encoding='utf-8'), config)
                 self.assertEqual(config['NODE_JS'], str(sdk / ('node/bin/node.exe' if host.startswith('windows') else 'node/bin/node')))
                 self.assertTrue(Path(config['NODE_JS']).is_file())
+                self.assertFalse((self.cache / '.emsdk-archives').exists())
                 shutil.rmtree(sdk)
 
     def test_failed_layout_reaps_staging_and_retries_without_source_archives(self):
@@ -107,6 +108,7 @@ class OfflineInstallerTests(unittest.TestCase):
         text = self.install(host, manifest)
         self.assertEqual(text.count('Reusing verified Emscripten'), 3)
         self.assertNotIn('Downloading', text)
+        self.assertFalse((self.cache / '.emsdk-archives').exists())
 
     def test_bad_hash_leaves_no_partial_or_staging(self):
         host = 'windows-x86_64'
@@ -126,7 +128,8 @@ class OfflineInstallerTests(unittest.TestCase):
         archive.write_bytes(b'corrupt')
         text = self.install(host, manifest)
         self.assertIn('Downloading Emscripten sdk', text)
-        self.assertNotEqual(archive.read_bytes(), b'corrupt')
+        self.assertFalse(archive.exists())
+        self.assertFalse(downloads.exists())
 
 
 if __name__ == '__main__':

@@ -250,7 +250,7 @@ inline void worker(const std::string& command, const std::string& value,
     }
     const auto child = projectOps::runProcess({cmake, "-Dcommand=" + command,
         "-Dcache=" + root.string(), "-Dversion=" + selected,
-        "-Dmanifest=" + (command == "install" ? value : "{}"), "-Dhost=" + host(), "-P", script.string()}, [&](const char* data, size_t size) {
+        "-Dmanifest=" + (command == "install" ? value : pin().dump()), "-Dhost=" + host(), "-P", script.string()}, [&](const char* data, size_t size) {
             if (log) log(std::string(data, size), projectOps::MessageKind::Output);
         }, options);
     // CMake filesystem errors can bypass fail(). Reap scratch under the same
