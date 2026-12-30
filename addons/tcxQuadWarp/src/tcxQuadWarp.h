@@ -38,6 +38,7 @@ public:
 
     void save(const std::string& path = "quadwarp.json");
     // Returns false without changing corners if either array is invalid.
+    // Missing settings return false silently; existing invalid files warn.
     bool load(const std::string& path = "quadwarp.json");
 
     trussc::Vec2 srcPoints[4];
