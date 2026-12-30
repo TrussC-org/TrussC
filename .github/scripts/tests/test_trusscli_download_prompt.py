@@ -26,7 +26,7 @@ int main() {
     assert(gui2::sdkDownloadPercent("-- [download nope]") == -1);
     assert(gui2::sdkDownloadPercent("Unpacking Emscripten sdk...") == -1);
     gui2::DownloadPrompt prompt;
-    const emscriptenSdk::DownloadInfo items{"6.0.2", 321060000, "1.6 GB", "cache"};
+    const emscriptenSdk::DownloadInfo items{"6.0.2", 321060000, "2 GB", "cache"};
     assert(gui2::sdkDownloadSize(items) == "321 MB");
     assert(gui2::sdkDownloadSize({"v", 321500000, "", ""}) == "322 MB");
     gui2::SdkProgress progress;

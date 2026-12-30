@@ -443,16 +443,17 @@ void captionText(const std::string& value) {
 
 void caption(const char* id) { captionText(text(id)); }
 
-// A local path as secondary info: caption font, dim, middle-ellipsized.
-void localPathText(const std::string& full) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+// Middle-elide local paths using the font in which they will be drawn.
+void localPathText(const std::string& full, bool secondary = true) {
+    if (secondary) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
     const auto value = homeShortened(full);
     const float width = ImGui::GetContentRegionAvail().x;
     const auto path = middleElided(value, [width](const std::string& candidate) {
         return ImGui::CalcTextSize(candidate.c_str()).x <= width;
     });
-    ImGui::TextDisabled("%s", path.c_str());
-    ImGui::PopFont();
+    if (secondary) ImGui::TextDisabled("%s", path.c_str());
+    else ImGui::TextUnformatted(path.c_str());
+    if (secondary) ImGui::PopFont();
 }
 
 static fs::path initialProjectPath;
@@ -1212,8 +1213,8 @@ class HubApp : public App {
         };
         input.build.confirmSdkDownload = [this](const emscriptenSdk::DownloadInfo& info) {
             { std::lock_guard<std::mutex> lock(logMutex); sdkProgress.count = info.archiveCount; }
-            sdkAcquiring = true;
             const bool approved = sdkPrompt.request(info);
+            sdkAcquiring = approved;
             if (!approved) cancel->requestStop();
             return approved;
         };
@@ -3897,7 +3898,7 @@ public:
                         ImGui::TableNextColumn();
                         ImGui::TextDisabled("%s", text(label));
                         ImGui::TableNextColumn();
-                        if (path) localPathText(value);
+                        if (path) localPathText(value, false);
                         else ImGui::TextUnformatted(value.c_str());
                     };
                     row("sdk.version", pending->version);

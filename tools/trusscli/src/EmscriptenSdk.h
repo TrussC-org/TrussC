@@ -297,7 +297,7 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
     uint64_t bytes = 0;
     for (const auto& artifact : pin().at("platforms").at(host()))
         bytes += artifact.at("size_bytes").get<uint64_t>();
-    const DownloadInfo info{version(), bytes, "1.6 GB", sdk.string(),
+    const DownloadInfo info{version(), bytes, "2 GB", sdk.string(),
         static_cast<int>(pin().at("platforms").at(host()).size())};
     // Decimal MB, rounded to two places from the measured compressed bytes.
     const auto hundredths = (bytes + 5000) / 10000;

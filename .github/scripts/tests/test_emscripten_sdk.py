@@ -9,6 +9,7 @@ import http.server
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -21,10 +22,19 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'tools/trusscli/src'
-WORKER = (SOURCE / 'EmscriptenInstaller.inc').read_text(encoding='utf-8').split('R"EMSDKCMAKE(\n', 1)[1].rsplit(')EMSDKCMAKE"', 1)[0]
+INSTALLER_TEXT = (SOURCE / 'EmscriptenInstaller.inc').read_text(encoding='utf-8')
+WORKER = ''.join(re.findall(r'R"EMSDKCMAKE\((.*?)\)EMSDKCMAKE"', INSTALLER_TEXT, re.S))[1:]
 PIN = json.loads((SOURCE / 'EmscriptenPin.inc').read_text(encoding='utf-8').split('R"EMSDKPIN(', 1)[1].split(')EMSDKPIN"', 1)[0])
 HOST = 'linux-x86_64'
 CMAKE = shutil.which('cmake')
+
+
+class EmbeddedInstallerTests(unittest.TestCase):
+    def test_literals_fit_msvc_with_crlf(self):
+        pieces = re.findall(r'R"EMSDKCMAKE\((.*?)\)EMSDKCMAKE"', INSTALLER_TEXT, re.S)
+        self.assertGreater(len(pieces), 1)
+        for piece in pieces:
+            self.assertLess(len(piece.encode('utf-8')) + piece.count('\n'), 16000)
 
 
 def tar_bytes(files):
@@ -810,6 +820,7 @@ class IntegrationTests(unittest.TestCase):
                 self.assertFalse(self.cache.exists())
         total = sum(artifact['size_bytes'] for artifact in PIN['platforms'][self.host].values())
         self.assertIn(f'download {total / 1_000_000:.2f} MB', output)
+        self.assertIn('about 2 GB installed', output)
         self.assertFalse(self.cache.exists())
         self.stub_installer()
         output = self.run_driver('acquire', 'yes', success=False)

@@ -15,7 +15,7 @@ caveats of each platform.
 
 Web builds use the pinned Emscripten SDK (emsdk). You do not need to install it beforehand.
 The first `trusscli build --web` or `trusscli run --web`, or a Web build in the Hub, asks before
-downloading a missing SDK. The prompt shows the download size, approximate installed size, and target
+downloading a missing SDK. The prompt shows the download size, approximate installed size (about 2 GB), and target
 folder. Choose **Download** in the Hub or approve in the terminal; progress appears during installation,
 and the build continues. **Cancel** returns the Hub to its normal state. Selecting WEB alone does not
 prompt or show SDK status. For automation, approve with `trusscli build --web --yes`.
