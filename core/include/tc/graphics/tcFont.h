@@ -66,12 +66,14 @@
 // / fontconfig per platform). Web keeps URLs since browsers don't expose system
 // fonts — Font::load handles URL inputs directly via bounded streaming fetch.
 #ifdef __EMSCRIPTEN__
-    // Web: Use Google Fonts via jsDelivr CDN (async load)
-    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@latest/latin-400-normal.ttf"
-    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@latest/latin-400-normal.ttf"
-    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@latest/latin-400-normal.ttf"
-    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@latest/japanese-400-normal.ttf"
-    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@latest/japanese-400-normal.ttf"
+    // Web: Noto fonts via jsDelivr CDN (async load). Versions are pinned: the
+    // URL is fetched at run time, so "@latest" changes published apps without a
+    // rebuild (6.0.0 dropped ASCII from the japanese files).
+    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@5.3.2/japanese-400-normal.ttf"
+    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@5.3.2/japanese-400-normal.ttf"
 #elif defined(_WIN32)
     // Windows — resolved via DirectWrite
     #define TC_FONT_SANS     "Segoe UI"
