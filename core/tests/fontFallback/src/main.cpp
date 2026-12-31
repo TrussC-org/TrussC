@@ -7,11 +7,12 @@
 #include <chrono>
 
 namespace trussc::internal {
-// Test-only access for comparing the three proposed metric policies. No switch
-// is added to Font's public API or to production layout.
+// Test-only access for face selection, async readiness, and metric checks.
+// No policy switch is added to Font's public API or to production layout.
 struct FontFallbackTestAccess {
     static size_t fallbackCount(const Font& font) { return font.fallbacks_.size(); }
     static size_t pendingCount(const Font& font) { return font.pendingFallbacks_.size(); }
+    static const Font& firstFallback(const Font& font) { return *font.fallbacks_.front(); }
     // Native file decode uses the same child ownership/publication path as a
     // Web URL, while allowing deterministic completion without network access.
     static void pendingFace(Font& font, const fs::path& path) {
@@ -226,6 +227,30 @@ void lifetimeChecks() {
     }
     settleFallbacks();
     check("copied child survives source destruction", !survivor.getGlyphPath(U'日').empty());
+    for (bool oversampling : {true, false}) {
+        Font source;
+        source.load(fixture, 19);
+        Access::pendingFace(source, fallbackFile);
+        Font observer(source);
+        settleFallbacks();
+        if (oversampling) source.setOversampling(2);
+        else source.setMipmaps(false);
+        check(oversampling ? "completed shared fallback oversampling stays independent" : "completed shared fallback mipmaps stay independent",
+            !observer.getGlyphPath(U'日').empty() &&
+            (oversampling ? Access::firstFallback(observer).getOversampling() == 1 && Access::firstFallback(source).getOversampling() == 2
+                          : Access::firstFallback(observer).getMipmaps() && !Access::firstFallback(source).getMipmaps()));
+
+        Font pending;
+        pending.load(fixture, 19);
+        Access::pendingFace(pending, fallbackFile);
+        Font survivor(pending);
+        if (oversampling) pending.setOversampling(2);
+        else pending.setMipmaps(false);
+        settleFallbacks();
+        check(oversampling ? "oversampling cancels only this copy's pending fallback" : "mipmap change cancels only this copy's pending fallback",
+            !survivor.getGlyphPath(U'日').empty() && !Access::firstFallback(pending).isLoading() &&
+            !Access::firstFallback(pending).isLoaded());
+    }
     const auto broken = fs::path(fallbackFile.string() + "-broken.ttf");
     { std::ofstream out(broken); out << "broken font"; }
     int errors = 0;

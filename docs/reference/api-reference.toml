@@ -11725,7 +11725,7 @@ void tcApp::setup() {
 - Each file keeps its existing shared atlas cache. Memory, page, and loaded-glyph counts include all loaded faces, counting a shared cache entry once. `getAtlas` walks those pages in face order. Atlas clearing and compaction apply to every loaded face.
 - On Web, URLs and known names start bounded asynchronous loads. A successful return means the request was accepted; the main font stays usable while fallbacks arrive. Glyphs present only in an explicit URL fallback are missing until it arrives, including during measurement, wrapping, and outline creation. Loading a `TC_FONT_*` name waits for its whole file set and has no such gap. Files load synchronously. Each downloaded file has the same streaming size checks as `load`. Reloading the main font clears its fallback list; destroying the last owning Font safely cancels pending fallback loads.
 - Calls before any main load fail. Calls during `loadAsync` queue until the main font commits and use its new size/DPI. Repeating the same resolved face (including the main face or a pending/failed Web request) succeeds without adding entries or fetching again; reload the main font to retry a failed Web request. `clearAtlas` keeps fallback faces and their pending fetches; reloading drops the list. Copies/moves preserve pending fallback fetches; a shared fetch is canceled when its last owner is released.
-- Provisionally, default line height and ascent use the largest values over loaded faces; descent uses the deepest value. The values do not depend on the text and may change as Web fallbacks arrive. Explicit line-height settings still apply. The metric policy is pending owner review.
+- Default line height and ascent use the largest values over all loaded faces; descent uses the deepest value. These values are independent of the text and may change when a Web fallback arrives. Use `setLineHeight()` for fixed line spacing, as shown below; ascent and descent still reflect the loaded faces.
 '''
 details.ja = '''
 - メインフォントの読み込み後に、ファイルパス、フォント名、Web の URL を指定します。`faceIndex` は `load` と同様にコレクション内の書体を選びます。ネイティブ環境の URL 読み込みは `UnsupportedFormat` を返します。
@@ -11736,9 +11736,9 @@ void tcApp::setup() {
 ```
 - メイン書体、追加順のフォールバックの順に検索します。どの書体にもない文字はメイン書体の欠落グリフになります。描画、計測、折り返し、輪郭、GlyphBatch は同じ選択を使います。書体間のカーニングは行いません。縦書きの配置は文字を供給する書体のメトリクスを使います。
 - 各ファイルは既存の共有アトラスキャッシュを使います。メモリ、ページ数、読み込み済みグリフ数は全書体を含み、同じキャッシュ項目は一度だけ数えます。`getAtlas` は書体順にページを参照します。アトラスのクリアと結合は全読み込み済み書体に適用します。
-- Web の URL と既知の名前は、サイズ制限付きの非同期読み込みを開始します。戻り値の成功は要求の受理を示し、フォールバックを待つ間もメイン書体を使えます。明示的な URL フォールバックにしかないグリフは到着まで欠落し、計測、折り返し、輪郭生成も影響を受けます。`TC_FONT_*` 名の読み込みは全ファイルを待つため、この空白期間はありません。ファイルは同期読み込みです。各ダウンロードには `load` と同じストリーミングのサイズ検査を適用します。メイン書体の再読み込みはフォールバック一覧を解除し、Font の破棄は処理中のフォールバック読み込みを安全にキャンセルします。
+- Web の URL と既知の名前は、サイズ制限付きの非同期読み込みを開始します。戻り値の成功は要求の受理を示し、フォールバックを待つ間もメイン書体を使えます。明示的な URL フォールバックにしかないグリフは到着まで欠落し、計測、折り返し、輪郭生成も影響を受けます。`TC_FONT_*` 名の読み込みは全ファイルを待つため、この空白期間はありません。ファイルは同期読み込みです。各ダウンロードには `load` と同じストリーミングのサイズ検査を適用します。メイン書体の再読み込みはフォールバック一覧を解除し、最後の所有者である Font の破棄は処理中のフォールバック読み込みを安全にキャンセルします。
 - メイン書体の読み込み前は失敗し、`loadAsync` 中は完了まで保留して新しいサイズと DPI を使います。同じ解決済み書体の再追加は成功扱いで重複しません。失敗した Web 要求の再試行にはメイン書体を再読み込みします。`clearAtlas` はフォールバックと処理中の取得を保持し、再読み込みは一覧を解除します。コピーとムーブは処理中のフォールバック取得を保持し、最後の所有者の解放でキャンセルします。
-- 暫定で、既定の行の高さとアセントは読み込み済み書体の最大値、ディセントは最も深い値を使います。文字列には依存せず、Web のフォールバック到着時には変化する場合があります。明示的な行の高さの設定は引き続き有効です。メトリクスの規則はオーナーの確認待ちです。
+- 既定の行の高さとアセントは読み込み済みの全書体の最大値、ディセントは最も深い値を使います。これらの値は文字列には依存せず、Web のフォールバック到着時には変化する場合があります。行送りを固定するには、以下の例のように `setLineHeight()` を使います。アセントとディセントは引き続き読み込み済み書体を反映します。
 '''
 details.ko = '''
 - 주 폰트를 로드한 뒤 파일 경로, 폰트 이름 또는 Web URL을 지정합니다. `faceIndex`는 `load`와 같이 컬렉션 안의 서체를 선택합니다. 네이티브 URL 로드는 `UnsupportedFormat`을 반환합니다.
@@ -11749,9 +11749,9 @@ void tcApp::setup() {
 ```
 - 주 서체를 먼저 찾고 추가 순서대로 대체 서체를 찾습니다. 모든 서체에 없는 문자는 주 서체의 누락 글리프를 사용합니다. 그리기, 측정, 줄바꿈, 윤곽선 및 GlyphBatch는 같은 선택을 사용합니다. 서체 사이에 커닝을 적용하지 않습니다. 세로 배치는 글리프를 제공하는 서체의 메트릭을 사용합니다.
 - 각 파일은 기존 공유 아틀라스 캐시를 유지합니다. 메모리, 페이지 및 로드된 글리프 수는 모든 로드된 서체를 포함하며 같은 캐시 항목은 한 번만 셉니다. `getAtlas`는 서체 순서대로 페이지를 참조합니다. 아틀라스 지우기와 병합은 모든 로드된 서체에 적용됩니다.
-- Web URL과 알려진 이름은 크기가 제한된 비동기 로드를 시작합니다. 성공 반환은 요청이 수락되었음을 뜻하며 대체 서체를 기다리는 동안 주 폰트를 사용할 수 있습니다. 명시적 URL 대체 서체에만 있는 글리프는 도착 전까지 누락되며 측정, 줄바꿈, 윤곽선 생성에도 영향을 줍니다. `TC_FONT_*` 이름 로드는 전체 파일을 기다리므로 이런 공백이 없습니다. 파일은 동기적으로 로드됩니다. 각 다운로드에는 `load`와 같은 스트리밍 크기 검사를 적용합니다. 주 폰트를 다시 로드하면 대체 목록을 지우고 Font를 소멸하면 진행 중인 대체 로드를 안전하게 취소합니다.
+- Web URL과 알려진 이름은 크기가 제한된 비동기 로드를 시작합니다. 성공 반환은 요청이 수락되었음을 뜻하며 대체 서체를 기다리는 동안 주 폰트를 사용할 수 있습니다. 명시적 URL 대체 서체에만 있는 글리프는 도착 전까지 누락되며 측정, 줄바꿈, 윤곽선 생성에도 영향을 줍니다. `TC_FONT_*` 이름 로드는 전체 파일을 기다리므로 이런 공백이 없습니다. 파일은 동기적으로 로드됩니다. 각 다운로드에는 `load`와 같은 스트리밍 크기 검사를 적용합니다. 주 폰트를 다시 로드하면 대체 목록을 지우고 마지막 소유자인 Font를 소멸하면 진행 중인 대체 로드를 안전하게 취소합니다.
 - 주 폰트 로드 전에는 실패하고 `loadAsync` 중에는 완료까지 대기하여 새 크기와 DPI를 사용합니다. 같은 해석된 서체의 반복 추가는 중복 없이 성공합니다. 실패한 Web 요청은 주 폰트를 다시 로드하여 재시도합니다. `clearAtlas`는 대체 서체와 진행 중인 요청을 유지하며 다시 로드하면 목록을 지웁니다. 복사와 이동은 진행 중인 대체 요청을 유지하고 마지막 소유자가 해제되면 취소합니다.
-- 잠정적으로 기본 줄 높이와 어센트는 로드된 서체의 최댓값을, 디센트는 가장 깊은 값을 사용합니다. 텍스트 내용에는 의존하지 않으며 Web 대체 서체가 도착하면 바뀔 수 있습니다. 명시적 줄 높이 설정은 계속 적용됩니다. 메트릭 규칙은 소유자 검토를 기다립니다.
+- 기본 줄 높이와 어센트는 로드된 모든 서체의 최댓값을, 디센트는 가장 깊은 값을 사용합니다. 이 값들은 텍스트 내용과 무관하며 Web 대체 서체가 도착하면 바뀔 수 있습니다. 줄 간격을 고정하려면 아래 예처럼 `setLineHeight()`를 사용합니다. 어센트와 디센트는 계속 로드된 서체를 반영합니다.
 '''
 snippet = '''
 // tcApp.h (inside class tcApp : public App)
@@ -11761,6 +11761,7 @@ Font font;
 void tcApp::setup() {
     font.load(TC_FONT_SANS, 24);
     font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
 }
 '''
 
@@ -11958,19 +11959,30 @@ description.en = "Returns the font's ascent above the baseline."
 description.ja = "ベースラインより上側のアセントを返す。"
 description.ko = "기준선 위쪽의 어센트를 반환한다."
 details.en = '''
-- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
+- With fallbacks, default line height and ascent use the largest values over all loaded faces; descent uses the deepest value, independent of the text. These values may change when a Web fallback arrives. Use `setLineHeight()` for fixed line spacing, as shown below; ascent and descent still reflect the loaded faces. See `Font::addFallback`.
 - Returns the font's ascent metric scaled for the loaded size, or zero when no font is loaded.
 - `setLineHeight` and grid fitting do not change this metric; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
-- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
+- フォールバックがある場合、既定の行の高さとアセントは読み込み済みの全書体の最大値、ディセントは最も深い値を使い、文字列には依存しません。これらの値は Web のフォールバック到着時に変化する場合があります。行送りを固定するには、以下の例のように `setLineHeight()` を使います。アセントとディセントは引き続き読み込み済み書体を反映します。`Font::addFallback` を参照してください。
 - 読み込みサイズに合わせて拡大縮小したフォントのアセントを返します。フォントが未読み込みの場合は 0 を返します。
 - `setLineHeight` やグリッドフィットはこのメトリクスを変更しません。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
-- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
+- 대체 서체가 있으면 기본 줄 높이와 어센트는 로드된 모든 서체의 최댓값을, 디센트는 가장 깊은 값을 사용하며 텍스트와 무관합니다. 이 값들은 Web 대체 서체가 도착하면 바뀔 수 있습니다. 줄 간격을 고정하려면 아래 예처럼 `setLineHeight()`를 사용합니다. 어센트와 디센트는 계속 로드된 서체를 반영합니다. `Font::addFallback`을 참조합니다.
 - 로드한 크기에 맞게 조정된 폰트의 어센트 메트릭을 반환합니다. 폰트가 로드되지 않았으면 0을 반환합니다.
-- `setLineHeight`와 그리드 맞춤은 이 메트릭을 변경하지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+- `setLineHeight`와 그리드 맞춤은 이 메트릭을 변경하지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조합니다.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Font font;
+
+// tcApp.cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
+}
 '''
 
 ["Font::getAtlasCount"]
@@ -12044,19 +12056,30 @@ description.en = "Returns the font's default line height."
 description.ja = "フォントの既定の行の高さを返す。"
 description.ko = "폰트의 기본 줄 높이를 반환한다."
 details.en = '''
-- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
-- Returns the scaled font metrics `ascent - descent + lineGap`, or zero when no font is loaded.
+- With fallbacks, default line height and ascent use the largest values over all loaded faces; descent uses the deepest value, independent of the text. These values may change when a Web fallback arrives. Use `setLineHeight()` for fixed line spacing, as shown below; ascent and descent still reflect the loaded faces. See `Font::addFallback`.
+- Each face's default line height is its scaled `ascent - descent + lineGap`. Returns the largest of these values, or zero when no font is loaded.
 - This value is unaffected by `setLineHeight`, `setLineHeightEm`, or grid fitting; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
-- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
-- フォントのメトリクス `ascent - descent + lineGap` を拡大縮小した値を返します。フォントが未読み込みの場合は 0 です。
+- フォールバックがある場合、既定の行の高さとアセントは読み込み済みの全書体の最大値、ディセントは最も深い値を使い、文字列には依存しません。これらの値は Web のフォールバック到着時に変化する場合があります。行送りを固定するには、以下の例のように `setLineHeight()` を使います。アセントとディセントは引き続き読み込み済み書体を反映します。`Font::addFallback` を参照してください。
+- 各書体の既定の行の高さは、メトリクス `ascent - descent + lineGap` を拡大縮小した値です。その最大値を返し、フォントが未読み込みの場合は 0 を返します。
 - `setLineHeight`、`setLineHeightEm`、グリッドフィットの影響は受けません。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
-- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
-- 폰트 메트릭 `ascent - descent + lineGap`을 크기에 맞게 조정한 값을 반환합니다. 폰트가 로드되지 않았으면 0입니다.
-- `setLineHeight`, `setLineHeightEm` 및 그리드 맞춤의 영향을 받지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+- 대체 서체가 있으면 기본 줄 높이와 어센트는 로드된 모든 서체의 최댓값을, 디센트는 가장 깊은 값을 사용하며 텍스트와 무관합니다. 이 값들은 Web 대체 서체가 도착하면 바뀔 수 있습니다. 줄 간격을 고정하려면 아래 예처럼 `setLineHeight()`를 사용합니다. 어센트와 디센트는 계속 로드된 서체를 반영합니다. `Font::addFallback`을 참조합니다.
+- 각 서체의 기본 줄 높이는 메트릭 `ascent - descent + lineGap`을 크기에 맞게 조정한 값입니다. 이 값들의 최댓값을 반환하며 폰트가 로드되지 않았으면 0을 반환합니다.
+- `setLineHeight`, `setLineHeightEm` 및 그리드 맞춤의 영향을 받지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조합니다.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Font font;
+
+// tcApp.cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
+}
 '''
 
 ["Font::getDescent"]
@@ -12065,19 +12088,30 @@ description.en = "Returns the font's descent below the baseline."
 description.ja = "ベースラインより下側のディセントを返す。"
 description.ko = "기준선 아래쪽의 디센트를 반환한다."
 details.en = '''
-- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
+- With fallbacks, default line height and ascent use the largest values over all loaded faces; descent uses the deepest value, independent of the text. These values may change when a Web fallback arrives. Use `setLineHeight()` for fixed line spacing, as shown below; ascent and descent still reflect the loaded faces. See `Font::addFallback`.
 - Returns the font's signed descent metric scaled for the loaded size, normally a negative value, or zero when no font is loaded.
 - `setLineHeight` and grid fitting do not change this metric; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
-- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
+- フォールバックがある場合、既定の行の高さとアセントは読み込み済みの全書体の最大値、ディセントは最も深い値を使い、文字列には依存しません。これらの値は Web のフォールバック到着時に変化する場合があります。行送りを固定するには、以下の例のように `setLineHeight()` を使います。アセントとディセントは引き続き読み込み済み書体を反映します。`Font::addFallback` を参照してください。
 - 読み込みサイズに合わせて拡大縮小した、符号付きのディセントを返します。通常は負の値で、フォントが未読み込みの場合は 0 です。
 - `setLineHeight` やグリッドフィットはこのメトリクスを変更しません。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
-- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
+- 대체 서체가 있으면 기본 줄 높이와 어센트는 로드된 모든 서체의 최댓값을, 디센트는 가장 깊은 값을 사용하며 텍스트와 무관합니다. 이 값들은 Web 대체 서체가 도착하면 바뀔 수 있습니다. 줄 간격을 고정하려면 아래 예처럼 `setLineHeight()`를 사용합니다. 어센트와 디센트는 계속 로드된 서체를 반영합니다. `Font::addFallback`을 참조합니다.
 - 로드한 크기에 맞게 조정된 부호 있는 디센트 메트릭을 반환합니다. 일반적으로 음수이며 폰트가 로드되지 않았으면 0입니다.
-- `setLineHeight`와 그리드 맞춤은 이 메트릭을 변경하지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+- `setLineHeight`와 그리드 맞춤은 이 메트릭을 변경하지 않습니다. 단위와 스레드 규칙은 `Font::drawString`을 참조합니다.
+'''
+snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Font font;
+
+// tcApp.cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
+}
 '''
 
 ["Font::getGlyphPath"]
@@ -12186,27 +12220,33 @@ description.en = "Returns the current line spacing."
 description.ja = "現在の行送りを返す。"
 description.ko = "현재 줄 간격을 반환한다."
 details.en = '''
-- With fallbacks, provisional rule 3 uses the largest loaded-face metrics (deepest descent), independent of the text; see `Font::addFallback`.
+- With fallbacks, default line height and ascent use the largest values over all loaded faces; descent uses the deepest value, independent of the text. These values may change when a Web fallback arrives. Use `setLineHeight()` for fixed line spacing, as shown below; ascent and descent still reflect the loaded faces. See `Font::addFallback`.
 - Returns the effective spacing in logical pixels: a positive pixel setting, or the current `getDefaultLineHeight()` multiplied by the stored positive em setting; otherwise returns the default.
 - A positive pixel setting is returned even when no font is loaded; an em setting needs a loaded font and returns zero until then. See `Font::setLineHeightEm` for usage.
 - Controls row spacing in horizontal writing and column spacing in vertical writing; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
-- フォールバックがある場合、暫定の規則 3 では文字列によらず読み込み済み書体の最大メトリクス（ディセントは最も深い値）を使います。`Font::addFallback` を参照してください。
+- フォールバックがある場合、既定の行の高さとアセントは読み込み済みの全書体の最大値、ディセントは最も深い値を使い、文字列には依存しません。これらの値は Web のフォールバック到着時に変化する場合があります。行送りを固定するには、以下の例のように `setLineHeight()` を使います。アセントとディセントは引き続き読み込み済み書体を反映します。`Font::addFallback` を参照してください。
 - 実際に使う間隔を論理ピクセル単位で返します。正のピクセル指定値、または現在の `getDefaultLineHeight()` に保存済みの正の倍率を掛けた値です。それ以外は既定値を返します。
 - 正のピクセル指定値はフォント未読み込みでも返します。倍率指定では読み込み済みフォントが必要で、それまでは 0 を返します。使用例は `Font::setLineHeightEm` を参照してください。
 - 横書きでは行の間隔、縦書きでは列の間隔を制御します。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
-- 대체 서체가 있으면 잠정 규칙 3에 따라 텍스트와 무관하게 로드된 서체의 최대 메트릭(가장 깊은 디센트)을 사용합니다. `Font::addFallback`을 참조하세요.
+- 대체 서체가 있으면 기본 줄 높이와 어센트는 로드된 모든 서체의 최댓값을, 디센트는 가장 깊은 값을 사용하며 텍스트와 무관합니다. 이 값들은 Web 대체 서체가 도착하면 바뀔 수 있습니다. 줄 간격을 고정하려면 아래 예처럼 `setLineHeight()`를 사용합니다. 어센트와 디센트는 계속 로드된 서체를 반영합니다. `Font::addFallback`을 참조합니다.
 - 실제 간격을 논리 픽셀 단위로 반환합니다. 양수인 픽셀 설정값 또는 현재 `getDefaultLineHeight()`에 저장된 양수 배수를 곱한 값이며, 그 외에는 기본값을 반환합니다.
-- 양수인 픽셀 설정값은 폰트가 로드되지 않았어도 반환합니다. 배수 설정에는 로드된 폰트가 필요하며 그때까지 0을 반환합니다. 사용 예는 `Font::setLineHeightEm`를 참조하세요.
-- 가로쓰기에서는 행 간격, 세로쓰기에서는 열 간격을 제어합니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+- 양수인 픽셀 설정값은 폰트가 로드되지 않았어도 반환합니다. 배수 설정에는 로드된 폰트가 필요하며 그때까지 0을 반환합니다. 사용 예는 `Font::setLineHeightEm`를 참조합니다.
+- 가로쓰기에서는 행 간격, 세로쓰기에서는 열 간격을 제어합니다. 단위와 스레드 규칙은 `Font::drawString`을 참조합니다.
 '''
 
 snippet = '''
+// tcApp.h (inside class tcApp : public App)
+Font font;
+
+// tcApp.cpp
 void tcApp::setup() {
-    Font font; font.setLineHeightEm(1.5f); font.load(TC_FONT_SANS, 24);
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
 }
 '''
 

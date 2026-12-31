@@ -47,7 +47,8 @@ public:
     void add(uint32_t codepoint, const Mat4& matrix, const Color& color) {
         refreshAtlas();
         if (!font_.fallbacks_.empty()) rememberInput({}, codepoint, 0, 0, matrix, color, true);
-        appendCodepoint(codepoint, matrix, color);
+        if (font_.fallbacks_.empty()) appendCodepoint<false>(codepoint, matrix, color);
+        else appendCodepoint<true>(codepoint, matrix, color);
     }
     // String layout follows Font; ink pivot selection applies to independent glyphs.
     void add(const std::string& text) { add(text, color_); }
@@ -162,9 +163,10 @@ private:
                        const Mat4& matrix, const Color& color, bool single = false) {
         inputs_.push_back({text, cp, x, y, matrix, color, alignH_, alignV_, alignToInk_, font_.getWritingMode(), single});
     }
+    template<bool UseFallbacks>
     void appendCodepoint(uint32_t codepoint, const Mat4& matrix, const Color& color) {
         if (!font_.atlasManager_ || codepoint == '\n' || codepoint == '\t') return;
-        auto* glyph = font_.faceFor(codepoint)->getOrLoadGlyph(codepoint);
+        auto* glyph = font_.selectFace<UseFallbacks>(codepoint)->getOrLoadGlyph(codepoint);
         if (!glyph || !glyph->isValid()) return;
         const float s = 1.0f / font_.dpiScale_;
         float x = 0, baseline = 0;
@@ -179,8 +181,7 @@ private:
             // Grid fit uses the final model, including the batch transform.
             if (font_.gridFitLands(matrix)) baseline = std::round(baseline);
         }
-        if (font_.fallbacks_.empty()) append<false>({codepoint, x, baseline, 0, 0, 0, 1}, matrix, color);
-        else append<true>({codepoint, x, baseline, 0, 0, 0, 1}, matrix, color);
+        append<UseFallbacks>({codepoint, x, baseline, 0, 0, 0, 1}, matrix, color);
     }
     void appendString(const std::string& text, float x, float y,
                       const Mat4& matrix, const Color& color) {
@@ -270,8 +271,22 @@ private:
     };
     struct Placement { Font::PlacedGlyph placed; Mat4 matrix; Color color; };
     std::vector<Placement> placements_;
+    uint64_t atlasGeneration_ = 0;
     std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> atlasGenerations_;
     void refreshAtlas() {
+        if (!font_.atlasManager_) return;
+        // Keep the original scalar check for a single face. In particular,
+        // add(codepoint) must not allocate face/generation lists per glyph.
+        if (font_.fallbacks_.empty()) {
+            const auto generation = font_.atlasManager_->getAtlasGeneration();
+            if (generation == atlasGeneration_) return;
+            activeRuns_ = 0;
+            for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
+            for (const auto& placement : placements_)
+                appendVertices<false>(placement.placed, placement.matrix, placement.color);
+            atlasGeneration_ = generation;
+            return;
+        }
         std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> generations;
         for (auto* face : font_.loadedFaces()) generations.emplace_back(face, face->getAtlasGeneration());
         if (generations == atlasGenerations_) return;
@@ -290,15 +305,13 @@ private:
                 alignV_ = input.v;
                 alignToInk_ = input.ink;
                 font_.setWritingMode(input.mode);
-                if (input.single) appendCodepoint(input.codepoint, input.matrix, input.color);
+                if (input.single) appendCodepoint<true>(input.codepoint, input.matrix, input.color);
                 else appendStringImpl<true>(input.text, input.x, input.y, input.matrix, input.color);
             }
             alignH_ = h;
             alignV_ = v;
             alignToInk_ = ink;
             font_.setWritingMode(mode);
-        } else if (font_.fallbacks_.empty()) {
-            for (const auto& placement : placements_) appendVertices<false>(placement.placed, placement.matrix, placement.color);
         } else {
             for (const auto& placement : placements_) appendVertices<true>(placement.placed, placement.matrix, placement.color);
         }
@@ -317,7 +330,11 @@ private:
         const auto* glyph = face->getOrLoadGlyph(placed.codepoint);
         if (!glyph || !glyph->isValid() || glyph->getWidth() <= 0 || glyph->getHeight() <= 0) return;
         const size_t index = glyph->getAtlasIndex();
-        if (!activeRuns_ || (runs_[activeRuns_ - 1].atlasIndex != index || runs_[activeRuns_ - 1].face != face)) {
+        bool newRun = !activeRuns_ || runs_[activeRuns_ - 1].atlasIndex != index;
+        if constexpr (UseFallbacks) {
+            if (!newRun) newRun = runs_[activeRuns_ - 1].face != face;
+        }
+        if (newRun) {
             if (activeRuns_ == runs_.size()) runs_.emplace_back();
             runs_[activeRuns_].face = face;
             runs_[activeRuns_++].atlasIndex = index;

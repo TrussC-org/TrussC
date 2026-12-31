@@ -439,8 +439,17 @@ void tcApp::setup() {
 The first face containing a glyph supplies it. `addFallback` accepts the same
 file/name/Web URL inputs as `load`, at the main font's size. On Web, fallbacks
 arrive asynchronously while the main face remains usable. Reloading the main
-face clears fallbacks. Default line metrics provisionally use the largest values
-across loaded faces (deepest descent), pending owner review.
+face clears fallbacks. Default line height and ascent use the largest values
+across all loaded faces; descent uses the deepest value, independent of the text.
+These values may change when a Web fallback arrives. Use `setLineHeight()`
+for fixed line spacing; ascent and descent still reflect the loaded faces:
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
+}
+```
 
 Available macros: `TC_FONT_SANS`, `TC_FONT_SERIF`, `TC_FONT_MONO`,
 `TC_FONT_SANS_JA`, `TC_FONT_SERIF_JA`. Backends: CoreText (macOS/iOS),

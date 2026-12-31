@@ -1413,6 +1413,7 @@ public:
         oversample_ = n;
         reresolveAtlas([n](internal::FontCacheKey& k) { k.oversample = n; },
                        "setOversampling");
+        detachFallbacks();
         for (auto& face : fallbacks_) face->setOversampling(n);
         for (auto& key : fallbackKeys_) key.oversample = n;
         return *this;
@@ -1448,6 +1449,7 @@ public:
         mipmaps_ = enabled;
         reresolveAtlas([enabled](internal::FontCacheKey& k) { k.mipmaps = enabled; },
                        "setMipmaps");
+        detachFallbacks();
         for (auto& face : fallbacks_) face->setMipmaps(enabled);
         for (auto& key : fallbackKeys_) key.mipmaps = enabled;
         return *this;
@@ -1609,6 +1611,13 @@ private:
             fallbackKeys_.push_back(std::move(key));
         }
         return result;
+    }
+
+    // Copies share pending child owners so they can observe completion. Detach
+    // before a setter changes settings or cancels a child's pending load.
+    void detachFallbacks() {
+        for (auto& face : fallbacks_)
+            if (face.use_count() > 1) face = std::make_shared<Font>(*face);
     }
 
     void resetFallbacks() {
@@ -3161,8 +3170,8 @@ private:
         else return atlasManager_.get();
     }
     struct LineMetrics { float height = 0, ascent = 0, descent = 0; };
-    // Provisional rule 3: largest metrics over all loaded faces, independent
-    // of the text. Keep the policy here pending the owner's picture review.
+    // Default line height and ascent are the largest values over all loaded
+    // faces; descent is the deepest value. These metrics do not depend on text.
     LineMetrics fallbackMetrics() const {
         if (!atlasManager_) return {};
         LineMetrics result{atlasManager_->getLineHeight(), atlasManager_->getAscent(), atlasManager_->getDescent()};
