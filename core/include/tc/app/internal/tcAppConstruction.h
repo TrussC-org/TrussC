@@ -13,6 +13,8 @@
 #include <string>
 #include "../../utils/tcAtomicSharedPtr.h"
 #include "../tcExit.h"
+#include "../../utils/internal/tcProfileScope.h"
+#include <optional>
 
 namespace trussc {
 class App;
@@ -48,6 +50,7 @@ struct AppConstructionTicket {
     bool claimed = false;
     const void* allocation = nullptr;
     size_t allocationSize = 0;
+    bool hasAppAudioOverride = false;
 };
 std::shared_ptr<AppOwner> currentAppOwner() noexcept;
 bool isAppExitEvent(const void*) noexcept;
@@ -117,6 +120,9 @@ public:
     AppCallbackScope(const AppCallbackScope&) = delete;
     bool admitted() const noexcept { return bool(worker_); }
 private:
+#if TC_PROFILER
+    std::optional<ProfileScope> profile_;
+#endif
     WorkerAppAdmission worker_;
     AppOwnerScope owner_;
     WindowContext* previous_ = nullptr;
@@ -174,6 +180,17 @@ std::function<R(Args...)> appOwnedCallback(std::function<R(Args...)> callback, b
 
 // Raw guest and typed factories share allocation admission, including virtual bases.
 // Class allocation overrides are bypassed; storage is paired with this deleter.
+// Standard C++ preserves the declaring class in an inherited member's type.
+// No virtual calls, member-pointer comparisons or ABI/vtable inspection.
+// Inaccessible or ambiguous names cannot be inspected portably: conservatively
+// warn for those too (including a hidden, unrelated overload).
+template<class T, class Base = App, class = void>
+struct AppAudioOverride : std::true_type {};
+template<class T, class Base>
+struct AppAudioOverride<T, Base, std::void_t<decltype(&T::audioOut), decltype(&T::audioIn)>>
+    : std::bool_constant<!std::is_same_v<decltype(&T::audioOut), decltype(&Base::audioOut)> ||
+                         !std::is_same_v<decltype(&T::audioIn), decltype(&Base::audioIn)>> {};
+
 template<class T> void destroyAppStorage(App* app) {
     auto* value = dynamic_cast<T*>(app);
     std::destroy_at(value);
@@ -184,6 +201,10 @@ template<class T, class... Args> T* constructAppStorage(Args&&... args) {
     if (!ticket || ticket->allocation) throw std::logic_error("App storage requires a fresh factory ticket");
     auto* storage = std::allocator<T>{}.allocate(1);
     ticket->allocation = storage; ticket->allocationSize = sizeof(T);
+    ticket->hasAppAudioOverride = AppAudioOverride<T>::value;
+#if TC_PROFILER
+    ProfileScope profile(0, &typeid(T), ProfilePhase::Setup);
+#endif
     try { return std::construct_at(storage, std::forward<Args>(args)...); }
     catch (...) { std::allocator<T>{}.deallocate(storage, 1); throw; }
 }

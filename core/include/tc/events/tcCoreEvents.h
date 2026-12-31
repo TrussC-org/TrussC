@@ -6,7 +6,7 @@
 
 #include "tcEvent.h"
 #include "tcEventArgs.h"
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 
 namespace trussc {
 
@@ -39,6 +39,7 @@ public:
     Event<KeyEventArgs> keyReleased{EventPriority::BeforeApp};
 
     Event<CharEventArgs> charInput{EventPriority::BeforeApp};
+    Event<ImeCompositionEventArgs> imeComposition;
 
     // Mouse (one struct per kind so no field is ever meaningless)
     Event<MouseEventArgs> mousePressed{EventPriority::BeforeApp};
@@ -79,6 +80,7 @@ public:
     Event<void> hotReloadUnload;
     Event<ConsoleEventArgs> console;
     Event<FilesOpenedEventArgs> filesOpened;
+    Event<AppearanceEventArgs> appearanceChanged;
 };
 
 class Runtime {

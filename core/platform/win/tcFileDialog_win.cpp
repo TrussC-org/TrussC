@@ -8,6 +8,7 @@
 
 #define _WIN32_DCOM
 #include <windows.h>
+#include "tc/utils/tcThreadName.h"
 #include <commdlg.h>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -158,6 +159,7 @@ trussc::internal::DialogDismiss presentDialog(const trussc::internal::DialogInpu
         }
         native->complete = complete;
         std::thread([native] {
+            trussc::setCurrentThreadName("file-dialog");
             trussc::FileDialogResult result;
             try { result = runDialog(*native); }
             catch (const std::exception&) { result = {}; }

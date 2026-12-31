@@ -1,3 +1,7 @@
+// =============================================================================
+// example-ringRecording - Drag a ball past a wall to capture and replay a missed collision with RecordingMode::Ring.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
@@ -37,8 +41,14 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {
     bool saved = replay->flush(path);
     replay->startRecording(inputreplay::RecordingMode::Ring, chrono::seconds(30));
     savedPath = "data/" + path.filename().string();
-    if (saved) logNotice("ringRecording") << "Wrote " << path;
-    else {
+    if (saved) {
+        logNotice("ringRecording") << "Wrote " << path;
+#ifdef __EMSCRIPTEN__
+        saveFileDialogAsync("Save caught recording", "", path, [this](const FileDialogResult& result) {
+            savedPath = result.success ? result.fileName.string() : "Save canceled or failed";
+        });
+#endif
+    } else {
         status = "Could not save recording";
         logWarning("ringRecording") << "Could not write " << path;
     }

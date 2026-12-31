@@ -1,5 +1,5 @@
 // =============================================================================
-// soundStreamExample - Streaming Sound Player Sample
+// soundStreamExample - Stream music with Sound::loadStream() and view playback progress, volume, pan, and speed.
 //
 // Demonstrates Sound::loadStream() — the file stays on disk and is decoded
 // on demand by a background StreamWorker thread into a small ring buffer.
@@ -9,7 +9,7 @@
 //
 // Streaming constraints (vs eager load):
 //   - setSpeed() is ignored (decoder outputs engine-rate frames).
-//   - setPosition() incurs a seek + ring-buffer refill; see its API comment
+//   - setCurrentTime() incurs a seek + ring-buffer refill; see its API comment
 //     for measured latency to the first post-seek output callback.
 //   - Supported formats: WAV / MP3 / FLAC. (.ogg / .aac use load() instead.)
 //
@@ -107,7 +107,7 @@ void tcApp::draw() {
         y += 20;
 
         drawBitmapString(format("Position: {:.1f} / {:.1f} sec",
-                music.getPosition(), music.getDuration()), 50, y);
+                music.getCurrentTime(), music.getDuration()), 50, y);
         y += 20;
 
         drawBitmapString(format("Volume: {:.0f}%", music.getVolume() * 100), 50, y);
@@ -124,7 +124,7 @@ void tcApp::draw() {
         y += 30;
 
         // Progress bar
-        float pos = music.getPosition();
+        float pos = music.getCurrentTime();
         float dur = music.getDuration();
         float progress = dur > 0 ? pos / dur : 0;
 
@@ -204,16 +204,16 @@ void tcApp::keyPressed(int key) {
     }
     else if (key == '[') {
         // Seek back 5 seconds
-        float newPos = music.getPosition() - 5.0f;
+        float newPos = music.getCurrentTime() - 5.0f;
         if (newPos < 0) newPos = 0;
-        music.setPosition(newPos);
+        music.setCurrentTime(newPos);
         logNotice("tcApp") << "Seek to " << newPos << "s";
     }
     else if (key == ']') {
         // Seek forward 5 seconds
-        float newPos = music.getPosition() + 5.0f;
+        float newPos = music.getCurrentTime() + 5.0f;
         if (newPos > music.getDuration()) newPos = music.getDuration() - 0.1f;
-        music.setPosition(newPos);
+        music.setCurrentTime(newPos);
         logNotice("tcApp") << "Seek to " << newPos << "s";
     }
     else if (key == '+' || key == '=' || key == SAPP_KEYCODE_KP_ADD) {

@@ -15,7 +15,7 @@
 // never go through the code page, and checks the UTF-8 strings going into and
 // coming out of fs::path against them. What it catches in CI:
 //   - Windows: a missing UTF-8 activeCodePage manifest (the GetACP() check),
-//     a listDirectory that stops at an entry it cannot convert (a name
+//     a listDirectory that loses an entry it cannot convert (a name
 //     holding an unpaired UTF-16 surrogate), and `log << path` or the
 //     loadJson / tcFile / Xml / Pixels / VideoPlayer / SoundBuffer error
 //     paths or setLogFile throwing for such a name
@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cerrno>
 #include <cstdint>
 #include <exception>
 #include <fstream>
@@ -199,6 +200,48 @@ TC_CORE_TEST_MAIN() {
         const fs::path abs = sandbox / "already_absolute.bin";
         check("getDataPath(absolute): passthrough unchanged",
               fs::path(getDataPath(abs)) == abs);
+
+        const fs::path relative = fs::path(u8"日本語") / "missing.txt";
+        check("getAbsolutePath(relative): data-relative UTF-8, missing file",
+              utf8ToPath(getAbsolutePath(relative)) == sandbox / relative);
+        check("getAbsolutePath(empty): data folder",
+              utf8ToPath(getAbsolutePath("")) == getDataPath(""));
+        const fs::path absolute = sandbox / "sub" / ".." / relative;
+        check("getAbsolutePath(absolute): preserves components unchanged",
+              getAbsolutePath(absolute) == pathToUtf8(absolute));
+
+        const fs::path workingDir = fs::current_path();
+        check("getWorkingDir: absolute current working directory",
+              getWorkingDir().is_absolute() && getWorkingDir() == workingDir);
+        check("joinPath(getWorkingDir(), relative): old CWD behavior",
+              utf8ToPath(joinPath(getWorkingDir(), relative)) == fs::absolute(relative));
+        fs::current_path(sandbox);
+        check("getWorkingDir: follows working directory changes",
+              getWorkingDir() == fs::current_path());
+        check("getAbsolutePath: independent of working directory",
+              utf8ToPath(getAbsolutePath(relative)) == sandbox / relative);
+        fs::current_path(workingDir);
+
+#if defined(__linux__) && !defined(__ANDROID__)
+        // Linux allows removing the current directory, making current_path fail.
+        const fs::path removedDir = sandbox / "removed-working-directory";
+        fs::create_directory(removedDir);
+        fs::current_path(removedDir);
+        fs::remove(removedDir);
+        int warnings = 0;
+        auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Warning &&
+                e.message.find("Cannot get current working directory:") != string::npos) {
+                ++warnings;
+            }
+        });
+        checkNoThrow("getWorkingDir: failure returns empty without throwing", [&] {
+            return getWorkingDir().empty() && getWorkingDir().empty();
+        });
+        check("getWorkingDir: each failure logs a warning", warnings == 2);
+        fs::current_path(workingDir);
+        check("getWorkingDir: recovers after failure", getWorkingDir() == workingDir);
+#endif
     }
 
     // --- 2. text round-trip: ASCII / Japanese name / Japanese content ---
@@ -276,7 +319,7 @@ TC_CORE_TEST_MAIN() {
         j["名前"] = "トラス";
         j["value"] = 42;
         createDirectory("設定");   // the save helpers create it too (#356)
-        check("saveJson: Japanese path", saveJson(j, "設定/データ.json").ok());
+        check("saveJsonFile: Japanese path", saveJsonFile("設定/データ.json", j).ok());
         Json k = loadJson("設定/データ.json");
         check("loadJson: values round-trip",
               k.value("value", 0) == 42 && k.value("名前", string()) == "トラス");
@@ -286,7 +329,7 @@ TC_CORE_TEST_MAIN() {
         root.append_attribute("名") = "値";
         check("Xml::save: Japanese path", xml.save("設定/データ.xml").ok());
         Xml xml2;
-        check("Xml::load: back from Japanese path", xml2.load("設定/データ.xml"));
+        check("Xml::load: back from Japanese path", xml2.load("設定/データ.xml").ok());
         check("Xml round-trip: root + Japanese attribute survive",
               string(xml2.root().name()) == "root" &&
               string(xml2.root().attribute("名").value()) == "値");
@@ -342,29 +385,25 @@ TC_CORE_TEST_MAIN() {
             out << (n.name == nfdJson ? "{\"v\":1}" : "x");
         }
 
-        // Exit: directory entries come back as UTF-8, and the listing does
-        // not stop at the first name the code page lacks
-        checkNoThrow("listDirectory: all five names, as UTF-8", [&] {
-            vector<string> got = listDirectory("");
-            vector<string> want;
-            for (const auto& n : names) want.push_back(utf8(n.name));
+        // Directory entries retain their native path representation.
+        checkNoThrow("listDirectory: all five names, as native paths", [&] {
+            vector<fs::path> got = listDirectory("");
+            vector<fs::path> want;
+            for (const auto& n : names) want.push_back(fs::path(n.name));
             std::sort(got.begin(), got.end());
             std::sort(want.begin(), want.end());
             return got == want;
         });
-        // ...and those strings work as paths again (entry direction)
-        checkNoThrow("listDirectory names reopen via fileExists(std::string)", [&] {
-            vector<string> got = listDirectory("");
+        // Returned names can be used directly as paths.
+        checkNoThrow("listDirectory names reopen via fileExists(fs::path)", [&] {
+            vector<fs::path> got = listDirectory("");
             bool ok = got.size() == names.size();
             for (const auto& s : got) ok = ok && fileExists(s);
             return ok;
         });
 #ifdef _WIN32
-        // listDirectory converts each entry on its own and skips one that
-        // fails. A name holding an unpaired UTF-16 surrogate (NTFS allows it)
-        // fails pathToUtf8() whatever the code page. NTFS lists names in
-        // order, so it comes between a.txt and z.txt: a listing that stops
-        // at it loses z.txt. Kept out of root, whose listing is checked above.
+        // NTFS permits unpaired UTF-16 surrogates. Preserve native names
+        // even when they cannot be displayed as UTF-8.
         {
             const fs::path dir = sandbox / "surrogate";
             std::wstring bad = L"b";
@@ -381,11 +420,35 @@ TC_CORE_TEST_MAIN() {
                 }
                 return false;
             });
-            checkNoThrow("listDirectory: skips an unconvertible entry, lists the rest", [&] {
-                vector<string> got = listDirectory(dir);
+            checkNoThrow("listDirectory: preserves an unpaired-surrogate filename", [&] {
+                vector<fs::path> got = listDirectory(dir);
                 std::sort(got.begin(), got.end());
-                return got == vector<string>{"a.txt", "z.txt"};
+                vector<fs::path> want{"a.txt", fs::path(bad), "z.txt"};
+                std::sort(want.begin(), want.end());
+                return got == want;
             });
+        }
+#endif
+
+#if defined(__linux__) && !defined(__ANDROID__)
+        {
+            const fs::path dir = sandbox / "native-bytes";
+            const fs::path name = std::string("non-utf8-\xff.txt");
+            fs::create_directories(dir);
+            errno = 0;
+            std::ofstream output(dir / name, std::ios::binary);
+            const int fixtureError = errno;
+            if (!output.is_open() && fixtureError == EILSEQ) {
+                // Some filesystems/sandboxes reject native byte names themselves.
+                std::printf("listDirectory non-UTF-8 fixture: SKIP (filesystem rejected name with EILSEQ)\n");
+            } else {
+                check("non-UTF-8 filename fixture opens", output.is_open());
+                output << "native filename";
+                output.close();
+                const auto entries = listDirectory(dir);
+                check("listDirectory preserves non-UTF-8 native names",
+                      entries == vector<fs::path>{name} && fileExists(dir / entries.front()));
+            }
         }
 #endif
 
@@ -403,7 +466,7 @@ TC_CORE_TEST_MAIN() {
             const fs::path p = root / fs::path(nfdJson);
             return utf8ToPath(joinPath(root, fs::path(nfdJson))) == p &&
                    utf8ToPath(getParentDirectory(p)) == root &&
-                   utf8ToPath(getAbsolutePath(p)) == fs::absolute(p);
+                   utf8ToPath(getAbsolutePath(p)) == getDataPath(p);
         });
 
         // loadJson logs the path after a successful parse (logVerbose, which

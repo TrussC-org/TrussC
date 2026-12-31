@@ -9,10 +9,12 @@
 // =============================================================================
 
 #include "tcProcess.h"
+#include "tc/utils/tcThreadName.h"
 #include "tcLog.h"
 
 #include <algorithm>
 #include <cstring>
+#include <cwchar>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -52,6 +54,8 @@
 
 namespace trussc {
 namespace internal {
+
+using EnvironmentChanges = std::map<std::string, std::optional<std::string>>;
 
 // Splits a byte stream into lines at "\n", "\r\n" and a lone "\r".
 class ProcessLineSplitter {
@@ -159,9 +163,42 @@ public:
     }
 
     bool spawn(const std::vector<std::string>& args, const fs::path& workingDir,
-               std::string& error) {
+               const EnvironmentChanges& changes, std::string& error) {
         std::wstring commandLine;
         for (const auto& arg : args) appendQuoted(commandLine, widen(arg));
+
+        // Snapshot and merge without changing the parent's environment. Preserve
+        // Windows' hidden drive-current-directory entries (e.g. "=C:=...").
+        struct EnvironmentLess {
+            bool operator()(const std::wstring& a, const std::wstring& b) const {
+                return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+            }
+        };
+        std::vector<wchar_t> environment;
+        if (!changes.empty()) {
+            wchar_t* inherited = GetEnvironmentStringsW();
+            if (!inherited) { error = windowsError("GetEnvironmentStrings"); return false; }
+            std::map<std::wstring, std::wstring, EnvironmentLess> merged;
+            for (const wchar_t* entry = inherited; *entry; entry += std::wcslen(entry) + 1) {
+                std::wstring text(entry);
+                const auto separator = text.find(L'=', text[0] == L'=' ? 1 : 0);
+                if (separator != std::wstring::npos)
+                    merged[text.substr(0, separator)] = text.substr(separator + 1);
+            }
+            FreeEnvironmentStringsW(inherited);
+            for (const auto& change : changes) {
+                const auto name = widen(change.first);
+                if (change.second) merged[name] = widen(*change.second);
+                else merged.erase(name);
+            }
+            for (const auto& entry : merged) {
+                const auto text = entry.first + L"=" + entry.second;
+                environment.insert(environment.end(), text.begin(), text.end());
+                environment.push_back(L'\0');
+            }
+            if (environment.empty()) environment.push_back(L'\0');
+            environment.push_back(L'\0');
+        }
 
         SECURITY_ATTRIBUTES inheritable = {sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         HANDLE writes[2] = {nullptr, nullptr};
@@ -223,7 +260,7 @@ public:
                             CREATE_UNICODE_ENVIRONMENT;
         PROCESS_INFORMATION info = {};
         const BOOL created = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE,
-                                           flags, nullptr,
+                                           flags, environment.empty() ? nullptr : environment.data(),
                                            workingDir.empty() ? nullptr : workingDir.c_str(),
                                            &startup.StartupInfo, &info);
         if (!created) {
@@ -246,10 +283,13 @@ public:
             CloseHandle(info.hThread);
             return false;
         }
+        pid_ = static_cast<std::int64_t>(info.dwProcessId);
         ResumeThread(info.hThread);
         CloseHandle(info.hThread);
         return true;
     }
+
+    std::int64_t getPid() const { return pid_; }
 
     template <class Sink>
     int run(Sink&& sink, const std::atomic<bool>* killFlag, bool& killed) {
@@ -300,6 +340,7 @@ private:
         handle = nullptr;
     }
 
+    std::int64_t pid_ = -1;
     HANDLE reads_[2] = {nullptr, nullptr};
     HANDLE process_ = nullptr;
     HANDLE job_ = nullptr;
@@ -325,7 +366,7 @@ public:
     }
 
     bool spawn(const std::vector<std::string>& args, const fs::path& workingDir,
-               std::string& error) {
+               const EnvironmentChanges& changes, std::string& error) {
 #if !defined(TC_PROCESS_SPAWN_CHDIR)
         if (!workingDir.empty()) {
             error = "a working directory needs glibc 2.29 or newer";
@@ -402,13 +443,35 @@ public:
         if (!code) code = posix_spawnattr_setsigdefault(&attributes.value, &defaults);
         if (code) return fail("posix_spawnattr", code);
 
+        std::vector<std::string> environment;
+        std::vector<char*> envp;
+        if (!changes.empty()) {
+            std::map<std::string, std::string> merged;
+            for (char** entry = environ; entry && *entry; ++entry) {
+                const std::string text(*entry);
+                const auto separator = text.find('=');
+                if (separator != std::string::npos)
+                    merged[text.substr(0, separator)] = text.substr(separator + 1);
+            }
+            for (const auto& change : changes) {
+                if (change.second) merged[change.first] = *change.second;
+                else merged.erase(change.first);
+            }
+            for (const auto& entry : merged) environment.push_back(entry.first + "=" + entry.second);
+            for (auto& entry : environment) envp.push_back(entry.data());
+            envp.push_back(nullptr);
+        }
+        // posix_spawnp searches the caller's PATH, independently of envp.
         pid_t pid = 0;
-        code = posix_spawnp(&pid, argv[0], &actions.value, &attributes.value, argv.data(), environ);
+        code = posix_spawnp(&pid, argv[0], &actions.value, &attributes.value, argv.data(),
+                            changes.empty() ? environ : envp.data());
         for (int& fd : writes) close(fd);
         if (code) return fail("posix_spawnp", code);
         pid_ = pid;
         return true;
     }
+
+    std::int64_t getPid() const { return pid_; }
 
     template <class Sink>
     int run(Sink&& sink, const std::atomic<bool>* killFlag, bool& killed) {
@@ -497,10 +560,12 @@ private:
 
 class ProcessRunner {
 public:
-    bool spawn(const std::vector<std::string>&, const fs::path&, std::string& error) {
+    bool spawn(const std::vector<std::string>&, const fs::path&, const EnvironmentChanges&, std::string& error) {
         error = "running external processes is not supported on this platform";
         return false;
     }
+    std::int64_t getPid() const { return -1; }
+
     template <class Sink>
     int run(Sink&&, const std::atomic<bool>*, bool&) { return -1; }
 };
@@ -511,7 +576,8 @@ namespace {
 
 // Spawns, or logs why not. args must not be empty.
 std::unique_ptr<ProcessRunner> spawnRunner(const std::vector<std::string>& args,
-                                           const fs::path& workingDir) {
+                                           const fs::path& workingDir,
+                                           const EnvironmentChanges& changes = {}) {
     if (args.empty() || args[0].empty()) {
         logError("Process") << "no program given";
         return nullptr;
@@ -525,7 +591,7 @@ std::unique_ptr<ProcessRunner> spawnRunner(const std::vector<std::string>& args,
     }
     auto runner = std::make_unique<ProcessRunner>();
     std::string error;
-    if (!runner->spawn(args, workingDir, error)) {
+    if (!runner->spawn(args, workingDir, changes, error)) {
         logError("Process") << "could not start \"" << args[0] << "\": " << error;
         return nullptr;
     }
@@ -570,6 +636,7 @@ struct Process::State {
     std::atomic<bool> running{false};
     std::atomic<bool> killRequested{false};
     std::atomic<int> exitCode{-1};
+    std::atomic<std::int64_t> pid{-1};
 };
 
 Process::Process() : state_(std::make_shared<State>()), onLine(state_->onLine), onExit(state_->onExit) {}
@@ -603,14 +670,21 @@ bool Process::startAsync(const std::vector<std::string>& args, const fs::path& w
     if (worker_.joinable()) worker_.join();  // previous run, already finished
     state_->runner.reset();
 
-    auto runner = internal::spawnRunner(args, workingDir);
+    internal::EnvironmentChanges changes;
+    {
+        std::lock_guard<std::mutex> environmentLock(environmentMutex_);
+        changes = environmentChanges_;
+    }
+    auto runner = internal::spawnRunner(args, workingDir, changes);
     if (!runner) return false;
+    state_->pid.store(runner->getPid(), std::memory_order_release);
     state_->runner = std::move(runner);
     state_->killRequested.store(false, std::memory_order_release);
     state_->running.store(true, std::memory_order_release);
 
     const auto startedAt = std::chrono::steady_clock::now();
     worker_ = std::thread([state = state_, startedAt] {
+        trussc::setCurrentThreadName("tc-process");
         state->workerId.store(std::this_thread::get_id());
         internal::ProcessLineSplitter splitters[2];
         auto emitter = [state](bool isStderr) {
@@ -644,6 +718,54 @@ bool Process::startAsync(const std::vector<std::string>& args, const fs::path& w
     });
     return true;
 }
+
+namespace {
+bool validEnvironmentName(const std::string& name) {
+    if (!name.empty() && name.find('=') == std::string::npos && name.find('\0') == std::string::npos) return true;
+    logError("Process") << "environment name must be nonempty and contain neither '=' nor NUL";
+    return false;
+}
+}
+
+void Process::setEnv(const std::string& name, const std::string& value) {
+    if (!validEnvironmentName(name)) return;
+    if (value.find('\0') != std::string::npos) {
+        logError("Process") << "environment value must not contain NUL";
+        return;
+    }
+    std::lock_guard<std::mutex> lock(environmentMutex_);
+#if defined(TC_PROCESS_WINDOWS)
+    for (auto it = environmentChanges_.begin(); it != environmentChanges_.end();) {
+        if (CompareStringOrdinal(internal::widen(it->first).c_str(), -1,
+                                 internal::widen(name).c_str(), -1, TRUE) == CSTR_EQUAL)
+            it = environmentChanges_.erase(it);
+        else ++it;
+    }
+#endif
+    environmentChanges_[name] = value;
+}
+
+void Process::unsetEnv(const std::string& name) {
+    if (!validEnvironmentName(name)) return;
+    // Replace any previous setting for the same platform name.
+    std::lock_guard<std::mutex> lock(environmentMutex_);
+#if defined(TC_PROCESS_WINDOWS)
+    for (auto it = environmentChanges_.begin(); it != environmentChanges_.end();) {
+        if (CompareStringOrdinal(internal::widen(it->first).c_str(), -1,
+                                 internal::widen(name).c_str(), -1, TRUE) == CSTR_EQUAL)
+            it = environmentChanges_.erase(it);
+        else ++it;
+    }
+#endif
+    environmentChanges_[name] = std::nullopt;
+}
+
+void Process::clearEnv() {
+    std::lock_guard<std::mutex> lock(environmentMutex_);
+    environmentChanges_.clear();
+}
+
+std::int64_t Process::getPid() const { return state_->pid.load(std::memory_order_acquire); }
 
 bool Process::isRunning() const { return state_->running.load(std::memory_order_acquire); }
 int Process::getExitCode() const { return state_->exitCode.load(std::memory_order_acquire); }

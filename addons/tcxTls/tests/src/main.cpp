@@ -1,5 +1,5 @@
 // =============================================================================
-// tcxTls tests - headless behavioral test for TlsClient (no window).
+// tcxTls tests - headless behavioral test for tcx::tls::Client (no window).
 //
 // Built and run by the daily CI workflow (daily.yml) on macOS / Windows /
 // Linux, via examples/build_all.py --addon-tests-only --include-daily (exit
@@ -10,9 +10,9 @@
 // The TLS peer is this process's own: an mbedTLS server on 127.0.0.1 with a
 // key and a self-signed certificate made at startup, so nothing leaves the
 // machine and no key is committed. The client uses setVerifyNone(). The
-// server speaks TLS 1.2 only and uses its own random generator, so it does
-// not share mbedTLS's global PSA state with the client's receive thread
-// (this mbedTLS build has no MBEDTLS_THREADING_C).
+// Lifetime scenarios use TLS 1.2; --tls13-tickets exercises TLS 1.3 tickets
+// followed by application data, including wss://. Both sides use the shared,
+// thread-safe PSA RNG.
 //
 // Guards the invariants (#254):
 //   - connect() after the peer ended the connection reconnects, whether the
@@ -86,17 +86,16 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
-#include <tcWebSocketClient.h>
-#include "tcTlsClient.h"
+#include <tcxWebSocket.h>
+#include "tcxTls.h"
 
-#include <mbedtls/ctr_drbg.h>
-#include <mbedtls/ecp.h>
-#include <mbedtls/entropy.h>
 #include <mbedtls/net_sockets.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/ssl.h>
+#include <mbedtls/ssl_ticket.h>
 #include <mbedtls/x509_crt.h>
 #include "../../src/tcTlsCaInternal.h"
+#include "../../src/tcTlsCryptoInternal.h"
 #include <psa/crypto.h>
 
 #include <atomic>
@@ -144,7 +143,7 @@
 
 using namespace std;
 using namespace tc;
-using tcx::tls::TlsClient;
+using tcx::tls::Client;
 
 static const rawsocket_t kNoSocket = static_cast<rawsocket_t>(-1);
 
@@ -324,39 +323,54 @@ static int countEntries(const char* path) {
 
 // One key, one self-signed certificate, one server config for every peer
 struct TlsServer {
-    mbedtls_entropy_context entropy;
-    mbedtls_ctr_drbg_context drbg;
     mbedtls_pk_context key;
     mbedtls_x509_crt cert;
     mbedtls_ssl_config conf;
+    mbedtls_ssl_ticket_context tickets;
+    atomic<int> ticketsWritten{0};
 
     TlsServer() {
-        mbedtls_entropy_init(&entropy);
-        mbedtls_ctr_drbg_init(&drbg);
         mbedtls_pk_init(&key);
         mbedtls_x509_crt_init(&cert);
         mbedtls_ssl_config_init(&conf);
+        mbedtls_ssl_ticket_init(&tickets);
     }
     ~TlsServer() {
         mbedtls_ssl_config_free(&conf);
+        mbedtls_ssl_ticket_free(&tickets);
         mbedtls_x509_crt_free(&cert);
         mbedtls_pk_free(&key);
-        mbedtls_ctr_drbg_free(&drbg);
-        mbedtls_entropy_free(&entropy);
     }
     TlsServer(const TlsServer&) = delete;
     TlsServer& operator=(const TlsServer&) = delete;
 
-    bool setup() {
-        const char* pers = "tcxTls-tests";
-        if (mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy,
-                                  reinterpret_cast<const unsigned char*>(pers),
-                                  strlen(pers)) != 0) return false;
+    static int writeTicket(void* ctx, const mbedtls_ssl_session* session,
+                           unsigned char* start, const unsigned char* end,
+                           size_t* length, uint32_t* lifetime) {
+        auto& server = *static_cast<TlsServer*>(ctx);
+        int ret = mbedtls_ssl_ticket_write(&server.tickets, session, start, end, length, lifetime);
+        if (ret == 0 && *length > 0) ++server.ticketsWritten;
+        return ret;
+    }
 
-        // EC P-256 key: quick to generate
-        if (mbedtls_pk_setup(&key, mbedtls_pk_info_from_type(MBEDTLS_PK_ECKEY)) != 0 ||
-            mbedtls_ecp_gen_key(MBEDTLS_ECP_DP_SECP256R1, mbedtls_pk_ec(key),
-                                mbedtls_ctr_drbg_random, &drbg) != 0) return false;
+    static int parseTicket(void* ctx, mbedtls_ssl_session* session,
+                           unsigned char* buf, size_t length) {
+        return mbedtls_ssl_ticket_parse(&static_cast<TlsServer*>(ctx)->tickets, session, buf, length);
+    }
+
+    bool setup(bool tls13Tickets = false) {
+        psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
+        psa_set_key_type(&attributes, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_SECP_R1));
+        psa_set_key_bits(&attributes, 256);
+        psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_EXPORT | PSA_KEY_USAGE_SIGN_HASH);
+        psa_set_key_algorithm(&attributes, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+        mbedtls_svc_key_id_t generatedKey = MBEDTLS_SVC_KEY_ID_INIT;
+        const auto status = psa_generate_key(&attributes, &generatedKey);
+        psa_reset_key_attributes(&attributes);
+        if (status != PSA_SUCCESS) return false;
+        const int copied = mbedtls_pk_copy_from_psa(generatedKey, &key);
+        psa_destroy_key(generatedKey);
+        if (copied != 0) return false;
 
         // Self-signed certificate for it
         mbedtls_x509write_cert crt;
@@ -373,8 +387,7 @@ struct TlsServer {
             mbedtls_x509write_crt_set_serial_raw(&crt, serial, sizeof(serial)) == 0 &&
             mbedtls_x509write_crt_set_validity(&crt, "20240101000000", "20991231235959") == 0) {
             // Written at the end of the buffer
-            len = mbedtls_x509write_crt_der(&crt, der, sizeof(der),
-                                            mbedtls_ctr_drbg_random, &drbg);
+            len = mbedtls_x509write_crt_der(&crt, der, sizeof(der));
         }
         mbedtls_x509write_crt_free(&crt);
         if (len <= 0) return false;
@@ -383,8 +396,16 @@ struct TlsServer {
         if (mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_SERVER,
                                         MBEDTLS_SSL_TRANSPORT_STREAM,
                                         MBEDTLS_SSL_PRESET_DEFAULT) != 0) return false;
-        mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &drbg);
-        mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_2);
+        if (tls13Tickets) {
+            mbedtls_ssl_conf_min_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_3);
+            mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_3);
+            if (mbedtls_ssl_ticket_setup(&tickets, PSA_ALG_GCM, PSA_KEY_TYPE_AES, 256, 3600) != 0)
+                return false;
+            mbedtls_ssl_conf_session_tickets_cb(&conf, writeTicket, parseTicket, this);
+            mbedtls_ssl_conf_new_session_tickets(&conf, 2);
+        } else {
+            mbedtls_ssl_conf_max_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_2);
+        }
         return mbedtls_ssl_conf_own_cert(&conf, &cert, &key) == 0;
     }
 };
@@ -552,16 +573,122 @@ struct TlsPeer {
     }
 };
 
+// Each server finishes sending two NewSessionTickets before it writes any
+// application data. Counting successful ticket callbacks and checking the
+// negotiated version prevents a silent TLS 1.2 / ticket-free false positive.
+// Reverting the client's ticket handling makes these receive checks fail:
+// the first ticket is reported as a fatal read error before the payload.
+static void testTls13Tickets() {
+    g_phase = "TLS 1.3 session tickets";
+    Client winsock;
+    TlsServer server;
+    const bool configured = server.setup(true);
+    check("TLS 1.3 tickets: server configuration", configured);
+    if (!configured) return;
+    int port = 0;
+    rawsocket_t listener = listenLoopback(port);
+    check("TLS 1.3 tickets: loopback listener", listener != kNoSocket);
+    if (listener == kNoSocket) return;
+
+    const string payload = "application data after two session tickets";
+    for (bool threads : {true, false}) {
+        const string name = threads ? "TLS 1.3 tickets, threaded" : "TLS 1.3 tickets, polled";
+        Client client;
+        client.setVerifyNone();
+        client.setUseThread(threads);
+        atomic<int> errors{0}, lastError{0};
+        mutex receivedMutex;
+        string received;
+        EventListener err = client.onError.listen([&](TcpErrorEventArgs& args) {
+            lastError = args.errorCode;
+            ++errors;
+        });
+        EventListener recv = client.onReceive.listen([&](TcpReceiveEventArgs& args) {
+            lock_guard<mutex> lock(receivedMutex);
+            received.append(args.data.begin(), args.data.end());
+        });
+        const int ticketsBefore = server.ticketsWritten;
+        atomic<bool> stop{false}, serverOk{false};
+        thread peerThread([&] {
+            TlsPeer peer;
+            serverOk = peer.accept(listener, server.conf, 5000) &&
+                       string(mbedtls_ssl_get_version(&peer.ssl)) == "TLSv1.3" &&
+                       server.ticketsWritten == ticketsBefore + 2 && peer.write(payload);
+            waitFor(6000, [&] { return stop.load(); });
+        });
+        const bool started = client.connect("127.0.0.1", port);
+        const bool delivered = waitFor(5000, [&] {
+            if (!threads) client.processNetwork();
+            lock_guard<mutex> lock(receivedMutex);
+            return received == payload;
+        });
+        check((name + ": application data received").c_str(), started && delivered);
+        check((name + ": TLS 1.3 stays connected without errors").c_str(),
+              client.isConnected() && client.getTlsVersion() == "TLSv1.3" && errors == 0);
+        client.disconnect();
+        stop = true;
+        peerThread.join();
+        check((name + ": peer sent two tickets before data").c_str(), serverOk);
+        if (errors) printf("  %s: TLS error code %d\n", name.c_str(), lastError.load());
+    }
+
+    // tcxWebSocket's own FakeServer is plaintext-only. Exercise its real wss
+    // transport here, using the TLS-capable peer shared with the TLS tests.
+    {
+        tcx::websocket::Client ws;
+        ws.setTlsVerifyNone();
+        atomic<int> opens{0}, errors{0}, lastError{0};
+        mutex receivedMutex;
+        string received;
+        EventListener open = ws.onOpen.listen([&] { ++opens; });
+        EventListener err = ws.onError.listen([&](TcpErrorEventArgs& args) {
+            lastError = args.errorCode;
+            ++errors;
+        });
+        EventListener msg = ws.onMessage.listen([&](tcx::websocket::EventArgs& args) {
+            lock_guard<mutex> lock(receivedMutex);
+            received += args.message;
+        });
+        const int ticketsBefore = server.ticketsWritten;
+        atomic<bool> stop{false}, serverOk{false};
+        thread peerThread([&] {
+            TlsPeer peer;
+            string frame;
+            frame.push_back(static_cast<char>(0x81)); // FIN, text, unmasked server frame
+            frame.push_back(static_cast<char>(payload.size()));
+            frame += payload;
+            serverOk = peer.accept(listener, server.conf, 5000) &&
+                       string(mbedtls_ssl_get_version(&peer.ssl)) == "TLSv1.3" &&
+                       server.ticketsWritten == ticketsBefore + 2 &&
+                       peer.write("HTTP/1.1 101 Switching Protocols\r\n\r\n") && peer.write(frame);
+            waitFor(6000, [&] { return stop.load(); });
+        });
+        const bool started = ws.connect("wss://127.0.0.1:" + to_string(port) + "/");
+        const bool delivered = waitFor(5000, [&] {
+            lock_guard<mutex> lock(receivedMutex);
+            return opens == 1 && received == payload;
+        });
+        check("wss TLS 1.3 tickets: upgrade and message received", started && delivered);
+        check("wss TLS 1.3 tickets: stays open without errors", ws.isConnected() && errors == 0);
+        ws.disconnect();
+        stop = true;
+        peerThread.join();
+        check("wss TLS 1.3 tickets: peer sent two tickets before upgrade/data", serverOk);
+        if (errors) printf("  wss TLS error code %d\n", lastError.load());
+    }
+    TC_CLOSE(listener);
+}
+
 // -----------------------------------------------------------------------------
 // Scenario
 // -----------------------------------------------------------------------------
 
-static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
+static void scenario(vector<unique_ptr<tcx::tls::Client>>& keptClients) {
     // Constructed first: it also starts Winsock. Kept until the final thread
     // count in main(): the old receive threads that the onError and onConnect
     // reconnects below let go of must be joined by the client's later
     // connect() and disconnect() calls, not only by a destructor (#543).
-    TlsClient& client = *keptClients.emplace_back(make_unique<TlsClient>());
+    tcx::tls::Client& client = *keptClients.emplace_back(make_unique<tcx::tls::Client>());
     client.setVerifyNone();
 
     TlsServer server;
@@ -575,7 +702,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     for (bool threads : {true, false}) {
         g_phase = "the TLS setup failure";
         const string name = threads ? "setup failure" : "setup failure, no threads";
-        TlsClient setup;
+        tcx::tls::Client setup;
         setup.setVerifyNone();
         setup.setUseThread(threads);
         setup.setHostname(std::string(300, 'a'));
@@ -732,7 +859,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     mutex reasonsMutex;
     vector<string> reasons;
     atomic<int> autoReconnects{0};
-    auto autoReconnect = [&](TlsClient* c) {
+    auto autoReconnect = [&](tcx::tls::Client* c) {
         return c->onDisconnect.listen([&, c](TcpDisconnectEventArgs& e) {
             {
                 lock_guard<mutex> lock(reasonsMutex);
@@ -966,7 +1093,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // on every onDisconnect, "Disconnected by client" included: told by the
     // destructor, it would reconnect a client that is going away. Nor may the
     // receive thread report the EOF of the destructor's own shutdown().
-    auto doomed = make_unique<TlsClient>();
+    auto doomed = make_unique<tcx::tls::Client>();
     doomed->setVerifyNone();
     check("destroyed client: connect()", doomed->connect("127.0.0.1", port));
     check("destroyed client: TLS peer completes the handshake",
@@ -984,7 +1111,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
           peer.write("hi") && waitFor(3000, [&] { return doomedReceived.load(); }));
     if (g_fail) bail();
     atomic<int> doomedDisconnects{0};
-    TlsClient* doomedPtr = doomed.get();
+    tcx::tls::Client* doomedPtr = doomed.get();
     EventListener doomedSub = doomed->onDisconnect.listen([&, doomedPtr](TcpDisconnectEventArgs&) {
         ++doomedDisconnects;
         doomedPtr->connect("127.0.0.1", port);
@@ -1081,7 +1208,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // --- a failed handshake with no reconnect --------------------------------
     // Nothing replaces the failed attempt: it reports onConnect(false) once.
     {
-        TlsClient hc;
+        tcx::tls::Client hc;
         hc.setVerifyNone();
         atomic<int> hcFailures{0}, hcSuccesses{0};
         EventListener hcSub = hc.onConnect.listen([&](TcpConnectEventArgs& e) {
@@ -1107,7 +1234,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // connects to the TLS peer, whose handshake fires onConnect(true). The
     // replaced attempt reports no onConnect(false), before or after that.
     {
-        TlsClient ac;
+        tcx::tls::Client ac;
         ac.setVerifyNone();
         mutex acMutex;
         string acEvents;   // "T" / "F" per onConnect, in the order they fired
@@ -1159,7 +1286,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
         // listener's disconnect() lets go of must be joined by the client's
         // later connect() (#543). That connect() waits for the listener
         // first, so the listener's wait below runs out (3 s).
-        TlsClient& bn = *keptClients.emplace_back(make_unique<TlsClient>());
+        tcx::tls::Client& bn = *keptClients.emplace_back(make_unique<tcx::tls::Client>());
         bn.setVerifyNone();
 #ifdef __linux__
         const int threadsBaseline = countEntries("/proc/self/task");
@@ -1251,7 +1378,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // for it and freed the client under the listener. The listener here does
     // not reconnect; it only takes a while, and the client is destroyed
     // meanwhile. The destructor has to wait for it.
-    auto victim = make_unique<TlsClient>();
+    auto victim = make_unique<tcx::tls::Client>();
     victim->setVerifyNone();
     atomic<bool> inError{false}, errorListenerDone{false};
     EventListener victimErr = victim->onError.listen([&](TcpErrorEventArgs&) {
@@ -1286,7 +1413,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
         check("async TLS self-destroy: reserve loopback port", reserved != kNoSocket);
         if (g_fail) bail();
         TC_CLOSE(reserved);
-        auto pending = make_unique<TlsClient>();
+        auto pending = make_unique<tcx::tls::Client>();
         pending->setVerifyNone();
         atomic<bool> destroyed{false};
         atomic<int> staleResults{0};
@@ -1304,7 +1431,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
 
     // #261: cancellation must precede resetting/freeing the TLS state.
     for (int i = 0; i < 20; ++i) {
-        auto pending = make_unique<TlsClient>();
+        auto pending = make_unique<tcx::tls::Client>();
         pending->setVerifyNone();
         pending->setHandshakeTimeout(0);
         pending->connectAsync("127.0.0.1", plainPort);
@@ -1321,7 +1448,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
         if (accepted != kNoSocket) TC_CLOSE(accepted);
     }
     for (int i = 0; i < 100; ++i) {
-        auto pending = make_unique<TlsClient>();
+        auto pending = make_unique<tcx::tls::Client>();
         pending->setVerifyNone();
         pending->connectAsync("127.0.0.1", plainPort);
         pending.reset();
@@ -1345,7 +1472,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
 
 #ifdef __linux__
     // As in core's tcpClientConnect fixture, a full accept queue leaves TCP
-    // pending. Exercise TlsClient's inherited deadline before TLS can start.
+    // pending. Exercise tcx::tls::Client's inherited deadline before TLS can start.
     {
         int fullPort = 0;
         rawsocket_t full = listenLoopback(fullPort, 0);
@@ -1360,7 +1487,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
               ::connect(filler, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
         if (g_fail) bail();
         for (bool threads : {true, false}) {
-            TlsClient pending;
+            tcx::tls::Client pending;
             pending.setUseThread(threads);
             pending.setConnectTimeout(0.5f);
             pending.setHandshakeTimeout(0);
@@ -1386,7 +1513,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
 
     // #261: one send path, including TLS WANT_READ/WANT_WRITE and idle timeout.
     for (bool threads : {true, false}) {
-        TlsClient sender;
+        tcx::tls::Client sender;
         sender.setVerifyNone();
         sender.setUseThread(threads);
         sender.setSendTimeout(0.5f);
@@ -1424,7 +1551,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
 
     {
         // A WebSocket-style owner replaces its TLS client from a send error.
-        auto doomed = make_unique<TlsClient>();
+        auto doomed = make_unique<tcx::tls::Client>();
         doomed->setVerifyNone();
         doomed->setSendTimeout(0.5f);
         atomic<bool> armed{false}, destroyed{false};
@@ -1436,7 +1563,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
         check("TLS send listener destruction: handshake", nonReader.accept(listener, server.conf, 5000));
         check("TLS send listener destruction: connected", waitFor(5000, [&] { return doomed->isConnected(); }));
         if (g_fail) bail();
-        TlsClient* sender = doomed.get();
+        tcx::tls::Client* sender = doomed.get();
         armed = true;
         check("TLS send listener destruction wakes the sender", !sender->send(vector<char>(64 * 1024 * 1024, 'x')));
         check("TLS send listener destroyed the client", waitFor(5000, [&] { return destroyed.load(); }));
@@ -1447,7 +1574,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     for (bool threads : {true, false}) {
         g_phase = "the handshake deadline";
         const string name = threads ? "handshake timeout" : "handshake timeout, no threads";
-        TlsClient silent;
+        tcx::tls::Client silent;
         silent.setVerifyNone();
         silent.setUseThread(threads);
         silent.setHandshakeTimeout(1);
@@ -1485,7 +1612,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     }
     {
         // 0 = no deadline: nothing fires, and disconnect() ends the wait
-        TlsClient patient;
+        tcx::tls::Client patient;
         patient.setVerifyNone();
         patient.setHandshakeTimeout(0);
         atomic<int> fired{0};
@@ -1506,7 +1633,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // Complete TLS, then leave the HTTP upgrade unanswered. The shared
     // handshake deadline must also cover this second stage of wss://.
     {
-        tcx::websocket::WebSocketClient ws;
+        tcx::websocket::Client ws;
         ws.setTlsVerifyNone();
         ws.setConnectTimeout(2);
         ws.setHandshakeTimeout(1);
@@ -1514,7 +1641,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
         mutex notificationMutex;
         atomic<bool> disconnected{false};
         EventListener err = ws.onError.listen([&](TcpErrorEventArgs&) {
-            disconnected = ws.getState() == tcx::websocket::WebSocketClient::State::Disconnected;
+            disconnected = ws.getState() == tcx::websocket::Client::State::Disconnected;
             lock_guard<mutex> lock(notificationMutex);
             notifications += "error ";
         });
@@ -1539,7 +1666,7 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // upgrade answer after TLS succeeds also exercises the non-blocking
     // receive loop after the handshake finishes.
     {
-        tcx::websocket::WebSocketClient ws;
+        tcx::websocket::Client ws;
         ws.setTlsVerifyNone();
         const string url = "wss://127.0.0.1:" + to_string(port) + "/";
         atomic<int> opens{0}, closes{0};
@@ -1563,9 +1690,9 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     }
 
     // WebSocket reconnects inline after rejection of the self-signed peer.
-    // This replaces the TlsClient from its onConnect(false) callback.
+    // This replaces the tcx::tls::Client from its onConnect(false) callback.
     {
-        tcx::websocket::WebSocketClient ws;
+        tcx::websocket::Client ws;
         ws.setConnectTimeout(2);
         const string url = "wss://127.0.0.1:" + to_string(port) + "/";
         atomic<int> failures{0};
@@ -1591,13 +1718,13 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // client's own event. The old client is destroyed on its receive thread,
     // which then must not read it again (best caught with AddressSanitizer).
     struct Owner {
-        unique_ptr<TlsClient> c;
+        unique_ptr<tcx::tls::Client> c;
         EventListener sub;
         atomic<int> replaced{0};
         bool onError;   // false: onDisconnect
         explicit Owner(bool err) : onError(err) { make(); }
         void make() {
-            c = make_unique<TlsClient>();   // destroys the previous client
+            c = make_unique<tcx::tls::Client>();   // destroys the previous client
             if (onError) {
                 // Verification on (the default): the peer's self-signed
                 // certificate fails it
@@ -1652,9 +1779,9 @@ static void scenario(vector<unique_ptr<TlsClient>>& keptClients) {
     // that listener has returned. It used to be detached, with nothing
     // waiting for it.
     {
-        auto kc = make_unique<TlsClient>();
+        auto kc = make_unique<tcx::tls::Client>();
         kc->setVerifyNone();
-        TlsClient* kcPtr = kc.get();
+        tcx::tls::Client* kcPtr = kc.get();
         atomic<bool> kcArmed{false}, kcLetGo{false}, kcListenerDone{true};
         EventListener kcErr = kc->onError.listen([&, kcPtr](TcpErrorEventArgs&) {
             if (!kcArmed.exchange(false)) return;
@@ -1715,17 +1842,36 @@ int main(int argc, char** argv) {
     signal(SIGBUS, onFatalSignal);
     signal(SIGABRT, onFatalSignal);
 #endif
-    // mbedTLS starts its PSA subsystem lazily in the first TLS 1.3-capable
-    // handshake, on the client's receive thread. Start it here instead, before
-    // any thread exists: this build has no MBEDTLS_THREADING_C.
-    if (psa_crypto_init() != PSA_SUCCESS) {
-        check("psa_crypto_init()", false);
-        bail();
+    // Exercise concurrent first-use initialization and the shared PSA RNG
+    // without opening sockets or creating a window.
+    vector<thread> cryptoWorkers;
+    atomic<bool> cryptoOk{true};
+    for (int i = 0; i < 8; ++i) {
+        cryptoWorkers.emplace_back([&] {
+            Client client;
+            unsigned char bytes[32];
+            if (tcx::tls::tls_internal::initializeCrypto() != PSA_SUCCESS ||
+                psa_generate_random(bytes, sizeof(bytes)) != PSA_SUCCESS ||
+                !client.setCACertificate(tcx::tls::tls_internal::bundledCaPem())) {
+                cryptoOk = false;
+            }
+        });
     }
+    for (auto& worker : cryptoWorkers) worker.join();
+    check("concurrent Client initialization, PSA RNG and CA parsing", cryptoOk);
     testDefaultCaUnion();
-    if (g_fail || (argc == 2 && string(argv[1]) == "--default-ca-union")) {
+    {
+        TlsServer ticketServer;
+        check("TLS 1.3 ticket key and server configuration (offline)", ticketServer.setup(true));
+    }
+    if (g_fail || (argc == 2 && (string(argv[1]) == "--default-ca-union" || string(argv[1]) == "--offline"))) {
         return g_fail ? 1 : 0;
     }
+    if (!completesWithin(30000, testTls13Tickets)) {
+        check("TLS 1.3 ticket regressions finished within 30 s", false);
+        bail();
+    }
+    if (g_fail || (argc == 2 && string(argv[1]) == "--tls13-tickets")) return g_fail ? 1 : 0;
 #ifdef __linux__
     // Include persistent sanitizer/runtime helpers in the thread baseline.
     std::thread([] {}).join();
@@ -1735,7 +1881,7 @@ int main(int argc, char** argv) {
     g_phase = "the scenario";
     // Keep these fixtures through the thread-count assertion, then destroy
     // them normally so LeakSanitizer can verify their owned resources too.
-    vector<unique_ptr<TlsClient>> keptClients;
+    vector<unique_ptr<tcx::tls::Client>> keptClients;
     if (!completesWithin(60000, [&] { scenario(keptClients); })) {
         check("scenario finished within 60 s", false);
         bail();

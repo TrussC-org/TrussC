@@ -1,6 +1,6 @@
 #include "../../../../core/tests/common/tcTestFailure.h"
 #include <TrussC.h>
-#include <tcLut.h>
+#include <tcxLut.h>
 #include <cstdio>
 #include <limits>
 #include <new>
@@ -27,6 +27,35 @@ int main(int argc, char** argv) {
         std::printf("%-64s %s\n", label, ok ? "PASS" : "FAIL");
         if (!ok) ++failures;
     };
+    // Saving uses the same data root as loading, and checks before opening.
+    const auto oldRoot = tc::getDataPathRoot();
+    const auto saveRoot = std::filesystem::current_path() / ".lut-save-test";
+    tc::setDataPathRoot(saveRoot / "data");
+    float table[24] = {};
+    check("saveCube relative path creates data subfolders",
+          tcx::lut::saveCube("nested/relative.cube", table, 2) &&
+          std::filesystem::exists(saveRoot / "data/nested/relative.cube"));
+    const auto absolute = saveRoot / "absolute/nested.cube";
+    check("saveCube absolute path stays outside the data root",
+          tcx::lut::saveCube(absolute, table, 2) && std::filesystem::exists(absolute));
+    int saveErrors = 0;
+    std::string saveMessage;
+    auto saveLogs = tc::getLogger().onLog.listen([&](tc::LogEventArgs& event) {
+        if (event.level == tc::LogLevel::Error) { ++saveErrors; saveMessage = event.message; }
+    });
+    tc::internal::setAppBundlePathForTests(saveRoot);
+    check("saveCube bundle refusal logs once and leaves no folder",
+          !tcx::lut::saveCube("refused/new.cube", table, 2) && saveErrors == 1 &&
+          saveMessage.find("getUserDataPath") != std::string::npos &&
+          !std::filesystem::exists(saveRoot / "data/refused"));
+    saveErrors = 0;
+    check("saveCube refused absolute path preserves existing file",
+          !tcx::lut::saveCube(absolute, table, 2, "replacement") && saveErrors == 1);
+    { std::ifstream file(absolute); std::string first; std::getline(file, first);
+      check("saveCube refusal does not truncate", first == "LUT_3D_SIZE 2"); }
+    tc::internal::setAppBundlePathForTests({});
+    tc::setDataPathRoot(oldRoot);
+    std::filesystem::remove_all(saveRoot);
     const auto path = std::filesystem::current_path() / std::filesystem::path(u8".lut-import-test-日本.cube");
     {
         std::ofstream file(path);

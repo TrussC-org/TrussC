@@ -8,7 +8,7 @@
 // objects. Uses cgltf for parsing.
 //
 // Usage:
-//   GltfModel model;
+//   Model model;
 //   model.load("helmet.glb");
 //   model.draw();   // draws all nodes with their materials
 //
@@ -37,20 +37,20 @@
 
 namespace tcx::gltf {
 
-using namespace tc;
+using namespace trussc;
 
-class GltfModel {
+class Model {
 public:
-    GltfModel() = default;
-    ~GltfModel() = default;
+    Model() = default;
+    ~Model() = default;
 
     // Non-copyable (owns textures)
-    GltfModel(const GltfModel&) = delete;
-    GltfModel& operator=(const GltfModel&) = delete;
+    Model(const Model&) = delete;
+    Model& operator=(const Model&) = delete;
 
     // Movable
-    GltfModel(GltfModel&&) = default;
-    GltfModel& operator=(GltfModel&&) = default;
+    Model(Model&&) = default;
+    Model& operator=(Model&&) = default;
 
     // -------------------------------------------------------------------------
     // Loading
@@ -105,11 +105,11 @@ void setTextureLoadHookForTests(void (*hook)());
 
 } // namespace tcx::gltf
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::gltf`. This
-// silent alias keeps older code compiling: flat `tcx::GltfModel`.
-// DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]] attribute: under the usual `using namespace tc;` it would
-//  warn on idiomatic unqualified use too. See README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx { using gltf::GltfModel; } // deprecated: remove at v1.0.0
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using GltfModel [[deprecated("Use tcx::gltf::Model. Will be removed in v1.0.0")]] = tcx::gltf::Model; }
+
+namespace tcx::gltf {
+using GltfModel [[deprecated("Use tcx::gltf::Model. Will be removed in v1.0.0")]] = Model;
+}

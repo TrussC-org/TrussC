@@ -1,12 +1,12 @@
 # Weekly upstream check (#407): asks each third-party upstream in the one
 # list (docs/LICENSE.md, "Third-Party Libraries") whether something newer
-# exists, with tools/check_upstream_versions.py, and comments on one tracking
+# exists, with .github/scripts/check_upstream_versions.py, and comments on one tracking
 # issue, "Third-party updates available", the same way daily.yml reports
 # failures. It comments only when the set of entries with something newer or OSV results
 # changes, so the issue does not get the same comment every week. It never
 # changes a version and never blocks anything: a person reads the upstream
 # release notes and decides. The PR-time check that the list matches the
-# build runs separately in build.yml (tools/check_dependencies.py).
+# build runs separately in build.yml (.github/scripts/check_dependencies.py).
 #
 # Weekly, not part of daily.yml: upstream releases are rare, and daily.yml
 # skips its run when main has not changed, which says nothing about upstream.
@@ -33,15 +33,15 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Test upstream reporting without network
-        run: python3 -m unittest discover -s tools/tests -p test_upstream_check.py -v
+        run: python3 -m unittest discover -s .github/scripts/tests -p test_upstream_check.py -v
 
       - name: Check upstream releases and OSV advisories
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/check_upstream_versions.py --body upstream.md --fingerprint upstream.key
+        run: python3 .github/scripts/check_upstream_versions.py --body upstream.md --fingerprint upstream.key
 
       - name: Comment on the tracking issue when the set changes
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 tools/update_upstream_issue.py --body upstream.md --fingerprint upstream.key
+        run: python3 .github/scripts/update_upstream_issue.py --body upstream.md --fingerprint upstream.key

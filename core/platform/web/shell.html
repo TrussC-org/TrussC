@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>{{{ TITLE }}}</title>
+    <title>@PROJECT_NAME@</title>
     <style>
         * {
             margin: 0;
@@ -29,6 +29,7 @@
         /* ローディング表示 */
         #loading {
             position: absolute;
+            z-index: 1;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
@@ -65,6 +66,22 @@
         var statusElement = document.getElementById('status');
         var loadingElement = document.getElementById('loading');
         var canvasElement = document.getElementById('canvas');
+        var requiresWebGPU = @TC_WEB_REQUIRES_WEBGPU@;
+        var webGPUUnavailable = false;
+        var webGPUMessage = 'This app needs WebGPU. Use a recent Chrome, Edge, Firefox, or Safari with WebGPU available on your device.';
+
+        function showWebGPUUnavailable() {
+            if (!requiresWebGPU) return;
+            webGPUUnavailable = true;
+            statusElement.textContent = webGPUMessage;
+            loadingElement.querySelector('.spinner').style.display = 'none';
+            loadingElement.classList.remove('hidden');
+        }
+
+        // The window layer reports failure from its existing adapter request.
+        // Do not probe with a second request or add a startup dependency.
+        window.addEventListener('trussc-webgpu-unavailable', showWebGPUUnavailable);
+        if (requiresWebGPU && !navigator.gpu) showWebGPUUnavailable();
 
         // WebGL コンテキスト喪失時の警告
         canvasElement.addEventListener('webglcontextlost', function(e) {
@@ -82,8 +99,55 @@
             canvasElement.focus();
         });
 
+        // Extend miniaudio's click/touch unlock to keyboard and pointer presses.
+        (function installAudioUnlock() {
+            var events = ['keydown', 'pointerdown', 'click', 'touchend'];
+            var watchedContexts = new Set();
+            function activeContexts() {
+                var audio = window.miniaudio;
+                if (!audio) return [];
+                return audio.devices.filter(function(device) {
+                    return device && device.webaudio && device.state === audio.device_state.started;
+                }).map(function(device) { return device.webaudio; });
+            }
+            function stopWhenRunning() {
+                var contexts = activeContexts();
+                if (!contexts.length || !contexts.every(function(context) {
+                    return context.state === 'running';
+                })) return;
+                events.forEach(function(event) { document.removeEventListener(event, unlockAudio); });
+                watchedContexts.forEach(function(context) {
+                    context.removeEventListener('statechange', stopWhenRunning);
+                });
+                watchedContexts.clear();
+            }
+            function unlockAudio() {
+                var contexts = activeContexts();
+                if (!contexts.length) return;
+                if (contexts.every(function(context) { return context.state === 'running'; })) {
+                    stopWhenRunning();
+                    return;
+                }
+                contexts.forEach(function(context) {
+                    if (!watchedContexts.has(context)) {
+                        context.addEventListener('statechange', stopWhenRunning);
+                        watchedContexts.add(context);
+                    }
+                });
+                // Keep miniaudio's device-unlocked notification and failure handling.
+                window.miniaudio.unlock();
+            }
+            // Bubble after the app callback, which may create its first audio device.
+            // Retain click/touch retries: touch pointerdown may lack user activation,
+            // and miniaudio removes its own listeners even if resume is still pending.
+            events.forEach(function(event) { document.addEventListener(event, unlockAudio); });
+        })();
+
         var Module = {
             canvas: canvasElement,
+            preInit: function() {
+                if (webGPUUnavailable) throw new Error(webGPUMessage);
+            },
             print: function(text) {
                 console.log(text);
             },
@@ -91,6 +155,8 @@
                 console.error(text);
             },
             setStatus: function(text) {
+                // Dependency completion and the later abort must not hide this message.
+                if (webGPUUnavailable) return;
                 if (text) {
                     statusElement.textContent = text;
                 } else {

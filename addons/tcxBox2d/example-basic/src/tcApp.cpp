@@ -1,5 +1,5 @@
 // =============================================================================
-// box2dBasicExample - tcxBox2d Mod API sample (recommended starting point)
+// box2dBasicExample - Spawn falling circles and boxes that flash on impact with RigidBody2D and ColliderRenderer2D.
 // =============================================================================
 // Click to spawn shapes that fall with 2D physics. Each shape is a plain Node
 // carrying two Mods:
@@ -86,8 +86,8 @@ public:
     }
 
     void mousePressed(const MouseEventArgs& e) override {
-        if (e.button == MOUSE_BUTTON_LEFT)  spawnCircle(e.pos.x, e.pos.y);
-        if (e.button == MOUSE_BUTTON_RIGHT) spawnBox(e.pos.x, e.pos.y);
+        if (e.button == MouseButton::Left)  spawnCircle(e.pos.x, e.pos.y);
+        if (e.button == MouseButton::Right) spawnBox(e.pos.x, e.pos.y);
     }
 
 private:

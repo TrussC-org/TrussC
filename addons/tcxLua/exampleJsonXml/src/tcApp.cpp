@@ -1,7 +1,13 @@
+// =============================================================================
+// exampleJsonXml - Create, save, and load JSON and XML from Lua and display the results.
+//
+// Press J to test JSON or X to test XML.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     std::string setupLuaSource = R"LUA(
         setWindowTitle("jsonXmlExample")
@@ -46,7 +52,7 @@ void tcApp::setup() {
             -- Save to file
             -- local path = "/tmp/trussc_test.json"
             local path = "trussc_test.json"
-            if saveJson(j, path):ok() then
+            if saveJsonFile(path, j):ok() then
                 addMessage("Saved to: " .. path)
             end
 
@@ -192,5 +198,5 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

@@ -7,11 +7,13 @@ using namespace tc;
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
 
 private:
-    Mesh spaceStation;
-    float rotationY = 0;
-    float rotationX = 0;
+    EasyCam cam;
+    Light sun, sky;
+    Material material;
+
+    Mesh tree;      // a trunk and three cones
+    Mesh forest;    // the ground and every tree, in one mesh
 };

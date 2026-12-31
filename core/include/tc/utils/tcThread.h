@@ -1,7 +1,9 @@
 #pragma once
+#include "tc/utils/tcThreadName.h"
 #include "tc/utils/tcAnnotations.h"
 
 #include <thread>
+#include <typeinfo>
 #include <mutex>
 #include <atomic>
 #include <condition_variable>
@@ -20,7 +22,7 @@ namespace trussc {
 // 5. Wait for thread to finish with waitForThread()
 //
 // Example:
-//   class MyThread : public tc::Thread {
+//   class MyThread : public trussc::Thread {
 //   protected:
 //       void threadedFunction() override {
 //           while (isThreadRunning()) {
@@ -71,11 +73,17 @@ namespace internal {
 // Defined in tcGlobal.cpp: this header is included before tcLog.h
 // (tcEvent.h -> tcMainThread.h -> tcThread.h), so it cannot log by itself.
 void logThreadNotWaited();
+void logThreadsUnavailable(const char* call);
 } // namespace internal
 
 class TC_PLATFORMS("macos,windows,linux,android,ios") Thread {
 public:
     Thread() : threadRunning_(false) {}
+    explicit Thread(const std::string& name) : threadName_(name), requestedName_(name), threadRunning_(false) {}
+
+    // Configure while stopped (join a previous run first). No live OS query.
+    void setThreadName(const std::string& name) { requestedName_ = threadName_ = name; }
+    std::string getThreadName() const { return threadName_; }
 
     // Stops the thread and joins it, whether it is still running, was only
     // sent stopThread(), or has already returned. This is a safety net only:
@@ -150,6 +158,10 @@ public:
 
     // Start thread
     void startThread() {
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+        internal::logThreadsUnavailable("Thread::startThread()");
+        return;
+#endif
         if (isThreadRunning()) return;
 
         // Join previous thread if still exists
@@ -157,6 +169,8 @@ public:
             thread_.join();
         }
 
+        threadName_ = internal::normalizeThreadName(requestedName_.empty()
+            ? internal::defaultThreadName(typeid(*this).name()) : requestedName_);
         threadRunning_ = true;
         workerActive_ = true;
         // Held until thread_ is assigned. The worker waits for it, so
@@ -170,6 +184,7 @@ public:
             // true, so the destructor warns (the subclass did not wait), and
             // it joins this worker.
             if (destroying_) return;
+            internal::applyThreadName(threadName_);
             // Lives on this worker's stack, so it outlives the object if
             // threadedFunction() destroys it (the destructor sets it).
             bool destroyed = false;
@@ -261,6 +276,8 @@ protected:
 
 private:
     std::thread thread_;
+    std::string threadName_;
+    std::string requestedName_;
     std::atomic<bool> threadRunning_;
     // True from startThread() until threadedFunction() returns. A worker that
     // skips threadedFunction() (see destroying_) leaves it true. Unlike

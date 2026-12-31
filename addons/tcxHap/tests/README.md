@@ -2,7 +2,7 @@
 
 Snappy integration checks encode repeated BC1 blocks as single-chunk and
 four-chunk HAP frames, verify compression actually reduced their size, and
-compare both `HapDecoder` decode paths with the original texture bytes.
+compare both `tcx::hap::Decoder` decode paths with the original texture bytes.
 These checks run headlessly as part of the default test mode. Chunk-count
 diagnostics must report 1 for single-chunk frames (including raw and Snappy
 frames that bypass the callback) and the actual count for chunk tables,
@@ -32,7 +32,7 @@ Frame table checks cover compressor, size and offset tables, section bounds,
 extended headers, cumulative input/output sizes, Snappy streams, and both
 textures in multi-texture frames. Both decoder entry points must reject a
 malformed frame before changing output. Valid raw, Snappy and mixed chunk
-fixtures preserve texture bytes and BC1 pixels. Decoder diagnostics check a
+fixtures preserve texture bytes. Decoder diagnostics check a
 single warning per decoder and a cumulative invalid-frame count. Copy/move
 construction and assignment remain available (compile-time assertions), and
 copies preserve warning/counter state. Empty unknown instruction sections
@@ -58,17 +58,6 @@ when comparing with a base build. On Linux, defining `TC_HAP_TRACE_DECODE`
 and linking with `-Wl,--wrap=HapDecode` also checks that malformed fixtures
 never reach the reference decoder.
 
-Video regressions (#283) check BC1, BC3 (Hap Alpha and HAP-Q), and BC7
-decoding at 6x5, 6x8, 8x5, 8x8, and 1x1. Hand-built blocks have known pixel
-values; both a 64-byte guard region and an exact-sized allocation are checked.
-Run these tests under AddressSanitizer with the BC decoder implementation
-instrumented as well.
-
-BC1, BC3, BC7, and BC4 (Hap Q Alpha) also decode known blocks at every input
-byte offset from 0 through 7, covering bcdec 0.985's unaligned-input fix.
-Run with AddressSanitizer and UndefinedBehaviorSanitizer to check input
-bounds and alignment, including the decoder implementation.
-
 HAP-Q draw setup checks transformed quad corners, UVs, tint and alpha,
 column-major MVP uniforms, an Fbo-sized projection, and a perspective camera.
 These are headless setup checks; real HAP-Q playback in a Node, an Fbo, and a
@@ -77,7 +66,7 @@ These are headless setup checks; real HAP-Q playback in a Node, an Fbo, and a
 Headless console test (no window, no GPU, no audio device). Checks that PCM
 audio in HAP movies decodes in the right byte order (#419): each movie is
 parsed with `MovParser` and decoded with `loadPcmTrack()`, the path
-`HapPlayer` uses for PCM audio.
+`tcx::hap::Player` uses for PCM audio.
 
 - `sine_sowt.mov` (`sowt`, 16-bit little-endian) is the reference: 1 ch,
   48000 Hz, 24000 frames, a -6 dB sine (peak ~0.5, rms ~0.35).
@@ -128,7 +117,7 @@ track) and written to the temp folder:
   32-bit float (both byte orders) give 96000 Hz, 2 ch and the right bit depth and byte order,
   and decode to known sample values.
 - v2 `lpcm` 24-bit, 64-bit float, non-interleaved and unsigned: reported as
-  not supported; `loadPcmTrack()` returns false with a warning (`HapPlayer`
+  not supported; `loadPcmTrack()` returns false with a warning (`tcx::hap::Player`
   loads without audio).
 - v1 `sowt` and `twos` with `stsz` size 1: the PCM byte count is frames * 4
   and the samples decode to known values.
@@ -213,7 +202,7 @@ in the API are zero-based.
 The optional `tests --shader-failure` mode also runs under Xvfb. It builds a
 4x4 HAP-Q movie locally and reserves the remaining shader slots to force a
 real shader load failure. Over 64 draws it checks one load attempt, one
-HapPlayer error explaining the fallback, no separate fallback warning, and
+tcx::hap::Player error explaining the fallback, no separate fallback warning, and
 raw texture pixels read back from an Fbo. It also checks independent players,
 one new attempt after `load()`, no retry merely because shader slots become
 available, successful recovery on the next `load()`, and preservation of

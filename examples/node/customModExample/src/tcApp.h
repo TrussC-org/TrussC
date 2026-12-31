@@ -52,21 +52,21 @@ struct FollowMouse : Mod {
 
 struct Circle : RectNode {
     void draw() override {
-        setColor(0.3f, 0.7f, 1.0f);
-        drawCircle(35, 35, 35);
+        setColor(0.35f, 0.60f, 0.95f);
+        drawCircle(50, 50, 50);
     }
 };
 
 struct Box : RectNode {
     void draw() override {
-        setColor(1.0f, 0.6f, 0.3f);
-        drawRect(0, 0, 70, 70);
+        setColor(0.95f, 0.42f, 0.40f);
+        drawRect(0, 0, 100, 100);
     }
 };
 
 struct DotNode : Node {
     void draw() override {
-        setColor(1.0f);
+        setColor(0.98f, 0.80f, 0.38f);
         drawCircle(0, 0, 15);
     }
 };

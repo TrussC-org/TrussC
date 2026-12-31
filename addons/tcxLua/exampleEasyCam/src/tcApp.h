@@ -21,10 +21,10 @@ public:
     void mouseScrolled(const ScrollEventArgs& e) override;
 
     void windowResized(int width, int height) override;
-    void filesDropped(const vector<string>& files) override;
+    void filesDropped(const vector<fs::path>& files) override;
     void exit() override;
 
-    tcxLua tcx_lua;
+    tcx::lua::Bindings tcx_lua;
     std::shared_ptr<sol::state> lua;
 
     bool isFirstDraw = true;

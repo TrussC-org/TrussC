@@ -14,7 +14,7 @@
 # The same selected inventory supplies sources, src/ shaders and local.cmake
 # build steps, so plain trusscli builds and build_all.py cannot skip a step.
 # Link-time mocks must be own-binary unless reviewed to forward while inactive;
-# tools/tests/test_core_test_build_steps.py guards the reviewed exceptions.
+# .github/scripts/tests/test_core_test_build_steps.py guards the reviewed exceptions.
 
 if(EMSCRIPTEN)
     target_link_options(${PROJECT_NAME} PRIVATE -sEXIT_RUNTIME=0
@@ -41,7 +41,7 @@ foreach(_TC_DIR IN LISTS _TC_CORE_TEST_DIRS)
             OR EXISTS "${_TC_DIR}/own-binary")
         continue()
     endif()
-    # The desktop CLI fixture also compiles tools/src (system is unavailable on iOS).
+    # The desktop CLI fixture also compiles tools/trusscli/src (system is unavailable on iOS).
     if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND _TC_NAME STREQUAL "trusscliPresets")
         continue()
     endif()

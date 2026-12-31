@@ -16,7 +16,7 @@ struct AdmissionLimits {
     // Bound (security): sockets and pending replies share finite admission. Overflow closes the new socket and is counted.
     size_t outstanding = 32;
     // Bound (security): network work must use a finite worker pool. Overflow queues within admission and excess admission is counted.
-    size_t workers = 4;
+    size_t workers = 8;
     // Bound (security): histogram parameters drive scratch and reply allocation. Overflow rejects the operation and is counted.
     size_t histogramBins = 4096;
     // Bound (security): grid products drive scratch and reply allocation. Overflow rejects the operation and is counted.

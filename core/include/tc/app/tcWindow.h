@@ -27,6 +27,7 @@ class Window;
 namespace internal {
 class WindowRequestAccess;   // friend of Window, defined after it
 inline constexpr bool supportsSecondaryWindows();
+double measuredWindowRate(const WindowContext& ctx);
 // One control entry for explicit handles and context-aware globals.
 enum class WindowControl { Title, Size, PixelSize, Position, Fullscreen, ToggleFullscreen, PositionQuery, BringToFront };
 using WindowControlHook = bool (*)(Window&, WindowControl, int, int, const std::string*, IVec2&);
@@ -72,6 +73,12 @@ public:
     // Remove the App at the next boundary, keeping the window and settings.
     void destroyApp() { requestApp({}); }
     void setQuitOnClose(bool enabled) { if (!exitDelivered_) quitOnClose_ = enabled; }
+    // Per-window IME configuration. Windows implements native behavior; other
+    // platforms retain these settings until their native implementation lands.
+    void setImeEnabled(bool enabled);
+    void setImePresentation(ImePresentation presentation);
+    // App content coordinates: logical points, or pixels in pixelPerfect mode.
+    void setImeCaretRect(Rect rect);
     std::shared_ptr<App> getApp() const { return app_; }
 
     // This window's event stream (mousePressed / keyPressed / charInput / draw / ...).
@@ -89,6 +96,8 @@ public:
     bool isOpen() const { return binding_.bound; }
 
     void setTitle(const std::string& title);
+    TC_PLATFORMS("macos,windows,linux") void setAppearance(Appearance appearance);
+    Appearance getAppearance() const;
     // Last title set via WindowSettings/setTitle (for window listing/tooling).
     const std::string& getTitle() const { return title_; }
     // Always logical points for every Window, regardless of pixelPerfect.
@@ -123,13 +132,13 @@ public:
 
     // Move this window on the desktop. Coordinates are SCREEN coordinates with
     // the primary display's top-left at (0, 0) — the same space the global
-    // getWindowPosition()/setWindowPosition() use, and what the OS display
+    // getWindowPos()/setWindowPos() use, and what the OS display
     // settings show. A display placed left of or above the primary one has
     // negative coordinates.
     //
     // Implemented natively per platform (macOS NSWindow, Windows HWND, X11)
     // because sokol_app has no per-window move entry point. The global
-    // setWindowPosition() targets the current window; this handle always targets
+    // setWindowPos() targets the current window; this handle always targets
     // this window. No-op if the native window is gone.
     //
     // Ordering matters for multi-display setups: setFullscreen() covers the
@@ -138,11 +147,13 @@ public:
     // target display FIRST, then go fullscreen. This is the same order
     // openFrameworks uses in its GLFW backend.
     // Ignored with one Notice while fullscreen or during macOS transitions.
-    TC_PLATFORMS("macos,windows,linux") void setPosition(int x, int y);
+    TC_PLATFORMS("macos,windows,linux") void setPos(int x, int y);
+    TC_PLATFORMS("macos,windows,linux") [[deprecated("Use setPos() instead. Will be removed in v1.0.0")]] void setPosition(int x, int y) { setPos(x, y); }
 
-    // Current position in the same screen-coordinate space as setPosition().
+    // Current position in the same screen-coordinate space as setPos().
     // Returns (-1, -1) if the native window is gone.
-    TC_PLATFORMS("macos,windows,linux") IVec2 getPosition() const;
+    TC_PLATFORMS("macos,windows,linux") IVec2 getPos() const;
+    TC_PLATFORMS("macos,windows,linux") [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] IVec2 getPosition() const { return getPos(); }
 
     // Desktop fullscreen uses this Window's native state: animated phases on
     // macOS, borderless fullscreen on Windows, and EWMH requests on X11.
@@ -171,7 +182,10 @@ public:
     // Set separate update/draw rates for this window from anywhere, including
     // another window's callbacks. Rate values follow trussc::setIndependentFps.
     void setIndependentFps(float updateFps, float drawFps);
-    float getFps() const { return ctx_.loop.drawTargetFps; }
+    // Measured update rate, matching global getFps() for this window.
+    float getFps() const { return static_cast<float>(internal::measuredWindowRate(ctx_)); }
+    // Configured draw target, including VSYNC and EVENT_DRIVEN.
+    float getTargetFps() const { return ctx_.loop.drawTargetFps; }
 
     // Keep drawing this window while minimized, covered or hidden (hidden frames
     // come at about the display's base rate). The last global or per-window call
@@ -188,7 +202,7 @@ private:
     // The root is locked once per call, so it stays alive for the whole call
     // even if a handler detaches the window's App (destroyApp()).
     TC_LUA_SKIP void dispatchMousePressToTree(const MouseEventArgs& e) {
-        internal::MouseDispatchScope dispatch(ctx_, e.button, true);
+        internal::MouseDispatchScope dispatch(ctx_, static_cast<int>(e.button), true);
         if (auto root = ctx_.rootNode.lock()) root->dispatchMousePress(e);
     }
     TC_LUA_SKIP void dispatchMouseReleaseToTree(const MouseEventArgs& e) {
@@ -252,6 +266,7 @@ public:
     std::shared_ptr<App> app_;               // set via setApp (may be null)
     void* native_ = nullptr;                 // platform-side state
 private:
+    Appearance appearance_ = Appearance::Auto;
     struct OwnedState {
         OwnedState();
         internal::WindowContext context;
@@ -282,6 +297,11 @@ public:
     internal::WindowRegistryEntry registryEntry_{this};
 
 private:
+    bool imeEnabled_ = true;
+    ImePresentation imePresentation_ = ImePresentation::System;
+    Rect imeCaretRect_;
+    bool imeHasCaret_ = false;
+    void syncIme();
     IVec2 control(internal::WindowControl op, int x = 0, int y = 0,
                   const std::string* title = nullptr,
                   internal::WindowGeometryCall call = internal::WindowGeometryCall::WindowSize);
@@ -344,8 +364,10 @@ namespace internal {
 // VideoPlayer to its platform code.
 class WindowRequestAccess {
 public:
+    static void syncIme(Window& w) { w.syncIme(); }
     // Internal tree/context access for framework plumbing and in-repo fixtures.
     static WindowContext& context(Window& w) { return w.context(); }
+    static App* appForProfiling(Window& w) noexcept { return w.app_.get(); }
     static void dispatchMousePressToTree(Window& w, const MouseEventArgs& e) { w.dispatchMousePressToTree(e); }
     static void dispatchMouseReleaseToTree(Window& w, const MouseEventArgs& e) { w.dispatchMouseReleaseToTree(e); }
     static void dispatchMouseMoveToTree(Window& w, const MouseEventRaw& e) { w.dispatchMouseMoveToTree(e); }
@@ -365,6 +387,7 @@ public:
     static void setPixelSize(Window& w, int width, int height, WindowGeometryCall call = WindowGeometryCall::GlobalSize) { w.control(WindowControl::PixelSize, width, height, nullptr, call); }
     static void setSize(Window& w, int width, int height, WindowGeometryCall call) { w.control(WindowControl::Size, width, height, nullptr, call); }
     static void setPosition(Window& w, int x, int y, WindowGeometryCall call) { w.control(WindowControl::Position, x, y, nullptr, call); }
+    static WindowFullscreenPhase fullscreenPhase(const Window& w) { return w.fullscreenPhase(); }
     static bool ignoreGeometry(Window& w, WindowGeometryCall call) {
         return ignoreFullscreenGeometry(w.fullscreenPhase(), call, !internal::supportsSecondaryWindows() ? nullptr : &w.title_);
     }
@@ -646,7 +669,7 @@ inline void App::setSize(float w, float h) {
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
-#if !(defined(__APPLE__) && TARGET_OS_OSX) && !defined(_WIN32) && !(defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)))
+#if !(defined(__APPLE__) && TARGET_OS_OSX) && !defined(_WIN32) && !(defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN)))
 namespace internal {
 // Keep the capability check and the single-window stubs under one platform rule.
 inline constexpr bool supportsSecondaryWindows() { return false; }
@@ -684,6 +707,7 @@ inline void Window::teardown() noexcept {
     internal::TeardownSteps steps;
     auto* previous = internal::currentWindowCtx();
     internal::currentWindowCtx() = &ctx_;
+    steps.run("window IME cancellation", [&] { sapp_tc_window_cancel_ime(binding_.handle); });
     // The App loses its Window and root before any ending callback. The native
     // and GPU resources remain usable until all App and owner teardown finishes.
     binding_.bound = false;
@@ -695,16 +719,18 @@ inline void Window::teardown() noexcept {
         internal::FrameworkEventAccess::notifyShutdown(events_.exit, steps);
     }
     internal::closeScreenshots(ctx_.asyncScreenshots);
+    internal::cancelWindowCaptures(ctx_);
     mcp::internal::retireDeferredTarget(&ctx_);
     if (appEventState_) appEventState_->active.store(false);
     ctx_.appEventListeners.clear();
     steps.run("window target cleanup", [&] { ctx_.teardownTargets(); });
     steps.run("window GPU release", [&] { ctx_.swapchainTarget.resources().release(); });
     ctx_.targetsClosed = true;
-    sapp_tc_gl_activate_idle();
-    if (internal::sessionEndCommitted()) {
+    if (!internal::atexitState().ending) sapp_tc_gl_activate_idle();
+    if (internal::sessionEndCommitted() || internal::atexitState().ending) {
         // Windows can end a logging-off process at the last top-level window's
-        // destruction; process exit reclaims the windows.
+        // destruction; direct exit also leaves the current GL surface alone.
+        // Process exit reclaims the windows.
     } else if (native_) disposeNativeBacking();
     else if (binding_.handle.id) steps.run("window native disposal", [&] { sapp_tc_destroy_window(binding_.handle); });
     internal::WindowRequestAccess::unbind(*this);
@@ -846,12 +872,12 @@ inline void Window::setTitle(const std::string& title) {
 inline void Window::setSize(int width, int height) {
     control(internal::WindowControl::Size, width, height);
 }
-inline void Window::setPosition(int x, int y) {
+inline void Window::setPos(int x, int y) {
     control(internal::WindowControl::Position, x, y, nullptr, internal::WindowGeometryCall::WindowPosition);
 }
-inline IVec2 Window::getPosition() const {
+inline IVec2 Window::getPos() const {
     if (!isOpen()) {
-        logWarning("Platform") << "Window::getPosition() requires an open window; returning (-1, -1)";
+        logWarning("Platform") << "Window::getPos() requires an open window; returning (-1, -1)";
         return {-1, -1};
     }
     return const_cast<Window*>(this)->control(internal::WindowControl::PositionQuery);
@@ -925,6 +951,14 @@ inline sapp_tc_window resolveParentWindow(const WindowSettings& settings) {
 }
 
 inline std::shared_ptr<Window> createWindow(const WindowSettings& settings) {
+#if defined(SOKOL_VULKAN)
+    // createWindow is the secondary-window API; the launch window is prepared
+    // separately. Warn for every rejected request, including hidden windows.
+    if (sapp_isvalid() || !internal::openWindows().empty()) {
+        logWarning("Window") << "Vulkan backend supports one window for now; this window was not created";
+        return nullptr;
+    }
+#endif
     if (internal::runtimeEnding()) return nullptr;
     if constexpr (!internal::supportsSecondaryWindows()) {
         logError("Window") << "createWindow(): secondary windows are supported on "

@@ -37,11 +37,67 @@ endif()
 
 # trussc_compile_shaders() (also used by core and addons)
 include("${CMAKE_CURRENT_LIST_DIR}/trussc_shaders.cmake")
-if(CMAKE_GENERATOR MATCHES "Makefiles")
-    include("${CMAKE_CURRENT_LIST_DIR}/tc_shared_build.cmake")
-endif()
+
+# Sets <out> to the ccache/sccache executable the target's C++ compiles go
+# through, or to "" when none is recognized. ccache does not cache PCH
+# compiles, so a cached clean rebuild becomes a full rebuild with a PCH.
+# Recognized: a literal launcher (Makefile/Ninja only; Xcode and Visual Studio
+# ignore it) and a compiler that resolves to ccache/sccache (e.g. the
+# /usr/lib/ccache/g++ symlink). Custom wrappers are not recognized.
+function(_tc_app_compiler_cache target out)
+    set(_tools "${CMAKE_CXX_COMPILER}")
+    get_target_property(_launcher ${target} CXX_COMPILER_LAUNCHER)
+    if(_launcher AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+        list(GET _launcher 0 _command)
+        if(NOT IS_ABSOLUTE "${_command}")
+            # NO_CACHE needs CMake 3.21; drop the cache entry by hand instead.
+            find_program(_tc_launcher_path NAMES "${_command}")
+            if(_tc_launcher_path)
+                set(_command "${_tc_launcher_path}")
+            endif()
+            unset(_tc_launcher_path CACHE)
+        endif()
+        list(APPEND _tools "${_command}")
+    endif()
+    foreach(_tool IN LISTS _tools)
+        if(EXISTS "${_tool}")
+            get_filename_component(_tool "${_tool}" REALPATH)
+        endif()
+        get_filename_component(_name "${_tool}" NAME_WE)
+        if(_name MATCHES "^(ccache|sccache)$")
+            set(${out} "${_name}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    set(${out} "" PARENT_SCOPE)
+endfunction()
+
+# App PCH: on by default, off when a compiler cache is recognized.
+# set(TRUSSC_APP_PCH ON/OFF) in local.cmake overrides both.
+function(_tc_app_precompile_headers target)
+    if(DEFINED TRUSSC_APP_PCH)
+        set(_pch "${TRUSSC_APP_PCH}")
+    else()
+        _tc_app_compiler_cache(${target} _cache)
+        if(_cache)
+            set(_pch OFF)
+            if(NOT target STREQUAL "guest")
+                message(STATUS "[${target}] App PCH off: ${_cache} is in use (set TRUSSC_APP_PCH in local.cmake to override)")
+            endif()
+        else()
+            set(_pch ON)
+        endif()
+    endif()
+    if(_pch)
+        target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:<TrussC.h$<ANGLE-R>>")
+    endif()
+endfunction()
 
 macro(trussc_app)
+    # Resolve source-relative core paths before deriving any app/core paths.
+    get_filename_component(TRUSSC_DIR "${TRUSSC_DIR}" ABSOLUTE
+        BASE_DIR "${CMAKE_SOURCE_DIR}")
+
     # Keep the binary deployment target and Info.plist minimum consistent,
     # including manual macOS builds that do not use the generated preset.
     if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
@@ -92,62 +148,29 @@ macro(trussc_app)
         project(${_TC_PROJECT_NAME} LANGUAGES C CXX)
     endif()
 
-    # C++20
-    set(CMAKE_CXX_STANDARD 20)
-    set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-    # Add TrussC (shared build directory for faster subsequent builds)
-    # Separate directories per platform to avoid conflicts (e.g. Dropbox sync)
-    if(EMSCRIPTEN)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-web")
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-ios")
-    elseif(ANDROID)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-android")
-    elseif(APPLE)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-macos")
-    elseif(WIN32)
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-windows")
-    else()
-        set(_TC_BUILD_DIR "${TRUSSC_DIR}/build-linux")
-    endif()
-    # Ninja keeps its build log in each app's own build tree, so a shared
-    # TrussC folder is rebuilt by every app that builds into it. Under Ninja,
-    # TrussC builds into a per-app folder instead (#372). Makefiles, Xcode and
-    # Visual Studio keep the shared folder above.
-    if(CMAKE_GENERATOR MATCHES "Ninja")
-        set(_TC_BUILD_DIR "${CMAKE_BINARY_DIR}/trussc")
-    endif()
-    # CMake's Makefile generators (Unix, MinGW, MSYS and NMake) share rules
-    # with paths relative to the configuring app, so switching apps must
-    # regenerate them (#885). Visual Studio and Xcode keep the shared folder
-    # without this mechanism; Ninja uses the per-app folder above.
-    if(CMAKE_GENERATOR MATCHES "Makefiles")
-        # The timestamp dependency handles ordinary switches; a build-time
-        # content check also catches equal timestamps.
-        set(_TC_CONFIGURE_STAMP "${_TC_BUILD_DIR}/.tc_configure_owner")
-        tc_shared_build_read_owner("${_TC_CONFIGURE_STAMP}" _TC_CONFIGURE_OWNER)
-        # Repeated configures/builds of the same app leave this input alone.
-        if(NOT "${_TC_CONFIGURE_OWNER}" STREQUAL "${CMAKE_BINARY_DIR}")
-            file(WRITE "${_TC_CONFIGURE_STAMP}" "${CMAKE_BINARY_DIR}")
-        endif()
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-            "${_TC_CONFIGURE_STAMP}")
-        add_custom_target(_tc_shared_build_check
-            COMMAND "${CMAKE_COMMAND}"
-                "-DTC_SHARED_STAMP=${_TC_CONFIGURE_STAMP}"
-                "-DTC_SHARED_OWNER=${CMAKE_BINARY_DIR}"
-                -P "${TRUSSC_DIR}/cmake/tc_check_shared_build.cmake"
-            VERBATIM)
-        # Defer target guarding until all app/core/addon/guest targets exist.
-        # Freeze the path now: DEFER runs in the top-level directory scope.
-        cmake_language(EVAL CODE "
-            cmake_language(DEFER DIRECTORY [==[${CMAKE_SOURCE_DIR}]==]
-                CALL tc_shared_build_guard_targets [==[${CMAKE_SOURCE_DIR}]==])")
+    # MSVC RelWithDebInfo should inline like Release while keeping symbols.
+    # Set this in the app scope before forwarding to core.
+    if(MSVC)
+        foreach(_tc_lang C CXX)
+            string(REPLACE "/Ob1" "/Ob2" CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO
+                "${CMAKE_${_tc_lang}_FLAGS_RELWITHDEBINFO}")
+        endforeach()
     endif()
 
+    # Set flags in the app scope before forwarding to core.
+    include("${TRUSSC_DIR}/cmake/tc_msvc_debug_info.cmake")
+
+    # Default to C++20
+    if(NOT DEFINED CMAKE_CXX_STANDARD)
+        set(CMAKE_CXX_STANDARD 20)
+    endif()
+    if(NOT DEFINED CMAKE_CXX_STANDARD_REQUIRED)
+        set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    endif()
+
+    # Independent shared core; capture before the hot-reload block.
     if(NOT TARGET TrussC)
-        add_subdirectory(${TRUSSC_DIR} ${_TC_BUILD_DIR})
+        include("${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
     endif()
 
     # Source files (auto-collect from src/ recursively if not specified)
@@ -205,7 +228,8 @@ macro(trussc_app)
     # TRUSSC_DIR may be relative or use backslashes; the generated check below
     # runs from the build directory, so give it an absolute path.
     string(REPLACE "\\" "/" _TC_HR_TRUSSC_DIR "${TRUSSC_DIR}")
-    cmake_path(ABSOLUTE_PATH _TC_HR_TRUSSC_DIR BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+    # cmake_path(ABSOLUTE_PATH) crashes on some non-ASCII paths on Windows.
+    get_filename_component(_TC_HR_TRUSSC_DIR "${_TC_HR_TRUSSC_DIR}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     include("${_TC_HR_TRUSSC_DIR}/cmake/tc_hot_reload_scan.cmake")
     # Hot reload is unavailable on Android / Emscripten / iOS: TC_HOT_RELOAD in
     # source is a no-op there. Computed once here and baked into the pre-build
@@ -300,6 +324,13 @@ endif()
     # Create target
     if(_TC_HOT_RELOAD)
         message(STATUS "[${_TC_PROJECT_NAME}] Hot reload enabled — building Host + Guest")
+        # Windows DLLs cannot import host data without dllimport. Route profiler
+        # scope access through a function in the app's guest and addons alike.
+        # INTERFACE: the shared core is an imported target, and core itself sits
+        # in the host, where the inline slot is fine.
+        if(WIN32)
+            target_compile_definitions(TrussC INTERFACE TC_PROFILE_SCOPE_CALL)
+        endif()
 
         # Split sources: main.cpp → Host, everything else → Guest
         set(_TC_HOST_SOURCES "")
@@ -319,6 +350,7 @@ endif()
 
         # Guest: shared library with user code
         add_library(guest SHARED ${_TC_GUEST_SOURCES})
+        add_dependencies(guest tc_core_ready)
         target_include_directories(guest PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
         )
@@ -347,13 +379,10 @@ endif()
         if(_TC_PUB_LINK_DIRS)
             target_link_directories(guest PRIVATE ${_TC_PUB_LINK_DIRS})
         endif()
-        # Windows: embed debug info into the .obj (/Z7), don't generate a PDB.
-        # If the debugger locks guest.pdb, the rebuild on hot reload fails.
-        # Replace CMake's default /Zi with /Z7 to avoid a D9025 warning.
+        # Windows: all targets embed debug info in Debug/RelWithDebInfo.
+        # Keep guest debug info in other configurations too, and preserve its
+        # link-time PDB settings for hot reload.
         if(MSVC)
-            foreach(_cfg DEBUG RELWITHDEBINFO)
-                string(REGEX REPLACE "/Z[iI]" "/Z7" CMAKE_CXX_FLAGS_${_cfg} "${CMAKE_CXX_FLAGS_${_cfg}}")
-            endforeach()
             target_compile_options(guest PRIVATE /Z7)
             set_target_properties(guest PROPERTIES LINK_FLAGS "/DEBUG /PDBALTPATH:none")
         endif()
@@ -365,10 +394,7 @@ endif()
             target_compile_options(guest PRIVATE -O0)
         endif()
 
-        # Guest: precompile TrussC.h. The header is the dominant cost when
-        # parsing each guest .cpp (~2s for ~2700 lines), so caching it once
-        # per build dramatically shortens reload turnaround.
-        target_precompile_headers(guest PRIVATE <TrussC.h>)
+        # Guest: precompile TrussC.h. Apply after local.cmake, like the host.
         # Linux/GCC: disable STB_GNU_UNIQUE bindings for the Guest. GCC's
         # default -fgnu-unique-symbols marks Meyer's singletons (inline
         # function static locals like `static Foo& instance(){ static Foo f; }`)
@@ -376,17 +402,20 @@ endif()
         # dlclose() does not destroy them and a subsequent dlopen() reuses
         # the same memory. On hot reload this leaves stale, "already
         # initialized" state behind in the new Guest, e.g. tcxImGui's
-        # ImGuiManager singleton keeps initialized_=true so simgui_setup()
+        # tcx::imgui::Manager singleton keeps initialized_=true so simgui_setup()
         # short-circuits and ImGui::CreateContext() never runs — the next
         # ImGui::GetIO() then dereferences a NULL GImGui and crashes.
         # macOS/Windows use different binding rules and aren't affected.
-        if(NOT APPLE AND NOT WIN32)
+        # Clang does not emit STB_GNU_UNIQUE by default.
+        if(NOT APPLE AND NOT WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             target_compile_options(guest PRIVATE -fno-gnu-unique)
         endif()
         # Guest: resolve TrussC symbols at runtime from the Host process.
         # macOS/Linux use flat namespace lookup; Windows uses import library.
         if(APPLE)
             target_link_options(guest PRIVATE -undefined dynamic_lookup)
+            # The guest bypasses TrussC's PUBLIC link usage requirements.
+            target_link_options(guest PRIVATE "$<$<AND:$<PLATFORM_ID:Darwin>,$<NOT:$<CONFIG:Release,MinSizeRel>>>:LINKER:-no_deduplicate>")
         elseif(WIN32)
             # Windows: Guest imports Host symbols via a separate library (below).
         else()
@@ -437,7 +466,7 @@ endif()
             # WINDOWS_EXPORT_ALL_SYMBOLS does not scan symbols in a static lib, so
             # extract the symbols from TrussC.lib with dumpbin and generate a .def file.
             set(_TC_DEF_SCRIPT "${CMAKE_BINARY_DIR}/_tc_gen_exports.cmake")
-            set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/trussc_exports.def")
+            set(_TC_DEF_FILE "${CMAKE_BINARY_DIR}/trussc_exports_$<CONFIG>.def")
             file(WRITE "${_TC_DEF_SCRIPT}"
 "# Extract all exported symbols from TrussC.lib and generate the .def
 set(LIB_FILE \"\${LIB_FILE}\")
@@ -446,10 +475,15 @@ set(DUMPBIN \"\${DUMPBIN}\")
 
 execute_process(
     COMMAND \${DUMPBIN} /LINKERMEMBER:1 \${LIB_FILE}
+    RESULT_VARIABLE DUMP_RC
     OUTPUT_VARIABLE DUMP_OUT
     ERROR_QUIET
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
+
+if(NOT DUMP_RC EQUAL 0)
+    message(FATAL_ERROR \"dumpbin failed: \${DUMP_RC}\")
+endif()
 
 # Extract symbol names from the public symbols section
 # A symbol line is \"  <hex offset> symbol-name\" at the start of a line.
@@ -521,7 +555,7 @@ message(\"  [HotReload] Generated \${DEF_FILE} with \${SYM_COUNT} symbols\")
                     -DDEF_FILE=${_TC_DEF_FILE}
                     -DDUMPBIN=${_TC_DUMPBIN}
                     -P "${_TC_DEF_SCRIPT}"
-                DEPENDS TrussC
+                DEPENDS tc_core_ready "$<TARGET_FILE:TrussC>"
                 COMMENT "[HotReload] Generating export definitions from TrussC.lib"
                 VERBATIM
             )
@@ -587,6 +621,22 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     # guest target already gets this; keep the normal build consistent.
     target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
+    # C4996 ([[deprecated]] and CRT deprecations) is normally level 3.
+    # Show it at MSVC's default /W1 without raising other warning levels.
+    # The CRT "use the _s version" / POSIX-name notices share C4996; keep them
+    # hidden as before. Defined empty, so an app's own plain
+    # `#define _CRT_SECURE_NO_WARNINGS` is an identical redefinition (no C4005).
+    # PRIVATE keeps this policy on app sources, including hot-reload code.
+    if(MSVC)
+        foreach(_tc_target ${PROJECT_NAME} guest)
+            if(TARGET ${_tc_target})
+                target_compile_options(${_tc_target} PRIVATE /w14996)
+                target_compile_definitions(${_tc_target} PRIVATE
+                    _CRT_SECURE_NO_WARNINGS= _CRT_NONSTDC_NO_WARNINGS=)
+            endif()
+        endforeach()
+    endif()
+
     # Opt-in compiler warnings on the USER's own sources (`trusscli build
     # --warnings` passes -DTRUSSC_WARNINGS=ON). TrussC / sokol / stb headers are
     # SYSTEM includes (see core/CMakeLists.txt), so only the app's code is
@@ -632,41 +682,21 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         endif()
     endif()
 
-    # Build info — injected as compile definitions, read back through
-    # tc::BuildInfo (see core/include/tcBuildInfo.h). Timestamps reflect the
-    # moment CMake configured the project, so `cmake ..` refreshes them.
-    string(TIMESTAMP _tc_build_unix     "%s")
-    string(TIMESTAMP _tc_build_date     "%Y-%m-%d")
-    string(TIMESTAMP _tc_build_time     "%H:%M:%S")
-    string(TIMESTAMP _tc_build_datetime "%Y-%m-%d %H:%M:%S")
-    string(TIMESTAMP _tc_build_year     "%Y")
-    string(TIMESTAMP _tc_build_month    "%m")
-    string(TIMESTAMP _tc_build_day      "%d")
-    string(TIMESTAMP _tc_build_hour     "%H")
-    string(TIMESTAMP _tc_build_minute   "%M")
-    string(TIMESTAMP _tc_build_second   "%S")
-    # Normalize to plain decimal integers so they're valid C++ literals.
-    # "09" would be read as invalid octal; using string(REGEX REPLACE "^0" ...)
-    # would also collapse "00" all the way to "" (CMake's replace re-anchors
-    # after each match), breaking midnight / :00 builds — math(EXPR) sidesteps
-    # both traps.
-    math(EXPR _tc_build_month  "${_tc_build_month}")
-    math(EXPR _tc_build_day    "${_tc_build_day}")
-    math(EXPR _tc_build_hour   "${_tc_build_hour}")
-    math(EXPR _tc_build_minute "${_tc_build_minute}")
-    math(EXPR _tc_build_second "${_tc_build_second}")
-    target_compile_definitions(${PROJECT_NAME} PRIVATE
-        TRUSSC_BUILD_DATE="${_tc_build_date}"
-        TRUSSC_BUILD_TIME="${_tc_build_time}"
-        TRUSSC_BUILD_DATETIME="${_tc_build_datetime}"
-        TRUSSC_BUILD_UNIX=${_tc_build_unix}LL
-        TRUSSC_BUILD_YEAR=${_tc_build_year}
-        TRUSSC_BUILD_MONTH=${_tc_build_month}
-        TRUSSC_BUILD_DAY=${_tc_build_day}
-        TRUSSC_BUILD_HOUR=${_tc_build_hour}
-        TRUSSC_BUILD_MINUTE=${_tc_build_minute}
-        TRUSSC_BUILD_SECOND=${_tc_build_second}
-    )
+    # Only this small source carries the time. The producer runs before app
+    # compilation on every build, and preserves the file when content matches.
+    # One path for every configuration: Xcode needs a source path without
+    # generator expressions, and each build rewrites the time anyway.
+    set(_tc_build_info "${CMAKE_CURRENT_BINARY_DIR}/tc_build_info/tc_build_info.cpp")
+    add_custom_target(${PROJECT_NAME}_build_info
+        COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_tc_build_info}"
+            -P "${TRUSSC_DIR}/cmake/tc_build_info.cmake"
+        BYPRODUCTS "${_tc_build_info}"
+        VERBATIM)
+    add_dependencies(${PROJECT_NAME} ${PROJECT_NAME}_build_info)
+    target_sources(${PROJECT_NAME} PRIVATE "${_tc_build_info}")
+    # Keep this translation unit tiny even if the app enables a PCH or unity.
+    set_source_files_properties("${_tc_build_info}" PROPERTIES
+        GENERATED ON SKIP_PRECOMPILE_HEADERS ON SKIP_UNITY_BUILD_INCLUSION ON)
 
     # Ensure the hot reload check runs BEFORE any compilation starts.
     # If the check fails (state changed), the build stops immediately
@@ -761,6 +791,49 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/local.cmake")
         include("${CMAKE_CURRENT_SOURCE_DIR}/local.cmake")
         message(STATUS "[${PROJECT_NAME}] Loaded local.cmake")
+    endif()
+
+    # Apply after local.cmake so one project-local switch controls both targets.
+    # Restrict the PCH to C++: C and Objective-C sources retain their language.
+    _tc_app_precompile_headers(${PROJECT_NAME})
+    if(TARGET guest)
+        _tc_app_precompile_headers(guest)
+    endif()
+
+    # Names and Info.plist local.cmake may set (the CMake target stays ${PROJECT_NAME}):
+    #   TC_OUTPUT_NAME  - file name of the built desktop app: bin/<name>.app, <name>.exe or <name>
+    #                     (web, Android and iOS keep the project name)
+    #   TC_DISPLAY_NAME - human-readable name (Finder/Dock on macOS, app menu on iOS);
+    #                     overrides trussc_app(DISPLAY_NAME ...)
+    #   TC_INFO_PLIST   - Info.plist template for macOS / iOS, relative to the project
+    #                     (start from ${TRUSSC_DIR}/resources/Info.plist.in)
+    set(_TC_DESKTOP_BUILD TRUE)
+    if(EMSCRIPTEN OR ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(_TC_DESKTOP_BUILD FALSE)
+    endif()
+    if(_TC_DESKTOP_BUILD AND NOT "${TC_OUTPUT_NAME}" STREQUAL "")
+        set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "${TC_OUTPUT_NAME}")
+    endif()
+    if(NOT "${TC_DISPLAY_NAME}" STREQUAL "")
+        set(MACOSX_BUNDLE_DISPLAY_NAME "${TC_DISPLAY_NAME}")
+    endif()
+    if(NOT "${TC_INFO_PLIST}" STREQUAL "")
+        get_filename_component(_TC_INFO_PLIST "${TC_INFO_PLIST}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        if(NOT EXISTS "${_TC_INFO_PLIST}")
+            message(FATAL_ERROR "[${PROJECT_NAME}] TC_INFO_PLIST not found: ${_TC_INFO_PLIST}")
+        endif()
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        set(_TC_INFO_PLIST "${TRUSSC_DIR}/resources/Info-iOS.plist.in")
+    else()
+        set(_TC_INFO_PLIST "${TRUSSC_DIR}/resources/Info.plist.in")
+    endif()
+    # trusscli reads this to find the built app (run, dist, IDE launch configs).
+    get_target_property(_TC_OUTPUT_NAME ${PROJECT_NAME} OUTPUT_NAME)
+    if(NOT _TC_OUTPUT_NAME)
+        set(_TC_OUTPUT_NAME "${PROJECT_NAME}")
+    endif()
+    if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+        set(TC_APP_OUTPUT_NAME "${_TC_OUTPUT_NAME}" CACHE INTERNAL "File name of the built app")
     endif()
 
     # Bundle identifier for macOS / iOS. local.cmake may set TC_BUNDLE_ID
@@ -1021,9 +1094,28 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
                 message(STATUS "[${PROJECT_NAME}] Android res dir enabled (${_TC_RD})")
             endforeach()
 
+            # Data changes must also trigger packaging when no C++ source changed.
+            file(GLOB_RECURSE _TC_ANDROID_DATA FOLLOW_SYMLINKS CONFIGURE_DEPENDS LIST_DIRECTORIES false
+                "${CMAKE_CURRENT_SOURCE_DIR}/bin/data/*")
+            set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS ${_TC_ANDROID_DATA})
+            # A changed file list (including deletion of the last file) forces a relink.
+            file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/android-data-files.txt"
+                CONTENT "${_TC_ANDROID_DATA}")
+            set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+                "${CMAKE_CURRENT_BINARY_DIR}/android-data-files.txt"
+                "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake")
+            set(_TC_ASSETS_DIR "${CMAKE_CURRENT_BINARY_DIR}/apk_assets")
             add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
                 ${_TC_PRE_CMDS}
+                COMMAND ${CMAKE_COMMAND}
+                    "-DDATA_DIR=${CMAKE_CURRENT_SOURCE_DIR}/bin/data"
+                    "-DASSETS_DIR=${_TC_ASSETS_DIR}"
+                    -P "${_TC_HR_TRUSSC_DIR}/cmake/tc_android_assets.cmake"
+                # Override aapt's default ignore rules; no staged name is .DS_Store.
                 COMMAND ${_TC_AAPT} package -f
+                    -A "${_TC_ASSETS_DIR}"
+                    --ignore-assets ".DS_Store"
+                    -0 png -0 jpg -0 jpeg -0 ogg -0 mp3 -0 wav -0 mp4 -0 ttf -0 otf
                     -M "${_TC_MANIFEST_OUT}"
                     -I "${_TC_ANDROID_JAR}"
                     ${_TC_AAPT_EXTRA_ARGS}
@@ -1044,17 +1136,34 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
 
     elseif(EMSCRIPTEN)
         # Emscripten: HTML output
+        include("${TRUSSC_DIR}/cmake/tc_web_paths.cmake")
+        tc_web_paths(${PROJECT_NAME} PRIVATE)
         set_target_properties(${PROJECT_NAME} PROPERTIES
             SUFFIX ".html"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
         )
-        # Custom shell HTML path
-        set(_TC_SHELL_FILE "${TC_ROOT}/core/platform/web/shell.html")
+        # Both backends share a shell; only WebGPU builds require navigator.gpu.
+        if(NOT DEFINED TC_WEB_BACKEND OR TC_WEB_BACKEND STREQUAL "WGPU")
+            set(TC_WEB_REQUIRES_WEBGPU true)
+        else()
+            set(TC_WEB_REQUIRES_WEBGPU false)
+        endif()
+        set(_TC_SHELL_FILE "${CMAKE_CURRENT_BINARY_DIR}/trussc-shell.html")
+        configure_file("${TC_ROOT}/core/platform/web/shell.html" "${_TC_SHELL_FILE}" @ONLY)
+        set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS "${_TC_SHELL_FILE}")
+        # Hex encoding preserves project-name identity without JS/path escaping.
+        string(HEX "${PROJECT_NAME}" _TC_WEB_APP_ID)
+        configure_file("${TC_ROOT}/core/platform/web/userdata.js.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js" @ONLY)
+        set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+            "${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js")
         # Common Emscripten link options
         target_link_options(${PROJECT_NAME} PRIVATE
             -sALLOW_MEMORY_GROWTH=1
             -sALLOW_TABLE_GROWTH=1
             -sFETCH=1
+            -lidbfs.js
+            --pre-js=${CMAKE_CURRENT_BINARY_DIR}/trussc-userdata.js
             -sASYNCIFY=1
             --shell-file=${_TC_SHELL_FILE}
         )
@@ -1083,9 +1192,8 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bin/data")
             file(GLOB _TC_DATA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/bin/data/*")
             if(_TC_DATA_FILES)
-                target_link_options(${PROJECT_NAME} PRIVATE
-                    --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/bin/data@/data
-                )
+                include("${TRUSSC_DIR}/cmake/tc_web_data.cmake")
+                tc_web_data(${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/bin/data")
                 message(STATUS "[${PROJECT_NAME}] Preloading data folder for Emscripten")
             endif()
         endif()
@@ -1096,7 +1204,7 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
             MACOSX_BUNDLE_GUI_IDENTIFIER "${_TC_BUNDLE_ID}"
             MACOSX_BUNDLE_BUNDLE_VERSION "1.0"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0"
-            MACOSX_BUNDLE_INFO_PLIST "${TRUSSC_DIR}/resources/Info-iOS.plist.in"
+            MACOSX_BUNDLE_INFO_PLIST "${_TC_INFO_PLIST}"
             XCODE_GENERATE_SCHEME TRUE
             XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${_TC_BUNDLE_ID}"
@@ -1133,7 +1241,7 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
             XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${_TC_BUNDLE_ID}"
             MACOSX_BUNDLE_BUNDLE_VERSION "1.0"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0"
-            MACOSX_BUNDLE_INFO_PLIST "${TRUSSC_DIR}/resources/Info.plist.in"
+            MACOSX_BUNDLE_INFO_PLIST "${_TC_INFO_PLIST}"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
             RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_SOURCE_DIR}/bin"
             RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_SOURCE_DIR}/bin"

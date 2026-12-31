@@ -8,6 +8,9 @@
 // Texture class must be included first
 
 #include <filesystem>
+#include <memory>
+
+namespace tcx::hap { class Player; }
 
 namespace trussc {
 
@@ -19,6 +22,13 @@ namespace fs = std::filesystem;
 class HasTexture {
 public:
     virtual ~HasTexture() = default;
+
+    // Borrowed observers expire on destruction or a move from this object.
+    // The token belongs to the object, never to its GPU resources.
+    TC_LUA_SKIP std::shared_ptr<void> lifetimeToken() const {
+        if (!aliveToken_) aliveToken_ = std::make_shared<char>();
+        return aliveToken_;
+    }
 
     // === Texture access (pure virtual) ===
 
@@ -47,15 +57,15 @@ public:
 
     // === Texture setting delegation ===
 
-    void setMinFilter(TextureFilter filter) {
+    virtual void setMinFilter(TextureFilter filter) {
         getTexture().setMinFilter(filter);
     }
 
-    void setMagFilter(TextureFilter filter) {
+    virtual void setMagFilter(TextureFilter filter) {
         getTexture().setMagFilter(filter);
     }
 
-    void setFilter(TextureFilter filter) {
+    virtual void setFilter(TextureFilter filter) {
         getTexture().setFilter(filter);
     }
 
@@ -67,15 +77,15 @@ public:
         return getTexture().getMagFilter();
     }
 
-    void setWrapU(TextureWrap wrap) {
+    virtual void setWrapU(TextureWrap wrap) {
         getTexture().setWrapU(wrap);
     }
 
-    void setWrapV(TextureWrap wrap) {
+    virtual void setWrapV(TextureWrap wrap) {
         getTexture().setWrapV(wrap);
     }
 
-    void setWrap(TextureWrap wrap) {
+    virtual void setWrap(TextureWrap wrap) {
         getTexture().setWrap(wrap);
     }
 
@@ -96,21 +106,37 @@ public:
         (void)path;
         return SaveResult::fail(SaveError::WriteFailed, "Texture saving is not implemented");
     }
-};
 
-// The JSON writer's image channel (declared in tcJsonReflect.h, which comes
-// before Texture): nothing in a save, an info object in the live view.
-inline bool JsonWriteReflector::visit(const char* name, HasTexture& v) {
-    // A save never carries images: only the live view does.
-    if (!includeDerived) return false;
-    const Texture& tex = v.getTexture();
-    Json info = Json::object();
-    info["width"] = tex.getWidth();
-    info["height"] = tex.getHeight();
-    info["format"] = internal::textureFormatName(tex);
-    info["allocated"] = tex.isAllocated();
-    cur()[name] = std::move(info);
-    return false;
-}
+protected:
+    // A copy or move never carries the source's lifetime token.
+    HasTexture() = default;
+    HasTexture(const HasTexture&) {}
+    HasTexture& operator=(const HasTexture&) { return *this; }
+    HasTexture(HasTexture&& other) noexcept { other.invalidateLifetimeObservers_(); }
+    HasTexture& operator=(HasTexture&& other) noexcept {
+        if (this != &other) other.invalidateLifetimeObservers_();
+        return *this;
+    }
+
+private:
+    // Internal source rendering/extent contract for borrowed TextureNodes.
+    virtual Vec2 sizeForNode(const Texture& texture) const {
+        return Vec2(texture.getWidth(), texture.getHeight());
+    }
+    virtual void drawSubsectionForNode(float x, float y, float w, float h,
+                                      float sx, float sy, float sw, float sh) const {
+        getTexture().drawSubsection(x, y, w, h, sx, sy, sw, sh);
+    }
+    void invalidateLifetimeObservers_() { aliveToken_.reset(); }
+
+    friend class TextureNode;
+    // Existing explicit moves invalidate borrowed observers on the source.
+    friend class Image;
+    friend class Fbo;
+    friend class VideoPlayer;
+    friend class VideoGrabber;
+    friend class tcx::hap::Player;
+    mutable std::shared_ptr<void> aliveToken_;
+};
 
 } // namespace trussc

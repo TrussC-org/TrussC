@@ -18,7 +18,7 @@
 //     list is skipped with a warning; the other faces still load
 //   - a quad or pentagon with a vertex index one past the end: tinyobjloader
 //     drops the quad; ear clipping of the pentagon does not read the missing
-//     vertex (AddressSanitizer builds check this), and ObjLoader skips the
+//     vertex (AddressSanitizer builds check this), and tcx::obj::Loader skips the
 //     triangles that use it
 //   - a normal index in a file with no normals is ignored, as before
 //   - computed normals keep their direction and area weighting at small and
@@ -43,6 +43,8 @@ static_assert(requires { static_cast<VendorStreamLoader>(&tinyobj::LoadObj); });
 #include "../../../../core/tests/common/tcDisplayTest.h"
 #endif
 
+#include <cstdlib>
+#include <cstring>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -55,7 +57,7 @@ static_assert(requires { static_cast<VendorStreamLoader>(&tinyobj::LoadObj); });
 
 using namespace std;
 using namespace tc;
-using tcx::obj::ObjLoader;
+using tcx::obj::Loader;
 
 static int g_pass = 0, g_fail = 0;
 static void check(const string& name, bool ok) {
@@ -65,7 +67,7 @@ static void check(const string& name, bool ok) {
 }
 
 // Counts warnings (and worse) logged while it is alive, how many of them
-// are ObjLoader's own note about skipped faces, and how many carry
+// are tcx::obj::Loader's own note about skipped faces, and how many carry
 // tinyobjloader's note about a face it dropped while triangulating.
 struct WarningCounter {
     int count = 0;
@@ -102,14 +104,14 @@ struct ObjLoadResult {
 
 static ObjLoadResult loadObjText(const string& text) {
     ObjLoadResult r;
-    ObjLoader loader;
+    tcx::obj::Loader loader;
     WarningCounter warnings;
     r.ok = loader.load(writeObj(text)).ok();
     r.warnings = warnings.count;
     r.skippedWarnings = warnings.skipped;
     r.invalidFaceWarnings = warnings.invalidFace;
     r.groups = loader.getNumGroups();
-    r.mesh = loader.getMesh();
+    r.mesh = loader.toMesh();
     return r;
 }
 
@@ -150,7 +152,7 @@ static void testExporterSaves() {
     mesh.addVertex(0, 0, 0).addVertex(1, 0, 0).addVertex(0, 1, 0);
     mesh.addTexCoord(0, 0).addTexCoord(1, 0).addTexCoord(0, 1);
     mesh.addColor(Color(1, 0, 0)).addColor(Color(1, 0, 0)).addColor(Color(1, 0, 0));
-    tcx::obj::ObjExporter exporter;
+    tcx::obj::Exporter exporter;
     exporter.addMesh(mesh, "triangle");
     exporter.setVertexColorMode(tcx::obj::VertexColorMode::BakeTexture).setBakeTextureSize(4);
     const auto obj = g_dir / "saved.obj";
@@ -168,6 +170,12 @@ static void testExporterSaves() {
 
     auto result = exporter.save(obj);
     check("export: baked material succeeds without Errors", result.ok() && errors == 0);
+    Loader bakedRoundTrip;
+    check("export: opaque baked MTL reloads with named material", bakedRoundTrip.load(obj).ok() &&
+          bakedRoundTrip.getNumGroups() == 1 && bakedRoundTrip.getGroups()[0].materialName == "mat_triangle" &&
+          bakedRoundTrip.getGroups()[0].material.getBaseColor().a == 1 &&
+          bakedRoundTrip.getGroups()[0].material.getAlphaMode() == AlphaMode::Opaque &&
+          bakedRoundTrip.getGroups()[0].hasTexture && !bakedRoundTrip.getGroups()[0].mesh.hasColors());
     const auto previousObj = readFile(obj);
     const auto previousMtl = readFile(mtl);
     const auto previousPng = readFile(png);
@@ -196,7 +204,7 @@ static void testExporterSaves() {
 
     errors = 0;
     Image emptyImage;
-    tcx::obj::ObjExporter emptyTexture;
+    tcx::obj::Exporter emptyTexture;
     emptyTexture.addMesh(mesh, "triangle", emptyImage);
     result = emptyTexture.save(obj);
     check("export: empty texture fails with one Error", result.error == SaveError::WriteFailed && errors == 1);
@@ -205,7 +213,7 @@ static void testExporterSaves() {
           !fs::exists(tempPath(obj)) && !fs::exists(tempPath(mtl)));
 
     errors = 0;
-    result = tcx::obj::ObjExporter().save(obj);
+    result = tcx::obj::Exporter().save(obj);
     check("export: no meshes fails with one Error", result.error == SaveError::WriteFailed && errors == 1);
     errors = 0;
     result = exporter.save({});
@@ -233,12 +241,132 @@ static void testExporterSaves() {
     result = exporter.save(obj);
     check("export: retry replaces previous OBJ successfully",
           result.ok() && errors == 0 && readFile(obj) != previousObj);
-    tcx::obj::ObjExporter geometryOnly;
+    tcx::obj::Exporter geometryOnly;
     geometryOnly.addMesh(mesh);
     const auto geometryPath = g_dir / "geometry.obj";
     check("export: geometry without material succeeds", geometryOnly.save(geometryPath).ok());
+    Loader rgbRoundTrip;
+    check("export: VertexRGB reloads authored colors", rgbRoundTrip.load(geometryPath).ok() &&
+          rgbRoundTrip.getGroups()[0].mesh.getColors().size() == 3 &&
+          rgbRoundTrip.getGroups()[0].mesh.getColors()[0].r == 1);
     check("export: geometry without material leaves no MTL or temporary",
           !fs::exists(g_dir / "geometry.mtl") && !fs::exists(tempPath(geometryPath)));
+}
+
+// #2137: the two sloped faces share positions 2 and 3, even when
+// materials, UVs or authored normals require distinct output vertices.
+static void testShapeNormals() {
+    ofstream(g_dir / "normals.mtl") << "newmtl a\nKd 0.8 0.7 0.6\n"
+                                       "newmtl b\nKd 0.6 0.7 0.8\n";
+    const string geometry = "mtllib normals.mtl\no surface\n"
+        "v 0 0 0\nv 96 0 0\nv 0 96 0\nv 96 96 72\n"
+        "vt 0 0\nvt 1 0\nvt 0 1\nvt 1 1\nvt 0.5 0\nvt 0 0.5\n";
+    auto expected = [](const Vec3& p) {
+        if (p.x == 0 && p.y == 0) return Vec3(0, 0, 1);
+        Vec3 sum = p.x == 96 && p.y == 96 ? Vec3(-6912, -6912, 9216)
+                                                        : Vec3(-6912, -6912, 18432);
+        return sum / sum.length();
+    };
+    for (int variant = 0; variant < 5; ++variant) {
+        const bool seam = variant != 0;
+        const bool authored = variant == 3;
+        const bool mixed = variant == 4;
+        const string first = authored ? "f 1/1/1 2/2/1 3/3/1\n" : "f 1/1 2/2 3/3\n";
+        const string second = authored || mixed ? "f 2/5/1 4/4/1 3/6/1\n" :
+            (seam ? "f 2/5 4/4 3/6\n" : "f 2/2 4/4 3/3\n");
+        Loader loader;
+        check("shape normals: fixture loads", loader.load(writeObj(geometry + (authored || mixed ? "vn 2 0 0\n" : "") + "usemtl a\n" +
+              first + (variant == 1 ? "" : "usemtl b\n") + second)).ok());
+        auto& groups = loader.getGroups();
+        bool correct = groups.size() == (variant == 1 ? 1u : 2u);
+        size_t vertices = 0;
+        for (size_t gi = 0; gi < groups.size(); ++gi) {
+            auto& mesh = groups[gi].mesh;
+            vertices += mesh.getVertices().size();
+            correct &= mesh.getNumNormals() == mesh.getNumVertices();
+            for (int i = 0; i < mesh.getNumVertices(); ++i) {
+                const Vec3 n = authored || (mixed && gi == 1) ? Vec3(2, 0, 0) : expected(mesh.getVertices()[i]);
+                correct &= vecNear(mesh.getNormal(i), n.x, n.y, n.z);
+            }
+            const vector<unsigned int> indices = variant == 1 ? vector<unsigned int>{0, 1, 2, 3, 4, 5}
+                                                              : vector<unsigned int>{0, 1, 2};
+            correct &= mesh.getIndices() == indices;
+        }
+        check("shape normals: boundary/UV/mixed expected normals and topology " + to_string(variant),
+              correct && vertices == 6);
+        if (authored && groups.size() == 2) {
+            const Vec3 positions[] = {{0,0,0}, {96,0,0}, {0,96,0}, {96,0,0}, {96,96,72}, {0,96,0}};
+            const Vec3 normals[] = {{2,0,0}, {2,0,0}, {2,0,0}};
+            if (const char* output = getenv("TCX_OBJ_PICTURES")) {
+                fs::create_directories(output);
+                ofstream arrays(fs::path(output) / "authored-arrays.bin", ios::binary);
+                for (const auto& group : groups) {
+                    arrays.write(reinterpret_cast<const char*>(group.mesh.getVertices().data()), 3 * sizeof(Vec3));
+                    arrays.write(reinterpret_cast<const char*>(group.mesh.getNormals().data()), 3 * sizeof(Vec3));
+                }
+                check("authored normals: array evidence saved", arrays.good());
+            }
+            for (size_t gi = 0; gi < groups.size(); ++gi) {
+                check("authored normals: exact vertex and normal array bytes",
+                      groups[gi].mesh.getNumVertices() == 3 &&
+                      memcmp(groups[gi].mesh.getVertices().data(), positions + 3 * gi, 3 * sizeof(Vec3)) == 0 &&
+                      memcmp(groups[gi].mesh.getNormals().data(), normals, sizeof(normals)) == 0);
+            }
+        }
+#ifdef TCX_OBJ_TEST_GPU
+        // The expected image uses the same positions/indices/materials with
+        // independently calculated normals. Exact Fbo equality catches seams.
+        auto render = [&](bool reference) {
+            setDefaultScreenFov(0);
+            Fbo target;
+            target.allocate(128, 128);
+            target.begin(0, 0, 0, 1);
+            Light light;
+            light.setDirectional(0.3f, 0.5f, -1);
+            light.setAmbient(0.05f, 0.05f, 0.05f);
+            light.setSpecular(0, 0, 0);
+            clearLights();
+            addLight(light);
+            setColor(1, 1, 1);
+            pushMatrix();
+            translate(16, 16);
+            for (size_t gi = 0; gi < groups.size(); ++gi) {
+                Mesh mesh = groups[gi].mesh;
+                if (reference && !authored) {
+                    for (int i = 0; i < mesh.getNumVertices(); ++i)
+                        mesh.setNormal(i, mixed && gi == 1 ? Vec3(2, 0, 0) : expected(mesh.getVertices()[i]));
+                }
+                setMaterial(groups[gi].material);
+                mesh.draw();
+                clearMaterial();
+            }
+            popMatrix();
+            target.end();
+            clearLights();
+            Pixels pixels;
+            check("shape normals: Fbo readback", target.readPixels(pixels));
+            return pixels;
+        };
+        auto actual = render(false);
+        auto reference = render(true);
+        check("shape normals: lit pixels match smooth reference " + to_string(variant),
+              actual.getTotalBytes() > 0 && actual.getTotalBytes() == reference.getTotalBytes() &&
+              memcmp(actual.getData(), reference.getData(), actual.getTotalBytes()) == 0);
+        check("shape normals: lit fixture is visible", actual.getColor(32, 32).r > 0.05f);
+        if (const char* output = getenv("TCX_OBJ_PICTURES")) {
+            fs::create_directories(output);
+            check("shape normals: picture saved", actual.save(fs::path(output) / ("normals-" + to_string(variant) + ".png")).ok());
+        }
+#endif
+    }
+    // A rejected face must not tilt the good face's computed normals.
+    auto invalid = loadObjText(geometry + "f 1 2 3\nf 2/99 4/4 3/3\n");
+    bool validOnly = invalid.ok && invalid.skippedWarnings == 1 && invalid.mesh.getNumNormals() == 3;
+    for (const auto& n : invalid.mesh.getNormals()) validOnly &= vecNear(n, 0, 0, 1);
+    check("shape normals: rejected face does not contribute", validOnly);
+    auto shapes = loadObjText(geometry + "f 1 2 3\no separate\nf 2 4 3\n");
+    check("shape normals: separate shapes do not smooth together", shapes.ok &&
+          shapes.groups == 2 && vecNear(shapes.mesh.getNormal(1), 0, 0, 1));
 }
 
 static int runTests() {
@@ -251,7 +379,7 @@ static int runTests() {
     fs::create_directories(g_dir);
     // Match a running app: Material destruction lazily initializes core's
     // window context. Do that before injecting addon allocation failures.
-    { ObjLoader warm; warm.load(writeObj(TRI_V + "f 1 2 3\n")); }
+    { tcx::obj::Loader warm; warm.load(writeObj(TRI_V + "f 1 2 3\n")); }
 
     {
         const string input = TRI_V + "t name 0/0/1 #label\nf 1 2 3\n";
@@ -268,7 +396,7 @@ static int runTests() {
         ok = tinyobj::LoadObj(&attrib, &shapes, &materials, &warnings, &errors, &stream);
         check("vendor stream tags accept a value starting with hash", ok && shapes.size() == 1 &&
               shapes[0].mesh.tags[0].stringValues == vector<string>{"#label"});
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         check("framework tags accept a value starting with hash",
               loader.load(path).ok() && loader.getNumGroups() == 1);
     }
@@ -279,7 +407,7 @@ static int runTests() {
             if (e.level >= LogLevel::Warning) levels.push_back(e.level);
             if (e.level == LogLevel::Warning) warning += e.message;
         });
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto result = loader.load(writeObj(TRI_V +
             "mtllib missing-rejection.mtl\nt name 2/0/0 1\nf 1 2 3\n"));
         check("upstream-compatible tags retain missing-MTL Warning",
@@ -293,7 +421,7 @@ static int runTests() {
                                  string("0/1000000000/0"), string("0/0/1000000000"),
                                  string("2147483648/0/0"), string("2/0/0")}) {
         auto path = writeObj(TRI_V + "f 1 2 3\nt sample " + counts + " 1\n");
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         modelAllocationProbe::begin();
         auto result = loader.load(path);
         modelAllocationProbe::end();
@@ -313,7 +441,7 @@ static int runTests() {
               shapes[0].mesh.tags.size() == 1 && shapes[0].mesh.tags[0].intValues.size() == 8192 &&
               shapes[0].mesh.tags[0].intValues.back() == 7);
 
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto path = writeObj(input);
         for (bool persistent : {false, true}) {
             if (persistent && tcTest::skipPersistentAllocationFailure("OBJ load entry")) continue;
@@ -352,7 +480,7 @@ static int runTests() {
             check("default vendor tag clamp is preserved across groups",
                   ok && shapes.size() == static_cast<size_t>(groupCount) &&
                   retainedTagValues == static_cast<size_t>(groupCount) * 8192);
-            ObjLoader loader;
+            tcx::obj::Loader loader;
             auto path = writeObj(input);
             modelAllocationProbe::begin();
             auto result = loader.load(path);
@@ -370,9 +498,9 @@ static int runTests() {
         ofstream(g_dir / "sweep.mtl") << "newmtl sample\nmap_Kd sweep.png\n";
         for (const string& input : {TRI_V + "mtllib sweep.mtl\nusemtl sample\ng first\nf 1 2 3\ng second\nf 1 2 3\n", TRI_V}) {
             auto path = writeObj(input);
-            { ObjLoader warm; warm.load(path); }
+            { tcx::obj::Loader warm; warm.load(path); }
             size_t requests = 0;
-            { ObjLoader model;
+            { tcx::obj::Loader model;
               modelAllocationProbe::begin();
               model.load(path);
               modelAllocationProbe::end();
@@ -386,7 +514,7 @@ static int runTests() {
                     // does after a frame, before enabling fault injection.
                     sg_commit();
                     tc::internal::drainPendingGpuDestroys();
-                    ObjLoader model;
+                    tcx::obj::Loader model;
                     LoadResult result;
                     bool escaped = false;
                     modelAllocationProbe::beginNth(nth, persistent);
@@ -412,7 +540,7 @@ static int runTests() {
         check("base-compatible tag grammar: " + tag,
               tinyobj::LoadObj(&attrib, &shapes, &materials, &warnings, &errors, &stream) &&
               shapes.size() == 1 && shapes[0].mesh.tags.size() == 1);
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         check("framework accepts base-compatible tag grammar: " + tag,
               loader.load(writeObj(TRI_V + tag + "\nf 1 2 3\n")).ok());
     }
@@ -426,14 +554,14 @@ static int runTests() {
             if (e.level == LogLevel::Warning) ++warnings;
         });
         size_t requests;
-        { ObjLoader loader;
+        { tcx::obj::Loader loader;
           modelAllocationProbe::begin();
           loader.load(path);
           modelAllocationProbe::end();
           requests = modelAllocationProbe::requests; }
         bool reported = true, sawMissingMaterials = false;
         for (size_t nth = 1; nth <= requests; ++nth) {
-            ObjLoader loader;
+            tcx::obj::Loader loader;
             warnings = 0;
             modelAllocationProbe::beginNth(nth, false);
             auto result = loader.load(path);
@@ -455,11 +583,11 @@ static int runTests() {
         ofstream(path, ios::binary) << '#';
         fs::resize_file(path, commentBytes);
         ofstream(path, ios::binary | ios::app) << (materialFile ? "\nnewmtl sample\nKd 1 0 0\n" : "\n" + TRI_V + "f 1 2 3\n");
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto obj = materialFile ? writeObj("mtllib large.mtl\n" + TRI_V + "usemtl sample\nf 1 2 3\n") : path;
         auto result = loader.load(obj);
         check("large local " + string(materialFile ? "MTL" : "OBJ") + " loads without a byte cap",
-              result.ok() && loader.getMesh().getNumVertices() == 3);
+              result.ok() && loader.toMesh().getNumVertices() == 3);
         if (materialFile && result && loader.getNumGroups())
             check("large local MTL keeps its material",
                   loader.getGroups()[0].material.getBaseColor().r == 1 &&
@@ -476,7 +604,7 @@ static int runTests() {
         auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
             if (e.level == LogLevel::Error) errors.push_back(e.message);
         });
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         auto result = loader.load("missing.obj");
         string expected = "file not found: " + pathToUtf8(g_dir / "missing.obj");
         check("missing OBJ: FileNotFound and exactly one shared Error",
@@ -505,12 +633,13 @@ static int runTests() {
             result = loader.load(writeObj("mtllib valid.mtl\n" + TRI_V + "usemtl red\nf 1 2 3\n"));
             check("valid MTL form keeps geometry with Warning: " + statement,
                   result.ok() && errors.empty() && warnings > 0 &&
-                  loader.getMesh().getNumVertices() == 3);
+                  loader.toMesh().getNumVertices() == 3);
         }
         setDataPathRoot(oldRoot);
     }
 
     testExporterSaves();
+    testShapeNormals();
 
     // ----- UTF-8 model, material and texture paths ----------------------------
     {
@@ -527,17 +656,17 @@ static int runTests() {
         ofstream(g_dir / utf8ToPath("三角.obj"), ios::binary)
             << "mtllib 材質.mtl\n" << TRI_V
             << "vt 0 0\nvt 1 0\nvt 0 1\nusemtl red\nf 1/1 2/2 3/3\n";
-        ObjLoader loader;
+        tcx::obj::Loader loader;
         bool loaded = loader.load(utf8ToPath("三角.obj")).ok();
         check("UTF-8 OBJ: triangle and material loaded",
-              loaded && loader.getNumGroups() == 1 && loader.getMesh().getNumIndices() == 3);
+              loaded && loader.getNumGroups() == 1 && loader.toMesh().getNumIndices() == 3);
         bool textured = loaded && loader.getNumGroups() == 1 && loader.getGroups()[0].hasTexture;
         check("UTF-8 OBJ: texture pixels loaded",
               textured && loader.getGroups()[0].texture.getWidth() == 2 &&
               loader.getGroups()[0].texture.getColor(0, 0).r == 1.0f);
         if (textured) {
             auto& group = loader.getGroups()[0];
-            tcx::obj::ObjExporter exporter;
+            tcx::obj::Exporter exporter;
             exporter.addMesh(group.mesh, "triangle", group.texture);
             check("UTF-8 OBJ: export relative Japanese filename",
                   exporter.save(utf8ToPath("モデル.obj")).ok());
@@ -549,7 +678,7 @@ static int runTests() {
                 if (line == "mtllib モデル.mtl") utf8Mtl = true;
             }
             check("UTF-8 OBJ: mtllib contains UTF-8 bytes", utf8Mtl);
-            ObjLoader roundTrip;
+            tcx::obj::Loader roundTrip;
             bool reloaded = roundTrip.load(utf8ToPath("モデル.obj")).ok();
             check("UTF-8 OBJ: export loads with its texture",
                   reloaded && roundTrip.getNumGroups() == 1 &&
@@ -558,6 +687,76 @@ static int runTests() {
                   roundTrip.getGroups()[0].texture.getColor(0, 0).r == 1.0f);
         }
         setDataPathRoot(oldRoot);
+    }
+
+    // Material buckets keep first-use order, shape names, and every face.
+    {
+        Pixels swatch;
+        swatch.allocate(1, 1, 4);
+        swatch.setColor(0, 0, Color(1, 0, 0));
+        check("materials: red texture fixture", swatch.save(g_dir / "red.png").ok());
+        swatch.setColor(0, 0, Color(0, 1, 0));
+        check("materials: green texture fixture", swatch.save(g_dir / "green.png").ok());
+        ofstream(g_dir / "materials.mtl") <<
+            "newmtl glass\nKd 1 0 0\nd 0.25\nmap_Kd red.png\n"
+            "newmtl smoke\nKd 0 1 0\nTr 0.3\nmap_Kd green.png\n"
+            "newmtl solid\nKd 0 0 1\n";
+        Loader loader;
+        check("materials: load", loader.load(writeObj("mtllib materials.mtl\no chair\n" + TRI_V +
+              "f 1 2 3\nusemtl smoke\nf 1 2 3\nusemtl glass\nf 1 2 3\n"
+              "usemtl smoke\nf 3 2 1\nf 1 2 99\nusemtl solid\nf 1 2 3\ng leg\nf 1 2 3\n")).ok());
+        const auto& groups = loader.getGroups();
+        check("materials: four buckets in chair and one in leg", groups.size() == 5);
+        if (groups.size() == 5) {
+            check("materials: first-use order and original shape names",
+                  groups[0].name == "chair" && groups[1].name == "chair" &&
+                  groups[2].name == "chair" && groups[3].name == "chair" && groups[4].name == "leg" &&
+                  groups[0].materialName.empty() && groups[1].materialName == "smoke" &&
+                  groups[2].materialName == "glass" && groups[3].materialName == "solid" &&
+                  groups[4].materialName == "solid");
+            check("materials: repeated material combines faces",
+                  groups[0].mesh.getNumIndices() == 3 && groups[1].mesh.getNumIndices() == 6 &&
+                  groups[2].mesh.getNumIndices() == 3 && groups[3].mesh.getNumIndices() == 3 &&
+                  groups[4].mesh.getNumIndices() == 3);
+            check("materials: each bucket keeps its own texture",
+                  !groups[0].hasTexture && groups[1].hasTexture && groups[2].hasTexture &&
+                  groups[1].texture.getColor(0, 0).g == 1 && groups[2].texture.getColor(0, 0).r == 1 &&
+                  !groups[3].hasTexture);
+            check("materials: d and Tr alpha use Blend; default stays Opaque",
+                  fabs(groups[1].material.getBaseColor().a - 0.7f) < 1e-5f &&
+                  fabs(groups[2].material.getBaseColor().a - 0.25f) < 1e-5f &&
+                  groups[1].material.getAlphaMode() == AlphaMode::Blend &&
+                  groups[2].material.getAlphaMode() == AlphaMode::Blend &&
+                  groups[3].material.getBaseColor().a == 1 &&
+                  groups[3].material.getAlphaMode() == AlphaMode::Opaque);
+        }
+        int warnings = 0;
+        auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Warning && e.message.find("getGroups()") != string::npos) ++warnings;
+        });
+        check("materials: toMesh keeps all triangles", loader.toMesh().getNumIndices() == 18);
+        loader.toMesh();
+        check("materials: toMesh warns on each call", warnings == 2);
+        check("materials: single material across shapes loads", loader.load(writeObj(
+              "mtllib materials.mtl\n" + TRI_V + "usemtl solid\no a\nf 1 2 3\no b\nf 1 2 3\n")).ok());
+        loader.toMesh();
+        check("materials: same material across shapes does not warn", warnings == 2);
+        check("materials: reload without materials", loader.load(writeObj(TRI_V + "f 1 2 3\n")).ok());
+        loader.toMesh();
+        loader.clear();
+        check("materials: clearing removes merged geometry", loader.toMesh().getNumVertices() == 0);
+        check("materials: unassigned and empty meshes do not warn", warnings == 2);
+    }
+    {
+        auto plain = loadObjText(TRI_V + "f 1 2 3\n");
+        auto colored = loadObjText("v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3\n");
+        check("colors: absent colors stay absent", plain.ok && !plain.mesh.hasColors());
+        check("colors: authored RGB stays aligned", colored.ok && colored.mesh.getColors().size() == 3 &&
+              colored.mesh.getColors()[0].r == 1 && colored.mesh.getColors()[1].g == 1 &&
+              colored.mesh.getColors()[2].b == 1);
+        auto points = loadObjText("v 0 0 0 0.2 0.3 0.4\n");
+        check("colors: point-only RGB survives", points.ok && points.mesh.getColors().size() == 1 &&
+              fabs(points.mesh.getColors()[0].r - 0.2f) < 1e-5f);
     }
 
     // ----- valid faces load as before -----------------------------------------
@@ -639,14 +838,14 @@ static int runTests() {
     }
     {
         // Two missing-normal faces share vertices with a 1:4 area ratio.
-        // A third, authored face ensures this exercises the mixed path.
+        // A third, authored face contributes geometry to missing normals too.
         auto r = loadObjText("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 4\n"
                              "vn 2 0 0\nf 1 2 3\nf 1 4 2\nf 1//1 2//1 3//1\n");
-        const float invLen = 1.0f / sqrt(17.0f);
+        const float invLen = 1.0f / sqrt(20.0f);
         check("mixed normals: shared vertices use area weighting",
               r.ok && r.mesh.getNumVertices() == 7 && r.mesh.getNumNormals() == 7 &&
-              vecNear(r.mesh.getNormal(0), 0, 4 * invLen, invLen) &&
-              vecNear(r.mesh.getNormal(1), 0, 4 * invLen, invLen) &&
+              vecNear(r.mesh.getNormal(0), 0, 4 * invLen, 2 * invLen) &&
+              vecNear(r.mesh.getNormal(1), 0, 4 * invLen, 2 * invLen) &&
               vecNear(r.mesh.getNormal(2), 0, 0, 1) &&
               vecNear(r.mesh.getNormal(3), 0, 1, 0));
         check("mixed normals: authored face keeps non-unit normal",
@@ -755,7 +954,7 @@ static int runTests() {
     // triangle is passed through without them).
     {
         // A quad is split directly; tinyobjloader drops it with a warning
-        // before reading any position, so ObjLoader never sees it
+        // before reading any position, so tcx::obj::Loader never sees it
         auto r = loadObjText(PENTA_V + "f 1 2 3\nf 1 2 3 6\n");
         check("quad with a vertex index one past the end: loads", r.ok);
         check("quad with a vertex index one past the end: only the good face",
@@ -768,7 +967,7 @@ static int runTests() {
         // vertex when it picks the projection axes, when it tests an ear
         // and when it tests other vertices against an ear (this vertex order
         // reaches all three). The triangles that use the missing vertex are
-        // then skipped by ObjLoader
+        // then skipped by tcx::obj::Loader
         auto r = loadObjText(PENTA_V + "f 6 1 2 3 4\n");
         check("pentagon with a vertex index one past the end: loads", r.ok);
         check("pentagon with a vertex index one past the end: only good faces",
@@ -844,6 +1043,30 @@ static int runTests() {
         for (const auto& n : r.mesh.getNormals()) fallback = fallback && vecNear(n, 0, 0, 1);
         check("opposite faces: canceling sums keep fallback normal", fallback);
     }
+
+#ifdef TCX_OBJ_TEST_GPU
+    {
+        const string positions = "v 0 0 0\nv 32 0 0\nv 0 32 0\nf 1 2 3\n";
+        auto plain = loadObjText(positions);
+        auto colored = loadObjText("v 0 0 0 0 1 0\nv 32 0 0 0 1 0\nv 0 32 0 0 1 0\nf 1 2 3\n");
+        setDefaultScreenFov(0);
+        Fbo target;
+        target.allocate(64, 32);
+        target.begin(0, 0, 0, 1);
+        clearMaterial();
+        setColor(1, 0, 0);
+        plain.mesh.draw();
+        pushMatrix(); translate(32, 0); colored.mesh.draw(); popMatrix();
+        target.end();
+        Pixels pixels;
+        bool read = target.readPixels(pixels);
+        check("colors: unlit setColor red pixel", read && pixels.getColor(8, 8).r == 1 &&
+              pixels.getColor(8, 8).g == 0 && pixels.getColor(8, 8).b == 0);
+        check("colors: authored green overrides setColor pixel", read && pixels.getColor(40, 8).r == 0 &&
+              pixels.getColor(40, 8).g == 1 && pixels.getColor(40, 8).b == 0);
+        setColor(1, 1, 1);
+    }
+#endif
 
 #ifdef TCX_OBJ_TEST_GPU
     {

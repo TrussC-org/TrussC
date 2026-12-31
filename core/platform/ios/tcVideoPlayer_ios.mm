@@ -68,8 +68,8 @@ static std::string tcLogText(id obj) {
 - (void)stop;
 - (void)setPaused:(BOOL)paused;
 
-- (float)getPosition;
-- (void)setPosition:(float)pct;
+- (float)getPos;
+- (void)setPos:(float)pct;
 - (void)setVolume:(float)vol;
 - (void)setSpeed:(float)speed;
 
@@ -466,7 +466,7 @@ static std::string tcLogText(id obj) {
     }
 }
 
-- (float)getPosition {
+- (float)getPos {
     if (!_isReady || _duration <= 0) return 0.0f;
 
     CMTime currentTime = [self.player currentTime];
@@ -474,7 +474,7 @@ static std::string tcLogText(id obj) {
     return currentSec / _duration;
 }
 
-- (void)setPosition:(float)pct {
+- (void)setPos:(float)pct {
     if (!_isReady) return;
 
     pct = (pct < 0.0f) ? 0.0f : (pct > 1.0f) ? 1.0f : pct;
@@ -527,7 +527,7 @@ static std::string tcLogText(id obj) {
     if (!_isReady || _frameRate <= 0) return;
 
     float pct = (float)frame / (float)[self getTotalFrames];
-    [self setPosition:pct];
+    [self setPos:pct];
 }
 
 - (void)nextFrame {
@@ -742,10 +742,9 @@ bool VideoPlayer::loadPreparedPlatform(const fs::path& path, void* asset) {
     rotationDeg_ = impl.rotationDeg;
 
     // Allocate pixel buffer
-    size_t bufferSize = impl.pixelBufferSize;
-    pixels_ = new (std::nothrow) unsigned char[bufferSize];
-    if (!pixels_) { closePlatform(); return false; }
-    memset(pixels_, 0, bufferSize);
+    try { pixels_.allocate(width_, height_, 4); }
+    catch (const std::bad_alloc&) { pixels_.clear(); }
+    if (!pixels_.isAllocated()) { closePlatform(); return false; }
 
     return true;
 }
@@ -792,7 +791,7 @@ void VideoPlayer::updatePlatform() {
     [impl update];
 
     // Copy pixels from Objective-C side
-    if (impl.hasNewFrame && impl.pixelBuffer && pixels_) {
+    if (impl.hasNewFrame && impl.pixelBuffer && pixels_.isAllocated()) {
         std::lock_guard<std::mutex> lock(mutex_);
         
         size_t numPixels = size_t(width_) * height_;
@@ -808,7 +807,7 @@ void VideoPlayer::updatePlatform() {
             }
             
             unsigned char* src = impl.pixelBuffer;
-            unsigned char* dst = pixels_;
+            unsigned char* dst = pixels_.getData();
             
             for (size_t i = 0; i < numPixels; i++) {
                 dst[i*4 + 0] = lut[src[i*4 + 0]]; // R
@@ -817,7 +816,7 @@ void VideoPlayer::updatePlatform() {
                 dst[i*4 + 3] = src[i*4 + 3];      // A
             }
         } else {
-            memcpy(pixels_, impl.pixelBuffer, numPixels * 4);
+            memcpy(pixels_.getData(), impl.pixelBuffer, numPixels * 4);
         }
     }
 }
@@ -834,16 +833,16 @@ bool VideoPlayer::isFinishedPlatform() const {
     return impl.isFinished;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     if (!platformHandle_) return 0.0f;
     TCVideoPlayerImpl* impl = (__bridge TCVideoPlayerImpl*)platformHandle_;
-    return [impl getPosition];
+    return [impl getPos];
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
+void VideoPlayer::setPosPlatform(float pct) {
     if (!platformHandle_) return;
     TCVideoPlayerImpl* impl = (__bridge TCVideoPlayerImpl*)platformHandle_;
-    [impl setPosition:pct];
+    [impl setPos:pct];
 }
 
 float VideoPlayer::getDurationPlatform() const {
@@ -931,7 +930,7 @@ int VideoPlayer::getAudioChannelsPlatform() const {
     return impl.audioChannels;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (!platformHandle_) return {};
     TCVideoPlayerImpl* impl = (__bridge TCVideoPlayerImpl*)platformHandle_;
 

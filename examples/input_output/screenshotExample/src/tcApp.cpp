@@ -1,5 +1,5 @@
 // =============================================================================
-// screenshotExample - Save screenshots of the window.
+// screenshotExample - Watch animated circles and save the window image with saveScreenshot().
 //
 // Requests a screenshot and displays the resulting file information.
 // =============================================================================
@@ -9,6 +9,10 @@
 namespace fs = std::filesystem;
 
 void tcApp::setup() {
+    screenshotListener = onScreenshotSave().listen([this](ScreenshotSaveEventArgs& e) {
+        if (e.result) { ++screenshotCount; logNotice("tcApp") << "Saved: " << e.path.string(); }
+        else logWarning("tcApp") << e.result.message;
+    });
     logNotice("tcApp") << "screenshotExample: saveScreenshot() Demo";
     logNotice("tcApp") << "  - Press SPACE to capture screenshot";
     logNotice("tcApp") << "  - Uses OS window capture (no FBO needed)";
@@ -77,13 +81,12 @@ void tcApp::draw() {
 
 void tcApp::keyPressed(int key) {
     if (key == ' ') {
-        string filename = "screenshot_" + to_string(screenshotCount) + ".png";
+        string filename = "screenshot_" + to_string(requestedCount++) + ".png";
         fs::path filepath = savePath / filename;
 
-        // Save screenshot using OS window capture feature
+        // Queue the finished frame; the listener reports when the file is written.
         if (saveScreenshot(filepath)) {
-            logNotice("tcApp") << "Saved: " << filepath.string();
-            screenshotCount++;
+            logNotice("tcApp") << "Queued: " << filepath.string();
         } else {
             logWarning("tcApp") << "Failed to save: " << filepath.string();
         }

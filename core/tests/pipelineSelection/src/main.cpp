@@ -91,19 +91,23 @@ void recipeMutationChecks() {
     for (bool blend : {true, false, true}) {
         const Color expected(blend ? 0.5f : 1.f, 0, 0);
         fbo.begin(0,0,0);
-        shader.setBlend(blend); setColor(1,0,0,0.5f);
+        setBlendMode(blend ? BlendMode::Alpha : BlendMode::Disabled);
+        shader.setBlend(!blend); setColor(1,0,0,0.5f);
         shader.begin(); drawRect(-0.8f,-0.8f,1.6f,1.6f); shader.end();
         fbo.end();
-        expect(read(fbo),16,12,expected,"draw uses current protected recipe blend");
+        expect(read(fbo),16,12,expected,"draw uses current target blend");
         fbo.begin(0,0,0);
+        setBlendMode(BlendMode::Add);
         fullscreen.setBlend(blend); fullscreen.draw();
         fbo.end();
         expect(read(fbo),16,12,expected,"FullscreenShader uses current protected recipe blend");
         fbo.begin(0,0,0);
-        generated.setBlend(blend); generated.drawVertices(3);
+        setBlendMode(blend ? BlendMode::Alpha : BlendMode::Disabled);
+        generated.setBlend(!blend); generated.drawVertices(3);
         fbo.end();
-        expect(read(fbo),16,12,expected,"drawVertices uses current protected recipe blend");
+        expect(read(fbo),16,12,expected,"drawVertices uses current target blend");
     }
+    resetBlendMode();
 }
 void recipeRetirementChecks(RecipeShader& shader) {
     auto& target = internal::currentTarget();
@@ -171,7 +175,7 @@ void rememberedSelections(RecipeShader& shader) {
     const auto packedFirst = select(1);
     const auto packedSecond = select(2);
     internal::active2D(BlendMode::Alpha); internal::active2D(BlendMode::Add);
-    auto& pbr = internal::getPbrPipeline(); pbr.ensureInit();
+    auto& pbr = internal::getPbrPipeline();
     auto& points = internal::getPointPipeline(); points.ensureInit();
     pbr.getPipeline(false); pbr.getPipeline(true);
     points.getPipeline(); points.getPrimPipeline(); shader.selection();
@@ -329,6 +333,69 @@ void pointsAndPremult(int samples, TextureFormat format) {
     setColor(1,0,0,0.5f); drawRect(0,0,32,32); fbo.end();
     expect(read(fbo),16,16,Color(192.f/255,64.f/255,64.f/255),"Fbo style pop selects returned blend");
 }
+// Compare straight-alpha NV12 output with the ordinary RGBA texture path.
+void nv12ColorChecks() {
+#if defined(__linux__) && !defined(__ANDROID__)
+    struct ColorProbe : VideoPlayer {
+        bool subsection = false;
+        void draw(float x, float y, float w, float h) const override {
+            if (!subsection) { VideoPlayer::draw(x, y, w, h); return; }
+            TextureNode node(*this);
+            node.setSize(w, h);
+            node.setSubsection(Rect(2, 2, 4, 4));
+            pushMatrix(); translate(x, y); node.draw(); popMatrix();
+        }
+    } player;
+    internal::VideoPlayerPlatformAccess::setDimensions(player, 8, 8);
+    internal::NV12VideoShader shader; shader.loadShader();
+    Fbo target; target.allocate(24, 24);
+    // Match the shader's BT.601 conversion, rounding only when storing RGBA8.
+    const float yy = (128.f / 255 - 16.f / 255) * (255.f / 219);
+    const float u = (96.f / 255 - 0.5f) * (255.f / 224);
+    const float v = (160.f / 255 - 0.5f) * (255.f / 224);
+    Pixels rgba; rgba.allocate(8, 8, 4);
+    for (int row = 0; row < 8; ++row) for (int col = 0; col < 8; ++col)
+        rgba.setColor(col, row, Color(yy + 1.402f * v, yy - 0.34414f * u - 0.71414f * v, yy + 1.772f * u));
+    Texture reference; reference.allocate(8, 8, 4, TextureUsage::Dynamic);
+    reference.loadData(rgba.getData(), 8, 8, 4);
+    for (bool subsection : {false, true})
+        for (auto blend : {BlendMode::Alpha, BlendMode::Disabled})
+            for (const Color tint : {Color(1, 1, 1, 1), Color(1, 0.5f, 0.5f, 0.5f),
+                                     Color(1, 0.5f, 0.5f, 0), Color(0.5f, 1, 0.5f, 1)}) {
+                Texture planeY, planeUV;
+                unsigned char ys[64], uvs[32];
+                std::memset(ys, 128, sizeof(ys));
+                for (int i = 0; i < 32; i += 2) { uvs[i] = 96; uvs[i + 1] = 160; }
+                planeY.allocate(8, 8, TextureFormat::R8, TextureUsage::Dynamic);
+                planeY.loadData(ys, 8, 8, 1);
+                planeUV.allocate(4, 4, TextureFormat::RG8, TextureUsage::Dynamic);
+                planeUV.loadData(uvs, 4, 4, 2);
+                player.subsection = subsection;
+                target.begin(0.1f, 0.2f, 0.3f, 0.25f);
+                setupScreenOrtho(); setBlendMode(blend); setColor(tint);
+                internal::VideoPlayerPlatformAccess::drawNV12ForTests(player, &shader,
+                    std::move(planeY), std::move(planeUV), 4, 4, 16, 16);
+                target.end();
+                const auto actual = read(target);
+                target.begin(0.1f, 0.2f, 0.3f, 0.25f);
+                setupScreenOrtho(); setBlendMode(blend); setColor(tint);
+                if (subsection) reference.drawSubsection(4, 4, 16, 16, 2, 2, 4, 4);
+                else reference.draw(4, 4, 16, 16);
+                target.end();
+                const auto expected = read(target);
+                std::printf("NV12 color subsection=%d blend=%d tint=(%g,%g,%g,%g)\n",
+                            int(subsection), int(blend), tint.r, tint.g, tint.b, tint.a);
+                for (const auto point : {std::pair<int, int>{8, 8}, {16, 16}, {1, 1}}) {
+                    expect(actual, point.first, point.second, expected.getColor(point.first, point.second),
+                           "NV12 tint RGB agrees with RGBA", 2);
+                    check("NV12 alpha agrees with RGBA",
+                          std::abs(actual.getColor(point.first, point.second).a -
+                                   expected.getColor(point.first, point.second).a) <= 2.f / 255);
+                }
+            }
+    setBlendMode(BlendMode::Alpha); setColor(1, 1, 1);
+#endif
+}
 // Non-square encoded planes: compare the actual NV12 draw with CPU-oriented RGBA.
 void nv12RotationChecks() {
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -392,6 +459,10 @@ void nv12RotationChecks() {
 #endif
 }
 void transformedConsumers(int samples, TextureFormat format) {
+    // Earlier fixtures leave blend and color state behind. These geometry/clip
+    // comparisons require an opaque, untinted source, including the NV12 path.
+    setBlendMode(BlendMode::Alpha);
+    setColor(1,1,1,1);
     Fbo fbo; fbo.allocate(160,96,samples,format);
     Texture source; unsigned char bytes[]={255,0,0,255}; source.allocate(1,1,TextureFormat::RGBA8,TextureUsage::Dynamic); source.loadData(bytes,1,1,4);
     auto lut=tcx::lut::createIdentity(2); tcx::lut::LutShader shader; check("LUT loads",shader.load()); shader.setLut(lut); shader.setTexture(source);
@@ -451,7 +522,11 @@ void transformedConsumers(int samples, TextureFormat format) {
     shader.drawSubsection(5,5,20,24,1,0,1,1); popScissor(); fbo.end();
     auto halfPixels=read(fbo);
     expect(halfPixels,44,20,Color(0,128.f/255,0),"LUT half-alpha subsection UVs");
-    check("LUT retains its established alpha equation",std::abs(std::lround(halfPixels.getColor(44,20).a*255)-128)<=1);
+    check("LUT Alpha preserves opaque destination alpha",std::abs(std::lround(halfPixels.getColor(44,20).a*255)-255)<=1);
+    fbo.begin(0,0,0,0); setupScreenOrtho(); translate(20,10); scale(2,1); pushScissor(40,16,12,16);
+    shader.drawSubsection(5,5,20,24,1,0,1,1); popScissor(); fbo.end();
+    const auto transparentPixels=read(fbo);
+    check("LUT Alpha accumulates on transparent destination",std::abs(std::lround(transparentPixels.getColor(44,20).a*255)-128)<=1);
     save(halfPixels,"lut-half-subsection-"+std::to_string(samples)+"-"+formatName(format));
 #if defined(__linux__) && !defined(__ANDROID__)
     // Fractional host DPI cannot leak into an attachment-coordinate NV12 draw.
@@ -574,6 +649,7 @@ public:
     void draw() override {
         if(frame_==0) {
             lazyResizeChecks();
+            nv12ColorChecks();
             nv12RotationChecks();
             recipeMutationChecks();
             for(int samples:{1,4}) for(auto format:{TextureFormat::RGBA8,TextureFormat::RGBA16F}) {

@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - windowControlExample (main window)
+// windowControlExample - Control fullscreen, screenshots, recording, and frame rates in two windows with per-window input.
 // =============================================================================
 // The main window opens one SECONDARY window at setup and shows instructions.
 // keyPressed is per-window, so the focused window is the one that reacts:

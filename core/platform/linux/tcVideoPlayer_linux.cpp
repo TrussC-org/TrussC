@@ -8,6 +8,7 @@
 #ifdef __linux__
 
 #include "TrussC.h"
+#include "tc/utils/tcThreadName.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -58,6 +59,7 @@ static AVHWDeviceType tryCreateHwDevice(AVBufferRef** outCtx) {
 
 namespace trussc::internal {
     double videoPauseClockDriftForTests(VideoPlayer& player, double pausedSeconds);
+    double videoPausedSeekClockDriftForTests(VideoPlayer& player, int frame);
 }
 
 // =============================================================================
@@ -78,8 +80,8 @@ public:
     bool hasNewFrame() const { return hasNewFrame_; }
     bool isFinished() const { return isFinished_ && !isLoop_ && !isPlaying_; }
 
-    float getPosition() const;
-    void setPosition(float pct);
+    float getPos() const;
+    void setPos(float pct);
     float getDuration() const;
 
     void setVolume(float vol);
@@ -104,7 +106,7 @@ public:
     uint32_t getAudioCodec() const { return audioCodec_; }
     int getAudioSampleRate() const { return audioSampleRate_; }
     int getAudioChannels() const { return audioChannels_; }
-    std::vector<uint8_t> getAudioData() const;
+    std::vector<uint8_t> extractAudioData() const;
 
     bool        isUsingHwAccel() const { return hwType_ != AV_HWDEVICE_TYPE_NONE && !decodedInSoftware_; }
     std::string getHwAccelName() const {
@@ -126,12 +128,13 @@ public:
 private:
     friend class trussc::internal::VideoPlayerPlatformAccess;
     friend double trussc::internal::videoPauseClockDriftForTests(VideoPlayer&, double);
+    friend double trussc::internal::videoPausedSeekClockDriftForTests(VideoPlayer&, int);
     double preparePlayback();
     void decodeThread();
     void decodeStep(double clock, float threshold);
     void presentDueFrames(VideoPlayer* player, double targetPts);
     bool seekDecoder(int64_t timestamp);
-    bool decodeNextFrame();
+    bool decodeNextFrame(double discardBefore = -1.0);
     internal::VideoErrorQueue playbackErrors_;
     // Both decode paths share a per-player status. Only the decoder accesses
     // these counters; include the current skip in each report, then reset.
@@ -227,6 +230,7 @@ private:
         double pts;
     };
     std::queue<FrameData> frameQueue_;
+    bool seekFrameReady_ = false; // Present one completed seek even while paused.
     // Bound (memory): at most four decoded frames are queued; decoding waits for the consumer when the count limit is reached.
     static constexpr size_t MAX_QUEUE_SIZE = 4;
 
@@ -514,7 +518,7 @@ double TCVideoPlayerImpl::preparePlayback() {
     isFinished_ = false;
     shouldStop_ = false;
     double now = av_gettime_relative() / 1000000.0;
-    playbackStartTime_ = now - clockPts_;
+    playbackStartTime_ = now - (speed_ > 0.0f ? clockPts_ / speed_ : 0.0);
     clockSampleTime_ = now;
     return clockPts_;
 }
@@ -533,7 +537,7 @@ void TCVideoPlayerImpl::play() {
 
     if (audioSound_.isLoaded()) {
         audioSound_.play();
-        audioSound_.setPosition(static_cast<float>(startPts));
+        audioSound_.setCurrentTime(static_cast<float>(startPts));
         audioSound_.setVolume(volume_);
         lastAudioPts_ = startPts;
     }
@@ -591,14 +595,19 @@ void TCVideoPlayerImpl::update(VideoPlayer* player) {
         if (player) internal::VideoPlayerPlatformAccess::reportError(*player, error);
         return;
     }
-    if (!isLoaded_ || !isPlaying_ || isPaused_) return;
+    if (!isLoaded_ || !isPlaying_) return;
+    if (seekFrameReady_ && !frameQueue_.empty()) {
+        presentDueFrames(player, frameQueue_.front().pts);
+        return;
+    }
+    if (isPaused_ || seekRequested_) return;
 
     // Target PTS: use audio as master clock when available (no drift).
     // Fall back to wall clock when audio is absent or its voice has stopped.
     double targetPts;
     const bool audioPlaying = audioSound_.isPlaying();
     if (audioPlaying) {
-        targetPts = audioSound_.getPosition();
+        targetPts = audioSound_.getCurrentTime();
         // Keep a wall-clock anchor ready in case the audio voice stops.
         if (speed_ > 0.0f)
             playbackStartTime_ = av_gettime_relative() / 1000000.0 - targetPts / speed_;
@@ -636,6 +645,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
         found = true;
     }
     if (found && player) {
+        seekFrameReady_ = false;
         if (newest.isNV12) {
             auto* yBuf = player->getPixelsY();
             auto* uvBuf = player->getPixelsUV();
@@ -647,7 +657,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
                 currentPts_ = newest.pts;
             }
         } else {
-            auto* pixels = player->getPixels();
+            auto* pixels = internal::VideoPlayerPlatformAccess::getPixelBuffer(*player);
             if (pixels && newest.pixels.size() == size_t(width_) * height_ * 4) {
                 memcpy(pixels, newest.pixels.data(), newest.pixels.size());
                 hasNewFrame_ = true;
@@ -670,7 +680,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
             if (audioSound_.isLoaded()) {
                 // Recover a stopped voice at the video loop boundary.
                 audioSound_.play();
-                audioSound_.setPosition(0.0f);
+                audioSound_.setCurrentTime(0.0f);
                 lastAudioPts_ = 0.0;
             }
             isFinished_ = false;
@@ -684,6 +694,7 @@ void TCVideoPlayerImpl::presentDueFrames(VideoPlayer* player, double targetPts) 
 }
 
 void TCVideoPlayerImpl::decodeThread() {
+    trussc::setCurrentThreadName("video-decode");
     while (!shouldStop_) {
         // Wait if paused or queue is full
         {
@@ -725,6 +736,7 @@ bool TCVideoPlayerImpl::seekDecoder(int64_t timestamp) {
 
 void TCVideoPlayerImpl::decodeStep(double clock, float threshold) {
     // Explicit seeks (including loop) may go backward and invalidate the queue.
+    double discardBefore = -1.0;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (seekRequested_) {
@@ -732,17 +744,19 @@ void TCVideoPlayerImpl::decodeStep(double clock, float threshold) {
             seekRequested_ = false;
             if (seekDecoder(static_cast<int64_t>(target / av_q2d(timeBase_)))) {
                 while (!frameQueue_.empty()) frameQueue_.pop();
+                discardBefore = target;
+            } else {
+                return;
             }
-            return;
         }
     }
 
+    bool finishAtEnd = false;
     // Audio voices own their loop boundary. update() observes their wrap and
     // requests the video seek; an extrapolated clock must not loop first.
-    bool finishAtEnd = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (duration_ > 0.0 && clock >= duration_) {
+        if (discardBefore < 0.0 && duration_ > 0.0 && clock >= duration_) {
             if (isLoop_ && !audioSound_.isPlaying()) {
                 const double wrapped = std::fmod(clock, duration_);
                 const double skipped = clock - wrapped;
@@ -763,7 +777,7 @@ void TCVideoPlayerImpl::decodeStep(double clock, float threshold) {
 
     // Only jump to an indexed keyframe strictly ahead of decoding and strictly
     // before the clock. With no such keyframe, keep decoding forward.
-    if (threshold > 0.0f && clock - decodedPts_ > threshold) {
+    if (discardBefore < 0.0 && threshold > 0.0f && clock - decodedPts_ > threshold) {
         AVStream* stream = formatCtx_->streams[videoStreamIndex_];
         int64_t timestamp = static_cast<int64_t>(std::ceil(clock / av_q2d(timeBase_))) - 1;
         int index = av_index_search_timestamp(stream, timestamp, AVSEEK_FLAG_BACKWARD);
@@ -778,7 +792,7 @@ void TCVideoPlayerImpl::decodeStep(double clock, float threshold) {
     bool decoded = false;
     try {
         do {
-            decoded = decodeNextFrame();
+            decoded = decodeNextFrame(discardBefore);
             if (finishAtEnd && decoded) {
                 std::lock_guard<std::mutex> lock(mutex_);
                 while (frameQueue_.size() > 1) frameQueue_.pop();
@@ -893,9 +907,14 @@ bool TCVideoPlayerImpl::probeHwOutputFormat() {
     return true;
 }
 
-bool TCVideoPlayerImpl::decodeNextFrame() {
+bool TCVideoPlayerImpl::decodeNextFrame(double discardBefore) {
     char errbuf[128];
+    auto freeFrame = [](AVFrame* frame) { av_frame_free(&frame); };
+    std::unique_ptr<AVFrame, decltype(freeFrame)> lastPreroll(nullptr, freeFrame);
+    const double seekTolerance = frameRate_ > 0.0
+        ? std::min(av_q2d(timeBase_), 0.5 / frameRate_) : av_q2d(timeBase_);
     while (true) {
+        if (discardBefore >= 0.0 && (shouldStop_ || seekRequested_)) return true;
         // Drain the decoder first. HW backends (VAAPI/NVDEC) and streams with
         // B-frames keep several frames in flight, so output is often ready
         // before the next packet is fed. Pulling frames first prevents the
@@ -978,9 +997,13 @@ bool TCVideoPlayerImpl::decodeNextFrame() {
             continue;
         }
 
-        if (ret == AVERROR_EOF) {
-            // Decoder fully drained after EOF was signalled upstream.
-            return false;
+        const bool atEnd = ret == AVERROR_EOF;
+        if (atEnd) {
+            if (!lastPreroll) return false;
+            // The container may outlast its video. Present the actual last
+            // picture when EOF arrives before the requested seek time.
+            av_frame_move_ref(frame_, lastPreroll.get());
+            ret = 0;
         }
         if (ret == AVERROR_INVALIDDATA) {
             warnInvalidData(false);
@@ -1002,6 +1025,23 @@ bool TCVideoPlayerImpl::decodeNextFrame() {
             decodeError("video frame dimensions", AVERROR(EINVAL));
             return false;
         }
+        double pts = frame_->pts == AV_NOPTS_VALUE ? 0.0 : frame_->pts * av_q2d(timeBase_);
+        decodedPts_ = pts;
+        // Skip seek preroll unless it is the final picture at EOF.
+        // Allow timestamp rounding in normalized positions and frame stepping,
+        // but never enough to admit the preceding frame at the nominal rate.
+        if (!atEnd && pts + seekTolerance < discardBefore) {
+            // Bound (memory): retain one preroll picture for EOF fallback, without CPU transfer or conversion.
+            if (!lastPreroll) lastPreroll.reset(av_frame_alloc());
+            if (!lastPreroll) {
+                av_frame_unref(frame_);
+                decodeError("video seek frame allocation", AVERROR(ENOMEM));
+                return false;
+            }
+            av_frame_unref(lastPreroll.get());
+            av_frame_move_ref(lastPreroll.get(), frame_);
+            continue;
+        }
         AVFrame* srcFrame = frame_;
         internal::VideoCPUTransfer transfer(status_);
         if (frame_->hw_frames_ctx) {
@@ -1018,8 +1058,6 @@ bool TCVideoPlayerImpl::decodeNextFrame() {
             decodeError("video frame layout", AVERROR(EINVAL));
             return false;
         }
-        double pts = frame_->pts == AV_NOPTS_VALUE ? 0.0 : frame_->pts * av_q2d(timeBase_);
-        decodedPts_ = pts;
         // Keep the presentation dimensions stable across stream changes. Scale
         // the actual admitted input dimensions, rather than reading old rows.
         const size_t outputBytes = nv12Mode_ ? size_t(encodedWidth_) * encodedHeight_ * 3 / 2
@@ -1057,7 +1095,9 @@ bool TCVideoPlayerImpl::decodeNextFrame() {
         if (rotateRGBA)
             rotation_.apply(rotationBuffer_.data(), data.pixels.data(), encodedWidth_, encodedHeight_);
         std::lock_guard<std::mutex> lock(mutex_);
+        if (discardBefore >= 0.0 && (shouldStop_ || seekRequested_)) return true;
         frameQueue_.push(std::move(data));
+        if (discardBefore >= 0.0) seekFrameReady_ = true;
         return true;
     }
 }
@@ -1253,7 +1293,7 @@ static void createADTSHeader(uint8_t* hdr, int frameSize, int sampleRate, int ch
     hdr[6] = 0xFC;
 }
 
-std::vector<uint8_t> TCVideoPlayerImpl::getAudioData() const {
+std::vector<uint8_t> TCVideoPlayerImpl::extractAudioData() const {
     const auto status = status_;
     if (!hasAudio_ || filePath_.empty()) return {};
 
@@ -1315,7 +1355,14 @@ std::vector<uint8_t> TCVideoPlayerImpl::getAudioData() const {
 
 void TCVideoPlayerImpl::seekToTime(double seconds) {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (frameRate_ > 0.0 && duration_ > 0.0)
+        seconds = std::clamp(seconds, 0.0, duration_);
     requestSeek(seconds);
+    const double now = clockSampleTime_;
+    playbackStartTime_ = now - (speed_ > 0.0f ? seconds / speed_ : 0.0);
+    if (isPaused_) pausedTime_ = now;
+    lastAudioPts_ = seconds;
+    if (audioSound_.isLoaded()) audioSound_.setCurrentTime(static_cast<float>(seconds));
 }
 
 void TCVideoPlayerImpl::requestSeek(double seconds) {
@@ -1323,22 +1370,18 @@ void TCVideoPlayerImpl::requestSeek(double seconds) {
     clockSampleTime_ = av_gettime_relative() / 1000000.0;
     seekTarget_ = seconds;
     seekRequested_ = true;
+    seekFrameReady_ = false;
     cv_.notify_all();
 }
 
-float TCVideoPlayerImpl::getPosition() const {
+float TCVideoPlayerImpl::getPos() const {
     if (duration_ <= 0) return 0.0f;
     return static_cast<float>(currentPts_ / duration_);
 }
 
-void TCVideoPlayerImpl::setPosition(float pct) {
+void TCVideoPlayerImpl::setPos(float pct) {
     double targetTime = pct * duration_;
-    lastAudioPts_ = targetTime;
     seekToTime(targetTime);
-    playbackStartTime_ = av_gettime_relative() / 1000000.0 - targetTime;
-    if (audioSound_.isLoaded()) {
-        audioSound_.setPosition(static_cast<float>(targetTime));
-    }
 }
 
 float TCVideoPlayerImpl::getDuration() const {
@@ -1378,7 +1421,7 @@ int TCVideoPlayerImpl::getTotalFrames() const {
 void TCVideoPlayerImpl::setFrame(int frame) {
     if (frameRate_ > 0) {
         double time = frame / frameRate_;
-        setPosition(static_cast<float>(time / duration_));
+        setPos(static_cast<float>(time / duration_));
     }
 }
 
@@ -1469,6 +1512,30 @@ double internal::videoPauseClockDriftForTests(VideoPlayer& player, double paused
                               (impl->clockSampleTime_ - sampleBefore));
 }
 
+double internal::videoPausedSeekClockDriftForTests(VideoPlayer& player, int frame) {
+    auto* impl = static_cast<TCVideoPlayerImpl*>(
+        internal::VideoPlayerPlatformAccess::getPlatformHandleRef(player));
+    // No worker: simulate eleven seconds before the seek and seven after it.
+    impl->setPaused(true);
+    impl->pausedTime_ -= 11.0;
+    impl->playbackStartTime_ -= 11.0;
+    impl->clockSampleTime_ -= 11.0;
+    player.setFrame(frame);
+    impl->pausedTime_ -= 7.0;
+    impl->playbackStartTime_ -= 7.0;
+    impl->clockSampleTime_ -= 7.0;
+    const double start = impl->playbackStartTime_;
+    const double paused = impl->pausedTime_;
+    const double target = impl->clockPts_;
+    impl->setPaused(false);
+    // Recover the exact resume instant from the adjustment made by resume().
+    // This checks both clocks without elapsed-time tolerances or sleeping.
+    const double resumed = paused + (impl->playbackStartTime_ - start);
+    const double wall = (resumed - impl->playbackStartTime_) * impl->speed_;
+    const double worker = impl->clockPts_ + (resumed - impl->clockSampleTime_) * impl->clockRate_;
+    return std::max(std::abs(wall - target), std::abs(worker - target));
+}
+
 void internal::VideoPlayerPlatformAccess::stopAudioForTests(VideoPlayer& player) {
     if (player.platformHandle_)
         static_cast<TCVideoPlayerImpl*>(player.platformHandle_)->audioSound_.stop();
@@ -1512,9 +1579,9 @@ bool VideoPlayer::loadPlatform(const fs::path& path, bool createShader) {
                 nv12ShaderHandle_ = shader;
             }
         } else {
-            pixels_ = new (std::nothrow) unsigned char[size_t(width_) * height_ * 4];
-            if (!pixels_) { closePlatform(); return false; }
-            std::memset(pixels_, 0, size_t(width_) * height_ * 4);
+            try { pixels_.allocate(width_, height_, 4); }
+            catch (const std::bad_alloc&) { pixels_.clear(); }
+            if (!pixels_.isAllocated()) { closePlatform(); return false; }
         }
     }
 
@@ -1535,6 +1602,13 @@ void VideoPlayer::closePlatform() {
 
 void VideoPlayer::drawNV12Platform(float x, float y, float w, float h) const {
     static_cast<internal::NV12VideoShader*>(nv12ShaderHandle_)->draw(x, y, w, h, textureY_, textureUV_);
+}
+
+void VideoPlayer::drawNV12Platform(float x, float y, float w, float h,
+                                   float sx, float sy, float sw, float sh) const {
+    static_cast<internal::NV12VideoShader*>(nv12ShaderHandle_)->drawSubsection(
+        x, y, w, h, textureY_, textureUV_, sx / getWidth(), sy / getHeight(),
+        sw / getWidth(), sh / getHeight());
 }
 
 void VideoPlayer::playPlatform() {
@@ -1575,16 +1649,16 @@ bool VideoPlayer::isFinishedPlatform() const {
     return false;
 }
 
-float VideoPlayer::getPositionPlatform() const {
+float VideoPlayer::getPosPlatform() const {
     if (platformHandle_) {
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getPosition();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getPos();
     }
     return 0.0f;
 }
 
-void VideoPlayer::setPositionPlatform(float pct) {
+void VideoPlayer::setPosPlatform(float pct) {
     if (platformHandle_) {
-        static_cast<TCVideoPlayerImpl*>(platformHandle_)->setPosition(pct);
+        static_cast<TCVideoPlayerImpl*>(platformHandle_)->setPos(pct);
     }
 }
 
@@ -1663,9 +1737,9 @@ uint32_t VideoPlayer::getAudioCodecPlatform() const {
     return 0;
 }
 
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const {
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const {
     if (platformHandle_)
-        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->getAudioData();
+        return static_cast<TCVideoPlayerImpl*>(platformHandle_)->extractAudioData();
     return {};
 }
 

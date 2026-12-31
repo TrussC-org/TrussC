@@ -1,7 +1,13 @@
+// =============================================================================
+// examplePath - Build and rotate a star-shaped path in Lua.
+//
+// Move the mouse to position the star.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     std::string setupLuaSource = R"LUA(
         N = 12
@@ -86,5 +92,5 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

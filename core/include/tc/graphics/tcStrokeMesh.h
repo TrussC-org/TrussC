@@ -76,6 +76,22 @@ public:
         return *this;
     }
 
+    StrokeMesh& setCapType(StrokeCap type) {
+        switch (type) {
+            case StrokeCap::Round: return setCapType(CAP_ROUND);
+            case StrokeCap::Square: return setCapType(CAP_SQUARE);
+            default: return setCapType(CAP_BUTT);
+        }
+    }
+
+    StrokeMesh& setJoinType(StrokeJoin type) {
+        switch (type) {
+            case StrokeJoin::Round: return setJoinType(JOIN_ROUND);
+            case StrokeJoin::Bevel: return setJoinType(JOIN_BEVEL);
+            default: return setJoinType(JOIN_MITER);
+        }
+    }
+
     // How much sharpness to allow with Miter Join
     StrokeMesh& setMiterLimit(float limit) {
         miterLimit_ = limit;

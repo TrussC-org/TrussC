@@ -82,18 +82,18 @@ TC_CORE_TEST_MAIN() {
     sound.loadTestTone(440, 60);
     sound.setLoop(true);
     check("Sound starts", sound.play());
-    check("Sound advances before capture", waitFor([&] { return sound.getPosition() > 0; }));
+    check("Sound advances before capture", waitFor([&] { return sound.getCurrentTime() > 0; }));
     for (int cycle = 0; cycle < 3; ++cycle) {
         check("mic starts with a private Null context", mic.start());
-        const float duringCapture = sound.getPosition();
+        const float duringCapture = sound.getCurrentTime();
         check("Sound advances during capture", waitFor([&] {
-            return sound.getPosition() > duringCapture;
+            return sound.getCurrentTime() > duringCapture;
         }));
         mic.stop();
-        const float afterStop = sound.getPosition();
+        const float afterStop = sound.getCurrentTime();
         check("mic stop clears its state", !mic.isRunning() && mic.getDeviceName().empty());
         check("Sound advances after mic stop", waitFor([&] {
-            return sound.getPosition() > afterStop;
+            return sound.getCurrentTime() > afterStop;
         }));
         check("engine remains running", engine.isInitialized() && sound.isPlaying());
     }
@@ -102,9 +102,9 @@ TC_CORE_TEST_MAIN() {
     settings.sampleRate = 44100;
     check("sample-rate re-init retains capture", engine.init(settings) && mic.isRunning());
     check("capture callbacks advance after sample-rate re-init", captureAdvances(mic));
-    const float afterReinit = sound.getPosition();
+    const float afterReinit = sound.getCurrentTime();
     check("Sound advances after sample-rate re-init", waitFor([&] {
-        return sound.getPosition() > afterReinit;
+        return sound.getCurrentTime() > afterReinit;
     }));
     sound.stop();
     engine.shutdown();

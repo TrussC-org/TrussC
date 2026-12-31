@@ -145,7 +145,7 @@ struct ShaderStreamState {
 // NOTE: the per-draw heap snapshots (uniforms/vertices) churn the allocator
 // every frame; a pooled arena is a possible future optimization.
 struct DeferredShaderDraw {
-    int vertexCount = 0;                // non-indexed draw; zero selects the stream path
+    int vertexCount = 0;                // generated draw (indexed if bindings has an index buffer); zero selects the stream path
     int instanceCount = 1;
     int layerId = 0;                    // sokol_gl layer this draw follows
     std::shared_ptr<PipelineGeneration> pipelineGeneration;
@@ -195,7 +195,15 @@ inline std::vector<uint32_t> shaderDrawIndices(const DeferredShaderDraw& d) {
                 }
             }
         }
-    } else if (d.type == PrimitiveType::Triangles) {
+    } else if (d.type == PrimitiveType::LineStrip) {
+        if (count >= 2) {
+            indices.reserve((count - 1) * 2);
+            for (size_t i = 0; i + 1 < count; ++i) {
+                indices.push_back(static_cast<uint32_t>(i));
+                indices.push_back(static_cast<uint32_t>(i + 1));
+            }
+        }
+    } else if (d.type == PrimitiveType::Triangles || d.type == PrimitiveType::Lines || d.type == PrimitiveType::Points) {
         indices.reserve(count);
         for (size_t i = 0; i < count; i++) {
             indices.push_back(static_cast<uint32_t>(i));

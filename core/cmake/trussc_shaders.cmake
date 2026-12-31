@@ -85,34 +85,36 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
 
     # Output languages: Metal (macOS/iOS/iOS-simulator), HLSL (Windows),
     # GLSL 4.30 (Linux desktop, SOKOL_GLCORE), GLSL ES3 (Android/RasPi/
-    # WebGL2), WGSL (Web/WebGPU). metal_sim keeps apps runnable on the
-    # iOS simulator (sg_query_backend() reports SG_BACKEND_METAL_SIMULATOR
+    # WebGL2), WGSL (Web/WebGPU), SPIR-V (Vulkan). metal_sim keeps apps runnable
+    # on the iOS simulator (sg_query_backend() reports SG_BACKEND_METAL_SIMULATOR
     # there; without it shader lookup returns null sources and crashes in
     # sg_make_shader).
     # glsl430 is required for GLCORE — without it every custom shader on
     # Linux desktop fails with "Failed to get shader desc" (issue #193).
-    set(_TC_GRAPHICS_SLANG "metal_macos:metal_ios:metal_sim:hlsl5:glsl430:glsl300es:wgsl")
-    set(_TC_COMPUTE_SLANG "metal_macos:metal_ios:metal_sim:hlsl5:glsl430:glsl310es:wgsl")
+    # Headers are shared in-source across build trees. Always emit every backend
+    # so a GL build cannot leave a later Vulkan build with missing shader code.
+    # sokol-shdc's --ifdef keeps unused backends out of compiled consumers.
+    set(_TC_GRAPHICS_SLANG "metal_macos:metal_ios:metal_sim:hlsl5:glsl430:glsl300es:wgsl:spirv_vk")
+    set(_TC_COMPUTE_SLANG "metal_macos:metal_ios:metal_sim:hlsl5:glsl430:glsl310es:wgsl:spirv_vk")
 
     if(_TC_SHADERS_OUTPUT_DIR)
         file(MAKE_DIRECTORY "${_TC_SHADERS_OUTPUT_DIR}")
     endif()
 
-    # Under Ninja, sokol-shdc writes into this build tree first and the header
-    # is copied to its place only when its content changed. The headers sit
-    # in source folders that every app shares (core, addons), and Ninja keeps
-    # its build log per build tree: a header rewritten with the same content
-    # by one app's first build would make the others rebuild (and relink a
-    # running hot reload host). Ninja's restat keeps an unchanged header from
-    # rebuilding anything. Other generators compare time stamps and write the
-    # header in place as before.
+    # Headers may be shared by build trees. Check input content on every build:
+    # restored stamps can be newer than checkout sources, so mtimes alone do
+    # not establish that a header matches its shader. The script runs shdc only
+    # on a changed fingerprint and copies only changed header content.
     set(_TC_SHADER_TMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/tc_shaders/${_TC_TARGET}")
+    set(_TC_SHADER_CHECK_SCRIPT "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tc_generate_shader.cmake")
+    set(_TC_SHADER_MANIFEST "include([==[${_TC_SHADER_CHECK_SCRIPT}]==])\n")
 
     # Shared shader blocks use a separate extension so they are not compiled
     # as programs. Rebuild consumers when an included block changes.
     file(GLOB_RECURSE _TC_SHADER_INCLUDES CONFIGURE_DEPENDS "${_TC_SOURCE_DIR}/*.glslinc")
 
     set(_TC_SHADER_OUTPUTS "")
+    set(_TC_SHADER_RULE_OUTPUTS "")
     foreach(_shader_src ${_TC_SHADER_SOURCES})
         get_filename_component(_shader_name ${_shader_src} NAME)
         if(_shader_name MATCHES "\\.compute\\.glsl$")
@@ -134,39 +136,35 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
             set(_shader_out "${_shader_src}.h")
         endif()
         list(APPEND _TC_SHADER_OUTPUTS ${_shader_out})
-        get_filename_component(_shader_out_dir "${_shader_out}" DIRECTORY)
 
         # -o is the file name only, from the folder it is written to:
         # sokol-shdc puts its command line in the header, which then reads
         # the same in every build tree and with every generator.
-        if(CMAKE_GENERATOR MATCHES "Ninja")
-            file(RELATIVE_PATH _shader_rel "${_TC_SOURCE_DIR}" "${_shader_src}")
-            get_filename_component(_shader_rel_dir "${_shader_rel}" DIRECTORY)
-            set(_shader_tmp_dir "${_TC_SHADER_TMP_DIR}/${_shader_rel_dir}")
-            file(MAKE_DIRECTORY "${_shader_tmp_dir}")
-            add_custom_command(
-                OUTPUT ${_shader_out}
-                BYPRODUCTS "${_shader_tmp_dir}/${_shader_name}.h"
-                COMMAND ${_TC_SOKOL_SHDC} -i ${_shader_src} -o ${_shader_name}.h -l ${_TC_SOKOL_SLANG} --ifdef
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_shader_name}.h ${_shader_out}
-                WORKING_DIRECTORY ${_shader_tmp_dir}
-                DEPENDS ${_shader_src} ${_TC_SHADER_INCLUDES} "${_TC_SOKOL_SHDC}"
-                COMMENT "[${_TC_TARGET}] Compiling shader: ${_shader_name}"
-                VERBATIM
-            )
-        else()
-            add_custom_command(
-                OUTPUT ${_shader_out}
-                COMMAND ${_TC_SOKOL_SHDC} -i ${_shader_src} -o ${_shader_name}.h -l ${_TC_SOKOL_SLANG} --ifdef
-                WORKING_DIRECTORY ${_shader_out_dir}
-                DEPENDS ${_shader_src} ${_TC_SHADER_INCLUDES} "${_TC_SOKOL_SHDC}"
-                COMMENT "[${_TC_TARGET}] Compiling shader: ${_shader_name}"
-                VERBATIM
-            )
-        endif()
+        file(RELATIVE_PATH _shader_rel "${_TC_SOURCE_DIR}" "${_shader_src}")
+        get_filename_component(_shader_rel_dir "${_shader_rel}" DIRECTORY)
+        set(_shader_tmp_dir "${_TC_SHADER_TMP_DIR}/${_shader_rel_dir}")
+        file(MAKE_DIRECTORY "${_shader_tmp_dir}")
+        set(_shader_rule_output "${_shader_tmp_dir}/${_shader_name}.stamp")
+        list(APPEND _TC_SHADER_RULE_OUTPUTS
+            "${_shader_rule_output}" "${_shader_tmp_dir}/${_shader_name}.h" "${_shader_out}")
+        string(APPEND _TC_SHADER_MANIFEST
+            "trussc_generate_shader(\n"
+            "  [==[${_shader_src}]==] [==[${_shader_out}]==]\n"
+            "  [==[${_shader_tmp_dir}]==] [==[${_shader_rule_output}]==]\n"
+            "  [==[${_TC_SOKOL_SHDC}]==] [==[${_TC_SOKOL_SLANG}]==]\n"
+            "  [==[${CMAKE_CURRENT_FUNCTION_LIST_FILE}]==] [==[${_TC_TARGET}]==]\n")
+        foreach(_include IN LISTS _TC_SHADER_INCLUDES)
+            string(APPEND _TC_SHADER_MANIFEST "  [==[${_include}]==]\n")
+        endforeach()
+        string(APPEND _TC_SHADER_MANIFEST ")\n")
     endforeach()
 
-    add_custom_target(${_TC_TARGET}_shaders_gen DEPENDS ${_TC_SHADER_OUTPUTS})
+    set(_TC_SHADER_MANIFEST_PATH "${_TC_SHADER_TMP_DIR}/generate.cmake")
+    file(GENERATE OUTPUT "${_TC_SHADER_MANIFEST_PATH}" CONTENT "${_TC_SHADER_MANIFEST}")
+    add_custom_target(${_TC_TARGET}_shaders_gen
+        COMMAND "${CMAKE_COMMAND}" -P "${_TC_SHADER_MANIFEST_PATH}"
+        BYPRODUCTS ${_TC_SHADER_RULE_OUTPUTS}
+        VERBATIM)
     # MSBuild hashes long default tlog names using the solution path (#1224).
     # A short, fixed name lets solutions sharing this build tree use one tlog.
     # Other generators ignore VS_GLOBAL_* properties.

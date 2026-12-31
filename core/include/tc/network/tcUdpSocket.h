@@ -91,7 +91,7 @@ class TC_PLATFORMS("macos,windows,linux,android,ios") UdpSocket {
         // Untrusted datagram floods can fill the OS queue; the configured buffer keeps queued memory finite. On overflow, the OS drops datagrams.
         bool setReceiveBufferSize(int size);
         bool setSendBufferSize(int size);
-        bool setReceiveTimeout(int timeoutMs);
+        bool setReceiveTimeoutMs(int timeoutMs);
         void setUseThread(bool useThread);
         int getLocalPort() const { return localPort_; }
         void processNetwork();
@@ -274,7 +274,11 @@ public:
     bool setReceiveBufferSize(int size);
     // Set send buffer size
     bool setSendBufferSize(int size);
-    // Set receive timeout (milliseconds, 0=infinite)
+    // Blocking receive timeout; 0=infinite. Negative values are rejected.
+    bool setReceiveTimeoutMs(int timeoutMs);
+    // Seconds round up to milliseconds; non-finite/out-of-range values are rejected.
+    bool setReceiveTimeoutSec(float seconds);
+    [[deprecated("Use setReceiveTimeoutMs() or setReceiveTimeoutSec(). Will be removed in v1.0.0")]]
     bool setReceiveTimeout(int timeoutMs);
     // Set whether to use thread for receiving (Wasm must be false)
     void setUseThread(bool useThread);

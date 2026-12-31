@@ -9,16 +9,16 @@
 namespace tcx::osc {
 
 // =============================================================================
-// OscSender - OSC sender class (multi-destination, sendTo-based)
+// Sender - OSC sender class (multi-destination, sendTo-based)
 // =============================================================================
-class OscSender {
+class Sender {
 public:
-    OscSender() = default;
-    ~OscSender() { close(); }
+    Sender() = default;
+    ~Sender() { close(); }
 
     // Non-copyable
-    OscSender(const OscSender&) = delete;
-    OscSender& operator=(const OscSender&) = delete;
+    Sender(const Sender&) = delete;
+    Sender& operator=(const Sender&) = delete;
 
     struct Destination {
         std::string host;
@@ -78,12 +78,12 @@ public:
     // subnet); loopback controls whether local listeners on this host see it
     // (default on). Both create the socket if needed.
 
-    OscSender& setMulticastTTL(int ttl) {
+    Sender& setMulticastTTL(int ttl) {
         if (!socket_.isValid()) socket_.create();
         socket_.setMulticastTTL(ttl);
         return *this;
     }
-    OscSender& setMulticastLoopback(bool enable) {
+    Sender& setMulticastLoopback(bool enable) {
         if (!socket_.isValid()) socket_.create();
         socket_.setMulticastLoopback(enable);
         return *this;
@@ -91,7 +91,7 @@ public:
     // Choose the NIC used for outgoing multicast (""/"0.0.0.0" = default route).
     // Useful when the default route can't reach the group (some hosts need an
     // explicit interface for multicast to be routable at all).
-    OscSender& setMulticastInterface(const std::string& iface) {
+    Sender& setMulticastInterface(const std::string& iface) {
         if (!socket_.isValid()) socket_.create();
         socket_.setMulticastInterface(iface);
         return *this;
@@ -107,7 +107,7 @@ public:
     // Send to all registered destinations
     // -------------------------------------------------------------------------
 
-    bool send(const OscMessage& msg) {
+    bool send(const Message& msg) {
         if (destinations_.empty()) return false;
         auto bytes = msg.toBytes();
         bool ok = true;
@@ -119,7 +119,7 @@ public:
         return ok;
     }
 
-    bool send(const OscBundle& bundle) {
+    bool send(const Bundle& bundle) {
         if (destinations_.empty()) return false;
         auto bytes = bundle.toBytes();
         bool ok = true;
@@ -135,13 +135,13 @@ public:
     // Send to a specific destination (ignores destination list)
     // -------------------------------------------------------------------------
 
-    bool sendTo(const std::string& host, int port, const OscMessage& msg) {
+    bool sendTo(const std::string& host, int port, const Message& msg) {
         if (!socket_.isValid()) socket_.create();
         auto bytes = msg.toBytes();
         return socket_.sendTo(host, port, bytes.data(), bytes.size());
     }
 
-    bool sendTo(const std::string& host, int port, const OscBundle& bundle) {
+    bool sendTo(const std::string& host, int port, const Bundle& bundle) {
         if (!socket_.isValid()) socket_.create();
         auto bytes = bundle.toBytes();
         return socket_.sendTo(host, port, bytes.data(), bytes.size());
@@ -158,14 +158,18 @@ public:
     bool isConnected() const { return !destinations_.empty(); }
 
 private:
-    tc::UdpSocket socket_;
+    trussc::UdpSocket socket_;
     std::vector<Destination> destinations_;
 };
 
 }  // namespace tcx::osc
 
-// -----------------------------------------------------------------------------
-// Backward compatibility: see tcxOscMessage.h. DEPRECATED — removed in v1.0.0.
-// -----------------------------------------------------------------------------
-namespace tcx    { using osc::OscSender; } // deprecated: remove at v1.0.0
-namespace trussc { using tcx::osc::OscSender; } // deprecated: remove at v1.0.0
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using OscSender [[deprecated("Use tcx::osc::Sender. Will be removed in v1.0.0")]] = tcx::osc::Sender; }
+namespace trussc { using OscSender [[deprecated("Use tcx::osc::Sender. Will be removed in v1.0.0")]] = tcx::osc::Sender; }
+
+namespace tcx::osc {
+using OscSender [[deprecated("Use tcx::osc::Sender. Will be removed in v1.0.0")]] = Sender;
+}

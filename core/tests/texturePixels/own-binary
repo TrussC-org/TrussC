@@ -1,0 +1,1 @@
+Replaces operator new[] to count RGB conversion allocations for rejected uploads, isolated from the combined runner.

@@ -4,7 +4,7 @@
 // tcxSyntheticDepthCamera.h - Software-generated depth camera (no hardware)
 // =============================================================================
 //
-// A DepthCamera that fills the canonical DepthFrame with a procedurally
+// A Camera that fills the canonical Frame with a procedurally
 // generated, animated scene instead of reading a physical sensor. It is the
 // "non-hardware source" stand-in:
 //
@@ -12,7 +12,7 @@
 //     rendering with zero hardware, on any platform (incl. macOS)
 //   - run point-cloud examples & demos on machines without a depth camera
 //   - exercise the API in CI (headless)
-//   - serve as a reference implementation of a DepthCamera
+//   - serve as a reference implementation of a Camera
 //
 // It generates a rippling back wall with a bobbing sphere in front plus a
 // depth-keyed color image, and animates by an internal frame counter (so it is
@@ -21,7 +21,7 @@
 //
 //   #include <tcxDepthCamera.h>
 //   using namespace tcx;
-//   auto cam = make_shared<SyntheticDepthCamera>(640, 480);
+//   auto cam = make_shared<SyntheticCamera>(640, 480);
 //   cam->setup();
 //   cam->update();
 //   cam->toMesh({.colors = true}).draw();
@@ -35,20 +35,20 @@
 
 namespace tcx::depthcamera {
 
-using namespace tc;
+using namespace trussc;
 
-class SyntheticDepthCamera : public DepthCamera {
+class SyntheticCamera : public Camera {
 public:
-    explicit SyntheticDepthCamera(int width = 640, int height = 480)
+    explicit SyntheticCamera(int width = 640, int height = 480)
         : width_(width), height_(height) {}
 
-    SyntheticDepthCamera& setResolution(int w, int h) {  // call before setup()
+    SyntheticCamera& setResolution(int w, int h) {  // call before setup()
         width_ = w;
         height_ = h;
         return *this;
     }
 
-    DepthSensorType getSensorType() const override { return DepthSensorType::Unknown; }
+    SensorType getSensorType() const override { return SensorType::Unknown; }
 
 protected:
     struct SyntheticDevice : Device {
@@ -69,7 +69,7 @@ protected:
             return d;
         }
 
-        StreamFreshness captureInto(DepthFrame& dst) override {
+        StreamFreshness captureInto(Frame& dst) override {
             const int dw = width_;
             const int dh = height_;
             const int cw = dw * colorScale_;   // color at higher NATIVE resolution
@@ -164,6 +164,9 @@ private:
 
 } // namespace tcx::depthcamera
 
-// Backward compatibility: canonical is now tcx::depthcamera. Flat tcx:: alias
-// kept until v1.0.0.
-namespace tcx { using depthcamera::SyntheticDepthCamera; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using SyntheticDepthCamera [[deprecated("Use tcx::depthcamera::SyntheticCamera. Will be removed in v1.0.0")]] = tcx::depthcamera::SyntheticCamera; }
+
+namespace tcx::depthcamera {
+using SyntheticDepthCamera [[deprecated("Use tcx::depthcamera::SyntheticCamera. Will be removed in v1.0.0")]] = SyntheticCamera;
+}

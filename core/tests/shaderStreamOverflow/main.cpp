@@ -105,6 +105,22 @@ struct Stream {
 
 void tests(sg_pipeline pip, Trace& trace) {
     {
+        DeferredShaderDraw draw;
+        draw.vertices.resize(4);
+        draw.type = PrimitiveType::Lines;
+        check("line list indices", shaderDrawIndices(draw) == std::vector<uint32_t>({0,1,2,3}));
+        draw.type = PrimitiveType::LineStrip;
+        check("line strip expands to pairs", shaderDrawIndices(draw) == std::vector<uint32_t>({0,1,1,2,2,3}));
+        draw.vertices.resize(1);
+        check("single vertex strip is empty", shaderDrawIndices(draw).empty());
+        draw.vertices.clear();
+        check("empty strip is empty", shaderDrawIndices(draw).empty());
+        draw.type = PrimitiveType::Points;
+        check("empty points are empty", shaderDrawIndices(draw).empty());
+        draw.vertices.resize(3);
+        check("point indices", shaderDrawIndices(draw) == std::vector<uint32_t>({0,1,2}));
+    }
+    {
         Stream stream(4, 6, pip);
         auto quad = stream.capture(4, PrimitiveType::Quads);
         beginPass();

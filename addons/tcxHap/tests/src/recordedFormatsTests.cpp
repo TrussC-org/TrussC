@@ -12,24 +12,24 @@
 
 namespace tcx::hap {
 struct HapBudgetTestAccess {
-    static void audio(HapPlayer& player, MovParser&& parser) {
+    static void audio(tcx::hap::Player& player, MovParser&& parser) {
         player.movParser_ = std::move(parser);
         player.audioTrack_ = player.movParser_.getInfo().getVideoTrack();
     }
-    static bool loadAudio(HapPlayer& player) { return player.loadAudio(); }
-    static bool hasAudio(const HapPlayer& player) { return player.hasAudio_; }
+    static bool loadAudio(tcx::hap::Player& player) { return player.loadAudio(); }
+    static bool hasAudio(const tcx::hap::Player& player) { return player.hasAudio_; }
     template<class T> static void resetSteps(const T& samples) { samples.tableSteps_ = 0; }
     template<class T> static uint64_t steps(const T& samples) { return samples.tableSteps_; }
-    static auto extract(HapPlayer& player) { return player.getRawAudioData(); }
-    static void pcm(HapPlayer& player) {
+    static auto extract(tcx::hap::Player& player) { return player.getRawAudioData(); }
+    static void pcm(tcx::hap::Player& player) {
         auto& track = const_cast<MovTrack&>(*player.audioTrack_);
         track.codecFourCC = FOURCC_SOWT;
         track.channels = 1; track.bitsPerSample = 16; track.sampleRate = 48000;
     }
-    static bool loadPcm(HapPlayer& player, tc::SoundBuffer& buffer) {
+    static bool loadPcm(tcx::hap::Player& player, tc::SoundBuffer& buffer) {
         return loadPcmTrack(player.movParser_, *player.audioTrack_, buffer);
     }
-    static uint64_t rejections(const HapPlayer& player) { return player.rejectedAudio_; }
+    static uint64_t rejections(const tcx::hap::Player& player) { return player.rejectedAudio_; }
     static uint64_t charged(const MovParser& parser) { return parser.metadataBytes_ + 256u * 1024; }
     static uint64_t parserRejections(const MovParser& parser) { return parser.rejectedCount_; }
 };
@@ -162,7 +162,7 @@ int runRecordedFormatsTests() {
             std::set_terminate([] { std::_Exit(86); });
             MovParser audioParser;
             if (!audioParser.open(path)) std::_Exit(87);
-            HapPlayer audioPlayer;
+            tcx::hap::Player audioPlayer;
             HapBudgetTestAccess::audio(audioPlayer, std::move(audioParser));
             HapBudgetTestAccess::pcm(audioPlayer);
             unsigned errors = 0;
@@ -275,7 +275,7 @@ int runRecordedFormatsTests() {
     if (track) {
         check("long index tail offset", track->samples.back().offset == 8 + 1000000ull * 12);
         std::vector<uint8_t> bytes;
-        HapDecoder tailDecoder; HapDecodedFrame tail;
+        tcx::hap::Decoder tailDecoder; tcx::hap::DecodedFrame tail;
         check("long recording tail decodes intact", parser.readSample(*track, 1000000, bytes) &&
               tailDecoder.decode(bytes.data(), bytes.size(), 4, 4, tail) && tail.data.size() == 8 && tail.data[1] == 0xf8);
         check("backwards read after tail", parser.readSample(*track, 0, bytes) && bytes.size() == 12 && bytes[3] == 0xab);
@@ -312,15 +312,15 @@ int runRecordedFormatsTests() {
     check("table rejection repeats cleanly", !parser.open(path));
     check("table losses count across reopen with one Warning", tableWarnings == 1 && HapBudgetTestAccess::parserRejections(parser) == 2);
 
-    HapDecoder decoder;
-    HapDecodedFrame decoded;
+    tcx::hap::Decoder decoder;
+    tcx::hap::DecodedFrame decoded;
     {
         // A complete BC1 frame whose RGBA image exceeds the former 128 MiB cap.
         constexpr size_t textureBytes = 2048u * 1025u * 8;
         Bytes exactFrame(textureBytes + 8, 0);
         exactFrame[3] = 0xab;
         for (unsigned i = 0; i < 4; ++i) exactFrame[4 + i] = uint8_t(textureBytes >> (i * 8));
-        HapDecodedFrame exact;
+        tcx::hap::DecodedFrame exact;
         check("HAP frame above former byte cap decodes", decoder.decode(exactFrame.data(), exactFrame.size(), 8192, 4100, exact) &&
               exact.data.size() == textureBytes && exact.data.front() == 0 && exact.data.back() == 0);
     }
@@ -347,7 +347,7 @@ int runRecordedFormatsTests() {
     write(path, movie(1, 1, 1, 64u * 1024 * 1024 + 2));
     tc::fs::resize_file(path, 64u * 1024 * 1024 + 4096);
     check("audio range fixture opens", parser.open(path));
-    HapPlayer player;
+    tcx::hap::Player player;
     HapBudgetTestAccess::audio(player, std::move(parser));
     auto extracted = HapBudgetTestAccess::extract(player);
     check("encoded audio extraction grows past 64 MiB", extracted.size() == 64u * 1024 * 1024 + 2 && extracted.back() == 0);
@@ -375,7 +375,7 @@ int runRecordedFormatsTests() {
     for (size_t i = 0; i < 263; ++i) changingMovie[8 + i * 12 + 11] = uint8_t(i);
     write(path, changingMovie);
     parser.open(path);
-    HapPlayer changing;
+    tcx::hap::Player changing;
     HapBudgetTestAccess::audio(changing, std::move(parser));
     const char sizeType[] = "stsz";
     const auto sizeAt = std::search(changingMovie.begin(), changingMovie.end(), sizeType, sizeType + 4);
@@ -393,7 +393,7 @@ int runRecordedFormatsTests() {
     changing.close();
     write(path, changingMovie);
     parser.open(path);
-    HapPlayer changingPcm;
+    tcx::hap::Player changingPcm;
     HapBudgetTestAccess::audio(changingPcm, std::move(parser));
     HapBudgetTestAccess::pcm(changingPcm);
     mutationDone = false; guardHealthy = true;

@@ -3,6 +3,7 @@
 int main() {
     WindowSettings settings;
     settings.setSize(960, 600);
-    settings.setTitle("nodeExample - Node System Demo");
+    settings.setTitle("nodeExample - TrussC");
+
     return TC_RUN_APP(tcApp, settings);
 }

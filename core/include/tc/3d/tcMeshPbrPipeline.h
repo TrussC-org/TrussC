@@ -27,6 +27,7 @@
 //
 // =============================================================================
 
+#include <array>
 #include <cstring>
 #include <map>
 #include <tuple>
@@ -50,10 +51,60 @@ struct PbrDrawCommand {
     sg_bindings        bind;
     tc_pbr_vs_params_t vsp;
     tc_pbr_fs_params_t fsp;
+    tc_pbr_fs_shared_t shared;
     int                indexCount;
     int                vertexCount;
     uint32_t           stencilDescKey = 0;
 };
+
+// Resolve the GPU light list once per draw; all texture and shadow indices use
+// this same compact order. Registration itself is unchanged by disable().
+struct PbrLightList {
+    std::array<Light*, maxLights> lights{};
+    size_t count = 0;
+    size_t size() const { return count; }
+    bool empty() const { return count == 0; }
+    Light* operator[](size_t i) const { return lights[i]; }
+    Light* front() const { return lights[0]; }
+    Light* back() const { return lights[count - 1]; }
+};
+
+inline PbrLightList enabledPbrLights(const std::vector<Light*>& lights) {
+    PbrLightList result;
+    // Bound (shader): packed lights must fit the shader's MAX_LIGHTS uniform arrays.
+    for (auto* light : lights) {
+        if (light && light->isEnabled()) result.lights[result.count++] = light;
+        if (result.size() == maxLights) break;
+    }
+    return result;
+}
+
+inline int pbrShadowLightIndex(const std::vector<Light*>& registered,
+                               const PbrLightList& enabled, int index) {
+    if (index < 0 || index >= static_cast<int>(registered.size())) return -1;
+    const Light* light = registered[index];
+    if (!light || !light->isShadowEnabled()) return -1;
+    for (int i = 0; i < static_cast<int>(enabled.size()); ++i) {
+        if (enabled[i] == light) return i;
+    }
+    return -1;
+}
+
+inline void packPbrLightColors(tc_pbr_fs_shared_t& fsp, int i, const Light& light) {
+    const Color& c = light.getDiffuse();
+    fsp.lightColorIntensity[i][0] = c.r;
+    fsp.lightColorIntensity[i][1] = c.g;
+    fsp.lightColorIntensity[i][2] = c.b;
+    fsp.lightColorIntensity[i][3] = light.getIntensity();
+    const Color& ambient = light.getAmbient();
+    const Color& specular = light.getSpecular();
+    fsp.lightAmbientSum[0] += ambient.r;
+    fsp.lightAmbientSum[1] += ambient.g;
+    fsp.lightAmbientSum[2] += ambient.b;
+    fsp.lightSpecular[i][0] = specular.r;
+    fsp.lightSpecular[i][1] = specular.g;
+    fsp.lightSpecular[i][2] = specular.b;
+}
 
 // Which registered lights get the PBR shader's single projector slot and
 // single IES slot. The projector slot goes to the first Spot light with a
@@ -68,7 +119,8 @@ struct PbrSpecialLightSlots {
     bool iesOverflow = false;         // another IES light got no slot
 };
 
-inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const std::vector<Light*>& lights) {
+template<class LightList>
+inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const LightList& lights) {
     PbrSpecialLightSlots r;
     int n = static_cast<int>(lights.size());
     if (n > maxLights) n = maxLights;
@@ -85,7 +137,11 @@ inline PbrSpecialLightSlots selectPbrSpecialLightSlots(const std::vector<Light*>
     }
     return r;
 }
-struct DeferredPbrDraw { int layerId; PbrDrawCommand cmd; };
+struct DeferredPbrDraw {
+    int layerId;
+    PbrDrawCommand cmd;
+    int sglCommandCount = -1;
+};
 
 // Each target owns its PBR queue and the layer counter shared with shaders,
 // points and sokol_gl. Fbo::end()/clearColor() and present() retain their
@@ -93,55 +149,106 @@ struct DeferredPbrDraw { int layerId; PbrDrawCommand cmd; };
 
 class PbrPipeline {
 public:
-    // Lazily create shader on first use. Safe to call every frame.
-    void ensureInit() {
-        if (initialized_) return;
-        shader_ = sg_make_shader(tc_pbr_pbr_mesh_shader_desc(sg_query_backend()));
-        shaderReady_ = internal::internalShaderReady(shader_, "PBR");
-        initialized_ = true;
+    bool ensureProgram(bool cutout, bool vertexColors) {
+        const int color = vertexColors ? 1 : 0;
+        const int variant = cutout ? 1 : 0;
+        if (programAttempted_[variant][color]) return programReady_[variant][color];
+        programAttempted_[variant][color] = true; // failed programs are not retried
+        auto& shader = cutout ? cutoutShader_[color] : shader_[color];
+        const auto backend = sg_query_backend();
+        shader = sg_make_shader(cutout
+            ? (vertexColors ? tc_pbr_pbr_mesh_cutout_shader_desc(backend)
+                            : tc_pbr_pbr_mesh_cutout_no_color_shader_desc(backend))
+            : (vertexColors ? tc_pbr_pbr_mesh_shader_desc(backend)
+                            : tc_pbr_pbr_mesh_no_color_shader_desc(backend)));
+        programReady_[variant][color] = internal::internalShaderReady(shader, cutout ? "PBR cutout" : "PBR");
+        if (!programReady_[variant][color]) return false;
         sg_pipeline_desc pd = {};
-        pd.shader = shader_;
 
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_position].format  = SG_VERTEXFORMAT_FLOAT3;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_normal].format    = SG_VERTEXFORMAT_FLOAT3;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
         pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_tangent].format   = SG_VERTEXFORMAT_FLOAT4;
+        // Mesh uploads retain color storage even when the shader omits it.
+        pd.layout.buffers[0].stride = 64;
 
         pd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
         pd.depth.write_enabled = true;
         pd.depth.pixel_format = SG_PIXELFORMAT_DEPTH_STENCIL;
         pd.cull_mode = SG_CULLMODE_NONE;
 
-
         pd.colors[0].blend.enabled = false;
-
 
         pd.index_type = SG_INDEXTYPE_UINT32;
         pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
         pd.label = "tc_mesh_pbr_pipeline";
 
-        pbrRecipes_[0].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
-        pd.primitive_type = SG_PRIMITIVETYPE_LINES;
-        pbrRecipes_[1].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+        pd.shader = shader;
+        pd.layout.attrs[ATTR_tc_pbr_pbr_mesh_color0].format =
+            vertexColors ? SG_VERTEXFORMAT_FLOAT4 : SG_VERTEXFORMAT_INVALID;
+        for (int mode = 0; mode < 3; ++mode) {
+            if ((mode == static_cast<int>(AlphaMode::Cutout)) != cutout) continue;
+            const bool blending = mode == static_cast<int>(AlphaMode::Blend);
+            pd.depth.write_enabled = !blending;
+            pd.colors[0].blend.enabled = blending;
+            if (blending) {
+                pd.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
+                pd.colors[0].blend.dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+                pd.colors[0].blend.src_factor_alpha = SG_BLENDFACTOR_ONE;
+                pd.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+            }
+            pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+            pbrRecipes_[mode][0][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            pd.primitive_type = SG_PRIMITIVETYPE_LINES;
+            pbrRecipes_[mode][1][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            if (blending) {
+                pd.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_ONE;
+                pd.primitive_type = SG_PRIMITIVETYPE_TRIANGLES;
+                premultRecipes_[0][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+                pd.primitive_type = SG_PRIMITIVETYPE_LINES;
+                premultRecipes_[1][color].reset(PipelineKey::raw(PipelineRole::Pbr, pd));
+            }
+        }
+        return true;
     }
 
-    PipelineSelection getPipeline(bool lines = false) {
-        return pbrRecipes_[lines ? 1 : 0].select(currentTarget());
+    // Internal test observation; shadow depth programs are excluded.
+    int programCount() const {
+        int count = 0;
+        for (const auto& variants : programReady_)
+            for (bool ready : variants) count += ready;
+        return count;
+    }
+
+    PipelineSelection getPipeline(bool lines = false, AlphaMode mode = AlphaMode::Opaque,
+                                  bool premultiplied = false, bool vertexColors = true) {
+        if (!ensureProgram(mode == AlphaMode::Cutout, vertexColors)) return {};
+        if (premultiplied && mode == AlphaMode::Blend)
+            return premultRecipes_[lines ? 1 : 0][vertexColors ? 1 : 0].select(currentTarget());
+        return pbrRecipes_[static_cast<int>(mode)][lines ? 1 : 0][vertexColors ? 1 : 0].select(currentTarget());
     }
 
     // Draw a single Mesh with the current PBR state.
     // Assumes mesh has uploaded GPU buffers and currentMaterial is set.
-    void drawMesh(const Mesh& mesh) {
-        ensureInit();
-        if (!shaderReady_) return;   // warned once in ensureInit()
-
+    void drawMesh(const Mesh& mesh, const Texture* baseColorTextureOverride = nullptr) {
         // Lighting / material / environment / shadow state is all per-window.
         auto& wctx = internal::currentWindowContext();
-        auto& activeLights = wctx.activeLights;
+        const auto activeLights = enabledPbrLights(wctx.activeLights);
         auto& sh = wctx.shadow;
         const auto shadowGeneration = sh.storage;
 
-        const auto selection = getPipeline(isLineMesh(mesh.getMode()));
+        const Texture* baseColorTexture = baseColorTextureOverride
+            ? baseColorTextureOverride : wctx.currentMaterial->getBaseColorTexture();
+        // A missing/pending explicit image overrides the material map with
+        // identity, just as an unbound texture does. Never capture zero handles.
+        if (baseColorTexture && (!baseColorTexture->isAllocated() ||
+            sg_query_view_state(baseColorTexture->getView()) != SG_RESOURCESTATE_VALID ||
+            sg_query_sampler_state(baseColorTexture->getSampler()) != SG_RESOURCESTATE_VALID)) {
+            baseColorTexture = nullptr;
+        }
+        const bool premultiplied = baseColorTexture && baseColorTexture->isPremultipliedAlpha() &&
+            currentTarget().currentBlendMode == BlendMode::Alpha;
+        const auto selection = getPipeline(isLineMesh(mesh.getMode()), wctx.currentMaterial->getAlphaMode(), premultiplied, mesh.hasColors());
         sg_pipeline pip = selection.raw;
         if (!pip.id) return;
 
@@ -234,7 +341,7 @@ public:
                 bind.samplers[smpSlot]  = fallbackSampler_;
             }
         };
-        bindMatTex(VIEW_tc_pbr_baseColorTex,          SMP_tc_pbr_baseColorTexSmp,          pbrMat.getBaseColorTexture());
+        bindMatTex(VIEW_tc_pbr_baseColorTex,          SMP_tc_pbr_baseColorTexSmp,          baseColorTexture);
         bindMatTex(VIEW_tc_pbr_metallicRoughnessTex,  SMP_tc_pbr_metallicRoughnessTexSmp,  pbrMat.getMetallicRoughnessTexture());
         bindMatTex(VIEW_tc_pbr_emissiveTex,           SMP_tc_pbr_emissiveTexSmp,           pbrMat.getEmissiveTexture());
         bindMatTex(VIEW_tc_pbr_occlusionTex,          SMP_tc_pbr_occlusionTexSmp,          pbrMat.getOcclusionTexture());
@@ -255,10 +362,10 @@ public:
         tc_pbr_vs_params_t vsp = {};
         // TrussC Mat4 is row-major; GLSL mat4 is column-major. Transpose the
         // storage before upload so shader can use the conventional `model * v`.
-        Mat4 modelT = getDefaultContext().getMatrix().transposed();
+        Mat4 modelT = ::trussc::internal::getDefaultContext().getMatrix().transposed();
         Mat4 viewProj = wctx.currentTarget->camera.currentProjectionMatrix * wctx.currentTarget->camera.currentViewMatrix;
         Mat4 viewProjT = viewProj.transposed();
-        Mat4 normalMatT = meshNormalMatrix(getDefaultContext().getMatrix()).transposed();
+        Mat4 normalMatT = meshNormalMatrix(::trussc::internal::getDefaultContext().getMatrix()).transposed();
 
         std::memcpy(vsp.model,     modelT.m,     sizeof(vsp.model));
         std::memcpy(vsp.viewProj,  viewProjT.m,  sizeof(vsp.viewProj));
@@ -266,7 +373,12 @@ public:
 
         // --- fs_params ------------------------------------------------------
         tc_pbr_fs_params_t fsp = {};
+        tc_pbr_fs_shared_t shared = {};
         const Color& bc = pbrMat.getBaseColor();
+        fsp.alphaParams[0] = hasNormalMap ? 1.0f : 0.0f;
+        fsp.alphaParams[1] = pbrMat.getAlphaCutoff();
+        fsp.alphaParams[2] = premultiplied ? 1.0f : 0.0f;
+        fsp.alphaParams[3] = premultiplied && pbrMat.getAlphaMode() == AlphaMode::Blend ? 1.0f : 0.0f;
         fsp.baseColor[0] = bc.r;
         fsp.baseColor[1] = bc.g;
         fsp.baseColor[2] = bc.b;
@@ -284,85 +396,80 @@ public:
         const Vec3& cam = wctx.currentTarget->camera.cameraPosition;
         int numLights = static_cast<int>(activeLights.size());
         if (numLights > internal::maxLights) numLights = internal::maxLights;
-        fsp.cameraPos[0] = cam.x;
-        fsp.cameraPos[1] = cam.y;
-        fsp.cameraPos[2] = cam.z;
-        fsp.cameraPos[3] = static_cast<float>(numLights);
+        shared.cameraPos[0] = cam.x;
+        shared.cameraPos[1] = cam.y;
+        shared.cameraPos[2] = cam.z;
+        shared.cameraPos[3] = static_cast<float>(numLights);
 
-        // iblParams: x=hasIbl, y=prefilterMaxLod, z=exposure, w=hasNormalMap
-        fsp.iblParams[0] = hasIbl ? 1.0f : 0.0f;
-        fsp.iblParams[1] = hasIbl ? static_cast<float>(env->getPrefilterMipLevels() - 1) : 0.0f;
-        fsp.iblParams[2] = wctx.pbrExposure;
-        fsp.iblParams[3] = hasNormalMap ? 1.0f : 0.0f;
+        // iblParams: x=hasIbl, y=prefilterMaxLod, z=exposure, w=unused
+        shared.iblParams[0] = hasIbl ? 1.0f : 0.0f;
+        shared.iblParams[1] = hasIbl ? static_cast<float>(env->getPrefilterMipLevels() - 1) : 0.0f;
+        shared.iblParams[2] = wctx.pbrExposure;
 
         for (int i = 0; i < numLights; i++) {
             const Light& L = *activeLights[i];
             if (L.getType() == LightType::Directional) {
                 const Vec3& d = L.getDirection();
-                fsp.lightPosType[i][0] = d.x;
-                fsp.lightPosType[i][1] = d.y;
-                fsp.lightPosType[i][2] = d.z;
-                fsp.lightPosType[i][3] = 0.0f;
+                shared.lightPosType[i][0] = d.x;
+                shared.lightPosType[i][1] = d.y;
+                shared.lightPosType[i][2] = d.z;
+                shared.lightPosType[i][3] = 0.0f;
             } else {
                 // Point and Spot both use position
-                const Vec3& p = L.getPosition();
-                fsp.lightPosType[i][0] = p.x;
-                fsp.lightPosType[i][1] = p.y;
-                fsp.lightPosType[i][2] = p.z;
-                fsp.lightPosType[i][3] = (L.getType() == LightType::Spot) ? 2.0f : 1.0f;
+                const Vec3& p = L.getPos();
+                shared.lightPosType[i][0] = p.x;
+                shared.lightPosType[i][1] = p.y;
+                shared.lightPosType[i][2] = p.z;
+                shared.lightPosType[i][3] = (L.getType() == LightType::Spot) ? 2.0f : 1.0f;
             }
 
-            // Light color and attenuation (common to all types)
-            const Color& c = L.getDiffuse();
-            fsp.lightColorIntensity[i][0] = c.r;
-            fsp.lightColorIntensity[i][1] = c.g;
-            fsp.lightColorIntensity[i][2] = c.b;
-            fsp.lightColorIntensity[i][3] = L.getIntensity();
-            fsp.lightAttenuation[i][0] = L.getConstantAttenuation();
-            fsp.lightAttenuation[i][1] = L.getLinearAttenuation();
-            fsp.lightAttenuation[i][2] = L.getQuadraticAttenuation();
-            fsp.lightAttenuation[i][3] = 0.0f;
+            // Light colors and attenuation (common to all types)
+            packPbrLightColors(shared, i, L);
+            shared.lightAttenuation[i][0] = L.getConstantAttenuation();
+            shared.lightAttenuation[i][1] = L.getLinearAttenuation();
+            shared.lightAttenuation[i][2] = L.getQuadraticAttenuation();
+            shared.lightAttenuation[i][3] = 0.0f;
 
             // Spot direction + cone angles
             if (L.getType() == LightType::Spot) {
                 const Vec3& sd = L.getDirection();
-                fsp.lightSpotDir[i][0] = sd.x;
-                fsp.lightSpotDir[i][1] = sd.y;
-                fsp.lightSpotDir[i][2] = sd.z;
-                fsp.lightSpotDir[i][3] = L.getSpotInnerCos();
-                fsp.lightAttenuation[i][3] = L.getSpotOuterCos();
+                shared.lightSpotDir[i][0] = sd.x;
+                shared.lightSpotDir[i][1] = sd.y;
+                shared.lightSpotDir[i][2] = sd.z;
+                shared.lightSpotDir[i][3] = L.getSpotInnerCos();
+                shared.lightAttenuation[i][3] = L.getSpotOuterCos();
             }
             // For point lights with IES, pack direction into spotDir so the
             // shader can compute the vertical angle. Default direction (0,-1,0)
             // corresponds to a downlight mounting.
             else if (L.getType() == LightType::Point && L.hasIesProfile()) {
                 const Vec3& sd = L.getDirection();
-                fsp.lightSpotDir[i][0] = sd.x;
-                fsp.lightSpotDir[i][1] = sd.y;
-                fsp.lightSpotDir[i][2] = sd.z;
+                shared.lightSpotDir[i][0] = sd.x;
+                shared.lightSpotDir[i][1] = sd.y;
+                shared.lightSpotDir[i][2] = sd.z;
             }
         }
 
         // Projector VP matrix (single projector, first spot with texture)
-        fsp.projectorParams[0] = static_cast<float>(projectorLightIdx);
+        shared.projectorParams[0] = static_cast<float>(projectorLightIdx);
         // Captured with the draw, including deferred replay in this public Fbo.
-        fsp.projectorParams[1] = currentTarget().rectangleOriginTopLeft() ? 0.0f : 1.0f;
+        shared.projectorParams[1] = currentTarget().rectangleOriginTopLeft() ? 0.0f : 1.0f;
         if (projectorLightIdx >= 0) {
             Mat4 pvp = activeLights[projectorLightIdx]->computeProjectorViewProj();
             Mat4 pvpT = pvp.transposed();
-            std::memcpy(fsp.projectorViewProj, pvpT.m, sizeof(fsp.projectorViewProj));
+            std::memcpy(shared.projectorViewProj, pvpT.m, sizeof(shared.projectorViewProj));
         }
 
         // IES profile params
-        fsp.iesParams[0] = static_cast<float>(iesLightIdx);
+        shared.iesParams[0] = static_cast<float>(iesLightIdx);
         if (iesLightIdx >= 0) {
-            fsp.iesParams[1] = activeLights[iesLightIdx]->getIesProfile()->getMaxVerticalAngle();
-            fsp.iesParams[2] = 0.0f;
-            fsp.iesParams[3] = 0.0f;
+            shared.iesParams[1] = activeLights[iesLightIdx]->getIesProfile()->getMaxVerticalAngle();
+            shared.iesParams[2] = 0.0f;
+            shared.iesParams[3] = 0.0f;
         }
 
         // PBR texture map flags
-        fsp.texFlags[0] = pbrMat.hasBaseColorTexture()          ? 1.0f : 0.0f;
+        fsp.texFlags[0] = (baseColorTexture != nullptr)          ? 1.0f : 0.0f;
         fsp.texFlags[1] = pbrMat.hasMetallicRoughnessTexture()  ? 1.0f : 0.0f;
         fsp.texFlags[2] = pbrMat.hasEmissiveTexture()           ? 1.0f : 0.0f;
         fsp.texFlags[3] = pbrMat.hasOcclusionTexture()          ? 1.0f : 0.0f;
@@ -381,52 +488,61 @@ public:
         // Per-window shadow key (Fix 3/5): internal::resourceFrameKey() is the CURRENT
         // window's base-equivalent resource key, and sh is this window's slot state.
         int liveSlotCount = (shadowGeneration && sh.frame + 1 >= internal::resourceFrameKey()) ? sh.count : 0;
-        fsp.shadowMapParams[0] = shadowGeneration ? static_cast<float>(shadowGeneration->resolution) : 0.0f;
-        fsp.shadowMapParams[1] = static_cast<float>(liveSlotCount);
+        shared.shadowMapParams[0] = shadowGeneration ? static_cast<float>(shadowGeneration->resolution) : 0.0f;
+        shared.shadowMapParams[1] = static_cast<float>(liveSlotCount);
         // z flags a top-left-origin backend (Metal / D3D11 / WebGPU): the
         // shader must v-flip its shadow UV to sample the offscreen map
         // correctly (GL convention otherwise).
-        fsp.shadowMapParams[2] = sg_query_features().origin_top_left ? 1.0f : 0.0f;
+        shared.shadowMapParams[2] = sg_query_features().origin_top_left ? 1.0f : 0.0f;
         for (int s = 0; s < liveSlotCount; s++) {
             Mat4 svpT = sh.viewProj[s].transposed();
-            std::memcpy(fsp.shadowViewProj[s], svpT.m, sizeof(fsp.shadowViewProj[s]));
-            fsp.shadowSlotParams[s][0] = static_cast<float>(sh.lightIndex[s]);
-            fsp.shadowSlotParams[s][1] = sh.bias[s];
-            fsp.shadowSlotParams[s][2] = 1.0f;    // shadow strength
-            fsp.shadowSlotParams[s][3] = sh.softness[s];  // emitter size (world units, 0 = hard/PCSS off)
+            std::memcpy(shared.shadowViewProj[s], svpT.m, sizeof(shared.shadowViewProj[s]));
+            shared.shadowSlotParams[s][0] = static_cast<float>(pbrShadowLightIndex(wctx.activeLights, activeLights, sh.lightIndex[s]));
+            shared.shadowSlotParams[s][1] = sh.bias[s];
+            shared.shadowSlotParams[s][2] = 1.0f;    // shadow strength
+            shared.shadowSlotParams[s][3] = sh.softness[s];  // emitter size (world units, 0 = hard/PCSS off)
             // x = PCSS variable-PCF tap count (clamped [1,36] at the Light API).
             // y = depth-storage mode (0=perspective/spot, 1=ortho/directional).
             // z/w reserved (zero).
-            fsp.shadowSlotParams2[s][0] = static_cast<float>(sh.samples[s]);
-            fsp.shadowSlotParams2[s][1] = sh.mode[s];
-            fsp.shadowSlotParams2[s][2] = 0.0f;
-            fsp.shadowSlotParams2[s][3] = 0.0f;
+            shared.shadowSlotParams2[s][0] = static_cast<float>(sh.samples[s]);
+            shared.shadowSlotParams2[s][1] = sh.mode[s];
+            shared.shadowSlotParams2[s][2] = 0.0f;
+            shared.shadowSlotParams2[s][3] = 0.0f;
             // xyz = light direction (normalized), w = refDot (ortho depth ref).
-            fsp.shadowSlotLightDir[s][0] = sh.lightDirX[s];
-            fsp.shadowSlotLightDir[s][1] = sh.lightDirY[s];
-            fsp.shadowSlotLightDir[s][2] = sh.lightDirZ[s];
-            fsp.shadowSlotLightDir[s][3] = sh.refDot[s];
+            shared.shadowSlotLightDir[s][0] = sh.lightDirX[s];
+            shared.shadowSlotLightDir[s][1] = sh.lightDirY[s];
+            shared.shadowSlotLightDir[s][2] = sh.lightDirZ[s];
+            shared.shadowSlotLightDir[s][3] = sh.refDot[s];
         }
 
         // Defer on the active target and advance its layer so later 2D
         // composites on top. Both pass types keep the same submission order.
-        PbrDrawCommand cmd{ pip, selection.generation, shadowGeneration, bind, vsp, fsp,
+        PbrDrawCommand cmd{ pip, selection.generation, shadowGeneration, bind, vsp, fsp, shared,
                             mesh.getGpuIndexCount(), mesh.getGpuVertexCount(), currentTarget().stencilDescKey };
         if (!internal::appendTargetRecording(*wctx.currentTarget, wctx.currentTarget->deferredPbrDraws,
-                DeferredPbrDraw{wctx.currentTarget->sglLayerNext, cmd})) return;
+                DeferredPbrDraw{wctx.currentTarget->sglLayerNext, cmd,
+                    sgl_get_context().id == wctx.currentTarget->resources().context.id ? sgl_num_commands() : -1})) return;
         wctx.currentTarget->advanceLayer();
     }
 
-    // Submit a packaged PBR draw to the GPU. Used immediately for FBO passes and
-    // replayed from RenderTarget::flushLayers() for the swapchain.
-    void executePbrDraw(const PbrDrawCommand& c) {
-        sg_apply_pipeline(c.pip);
-        applyDrawStencilRef(c.stencilDescKey);
+    // All targets replay here from flushLayers(). Its local previous draw is
+    // supplied only when no other renderer ran between the two PBR draws.
+    void executePbrDraw(const PbrDrawCommand& c, const PbrDrawCommand* previous = nullptr) {
+        const bool samePipeline = previous && previous->pip.id == c.pip.id &&
+            previous->stencilDescKey == c.stencilDescKey;
+        if (!samePipeline) {
+            sg_apply_pipeline(c.pip);
+            applyDrawStencilRef(c.stencilDescKey);
+        }
         sg_apply_bindings(&c.bind);
         sg_range vr{ &c.vsp, sizeof(c.vsp) };
         sg_apply_uniforms(UB_tc_pbr_vs_params, &vr);
         sg_range fr{ &c.fsp, sizeof(c.fsp) };
         sg_apply_uniforms(UB_tc_pbr_fs_params, &fr);
+        if (!samePipeline || std::memcmp(&previous->shared, &c.shared, sizeof(c.shared)) != 0) {
+            sg_range sharedRange{ &c.shared, sizeof(c.shared) };
+            sg_apply_uniforms(UB_tc_pbr_fs_shared, &sharedRange);
+        }
         sg_draw(0, c.indexCount > 0 ? c.indexCount : c.vertexCount, 1);
     }
 
@@ -544,6 +660,19 @@ private:
     // -------------------------------------------------------------------------
 public:
     void beginShadowPass(int lightIndex) {
+        auto& registered = internal::currentWindowContext().activeLights;
+        if (lightIndex < 0 || lightIndex >= static_cast<int>(registered.size())) return;
+        const Light& light = *registered[lightIndex];
+        if (!light.isEnabled()) return;
+        if (!light.isShadowEnabled()) {
+            auto& ctx = internal::currentWindowContext();
+            const uint64_t frame = internal::resourceFrameKey();
+            if (ctx.shadowDisabledWarningFrame != frame) {
+                ctx.shadowDisabledWarningFrame = frame;
+                logWarning("Shadow") << "beginShadowPass: call light.enableShadow() before beginning a shadow pass";
+            }
+            return;
+        }
         ensureShadowInit();
         // No shadow shader (warned once): no pass; sh.inPass stays false, so
         // shadowDraw()/endShadowPass() are no-ops.
@@ -554,7 +683,6 @@ public:
             logWarning("Shadow") << "recursive beginShadowPass rejected";
             return;
         }
-        const Light& light = *wctx.activeLights[lightIndex];
 
         // Point lights are not supported yet: they need a cube/omni shadow map,
         // which this single-2D-layer pipeline can't express. Warn once and no-op
@@ -705,9 +833,7 @@ public:
         sg_apply_viewport(0, 0, storage.resolution, storage.resolution, true);
         const auto selected = shadowRecipe_.select(internal::currentTarget());
         if (!selected.raw.id) { sh.scope.reset(); discard(); return; }
-        sg_apply_pipeline(selected.raw);
-        applyDrawStencilRef(currentTarget().stencilDescKey);
-
+        // TargetPassScope already applied this fixed pipeline in beginPass().
         sh.inPass = true;
     }
 
@@ -728,11 +854,48 @@ public:
         if (mesh.getGpuIndexCount() > 0) {
             bind.index_buffer = mesh.getGpuIndexBuffer();
         }
+        const Material* material = internal::currentWindowContext().currentMaterial;
+        const bool cutout = material && material->getAlphaMode() == AlphaMode::Cutout;
+        const auto fixedShader = sh.target.fixedPipeline.desc.shader;
+        if (fixedShader.id == shadowShader_.id || fixedShader.id == shadowCutoutShader_.id) {
+            auto& recipe = cutout ? shadowCutoutRecipe_ : shadowRecipe_;
+            if (sh.target.fixedPipeline.desc.shader.id != recipe.key().desc.shader.id) {
+                const auto selected = recipe.select(sh.target);
+                if (!selected.raw.id) return;
+                sh.target.fixedPipeline = recipe.key();
+                sh.target.fixedPipelineRevision = recipe.revision();
+                sg_apply_pipeline(selected.raw);
+                applyDrawStencilRef(currentTarget().stencilDescKey);
+            }
+        }
+        // Fixed targets can supply a depth-only shader. Bind alpha resources
+        // and uniforms only when the active shader declares that interface.
+        const auto shaderDesc = sg_query_shader_desc(sh.target.fixedPipeline.desc.shader);
+        const bool hasAlphaParams = shaderDesc.uniform_blocks[UB_tc_shadow_shadow_fs_params].stage
+            == SG_SHADERSTAGE_FRAGMENT;
+        tc_shadow_shadow_fs_params_t sfp = {};
+        if (hasAlphaParams) {
+            // shadowDraw(mesh) reads the current Material. Blend deliberately
+            // casts an opaque shadow; only Cutout consumes alpha here.
+            ensureFallbacks();
+            const Texture* texture = cutout ? material->getBaseColorTexture() : nullptr;
+            if (texture && (!texture->isAllocated() ||
+                sg_query_view_state(texture->getView()) != SG_RESOURCESTATE_VALID ||
+                sg_query_sampler_state(texture->getSampler()) != SG_RESOURCESTATE_VALID)) texture = nullptr;
+            bind.views[VIEW_tc_shadow_shadowBaseColorTex] = texture ? texture->getView() : fallbackWhiteView_;
+            bind.samplers[SMP_tc_shadow_shadowBaseColorSmp] = texture ? texture->getSampler() : fallbackSampler_;
+            sfp.alphaParams[1] = cutout ? material->getAlphaCutoff() : 0.5f;
+            sfp.alphaParams[2] = cutout ? material->getBaseColor().a : 1.0f;
+        }
         sg_apply_bindings(&bind);
+        if (hasAlphaParams) {
+            sg_range fr = { &sfp, sizeof(sfp) };
+            sg_apply_uniforms(UB_tc_shadow_shadow_fs_params, &fr);
+        }
 
         // Shadow VS uniforms: model + lightViewProj + depth-storage params.
         tc_shadow_shadow_vs_params_t svp = {};
-        Mat4 modelT = getDefaultContext().getMatrix().transposed();
+        Mat4 modelT = ::trussc::internal::getDefaultContext().getMatrix().transposed();
         // sh.viewProj stays in the GL clip convention because the
         // sampling shader's ndc.z frustum check assumes [-1, 1] on every
         // backend (the depth COMPARE never touches ndc.z). Only the matrix
@@ -777,7 +940,9 @@ private:
         if (shadowInitialized_) return;
 
         shadowShader_ = sg_make_shader(tc_shadow_shadow_depth_shader_desc(sg_query_backend()));
-        shadowReady_ = internal::internalShaderReady(shadowShader_, "shadow depth");
+        shadowCutoutShader_ = sg_make_shader(tc_shadow_shadow_depth_cutout_shader_desc(sg_query_backend()));
+        shadowReady_ = internal::internalShaderReady(shadowShader_, "shadow depth") &&
+            internal::internalShaderReady(shadowCutoutShader_, "shadow depth cutout");
         if (!shadowReady_) {
             shadowInitialized_ = true;   // not retried
             return;
@@ -786,9 +951,9 @@ private:
         sg_pipeline_desc pd = {};
         pd.shader = shadowShader_;
 
-        // Match PBR vertex layout stride (48 bytes) — shadow VS only reads position
+        // Match the PBR vertex layout (64 bytes), including UV and vertex alpha.
         pd.layout.attrs[ATTR_tc_shadow_shadow_depth_position].format = SG_VERTEXFORMAT_FLOAT3;
-        pd.layout.buffers[0].stride = 48;
+        pd.layout.buffers[0].stride = 64;
 
         pd.depth.compare = SG_COMPAREFUNC_LESS_EQUAL;
         pd.depth.write_enabled = true;
@@ -807,18 +972,28 @@ private:
         pd.label = "tc_shadow_depth_pipeline";
 
         shadowRecipe_.reset(PipelineKey::raw(PipelineRole::Shadow, pd));
+        pd.shader = shadowCutoutShader_;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_cutout_texcoord0].format = SG_VERTEXFORMAT_FLOAT2;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_cutout_texcoord0].offset = 24;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_cutout_color0].format = SG_VERTEXFORMAT_FLOAT4;
+        pd.layout.attrs[ATTR_tc_shadow_shadow_depth_cutout_color0].offset = 48;
+        shadowCutoutRecipe_.reset(PipelineKey::raw(PipelineRole::Shadow, pd));
         shadowInitialized_ = true;
     }
 
     // --- PBR pipeline state ---
-    sg_shader shader_{};
-    PipelineRecipe pbrRecipes_[2];
-    bool shaderReady_{false};
-    bool initialized_{false};
+    sg_shader shader_[2]{};
+    sg_shader cutoutShader_[2]{};
+    PipelineRecipe pbrRecipes_[3][2][2];
+    PipelineRecipe premultRecipes_[2][2];
+    bool programAttempted_[2][2]{};
+    bool programReady_[2][2]{};
 
     // --- Shadow pipeline state ---
     sg_shader shadowShader_{};
+    sg_shader shadowCutoutShader_{};
     PipelineRecipe shadowRecipe_;
+    PipelineRecipe shadowCutoutRecipe_;
     bool shadowReady_{false};
     bool shadowInitialized_{false};
 
@@ -857,12 +1032,37 @@ PbrPipeline& getPbrPipeline();
 // PbrPipeline is complete) rather than in tcMesh.h which sees only the
 // forward declaration.
 inline void Mesh::drawGpuPbr() const {
-    uploadToGpu();
-    if (vbuf_.id == 0) {
-        if (!vertices_.empty()) drawWithLighting();
+    drawGpuPbrWithBaseColorTexture(nullptr);
+}
+
+inline void Mesh::drawGpuPbrWithBaseColorTexture(const Texture* texture) const {
+    if (texture && std::any_of(indices_.begin(), indices_.end(),
+                              [&](unsigned int i) { return i >= vertices_.size(); })) {
+        // Normalize first, then reject whole primitives. Retain the same PBR
+        // shading for surviving geometry without changing the source mesh.
+        Mesh valid(*this);
+        valid.mode_ = internal::isLineMesh(mode_) ? PrimitiveMode::Lines : PrimitiveMode::Triangles;
+        valid.indices_.clear();
+        const auto list = internal::meshListIndices(mode_, vertices_.size(), indices_);
+        const size_t stride = internal::isLineMesh(mode_) ? 2 : 3;
+        for (size_t i = 0; i + stride <= list.size(); i += stride) {
+            bool ok = true;
+            for (size_t j = 0; j < stride; ++j) ok &= list[i+j] < vertices_.size();
+            if (ok) valid.indices_.insert(valid.indices_.end(), list.begin()+i, list.begin()+i+stride);
+        }
+        if (!valid.indices_.empty()) valid.drawGpuPbrWithBaseColorTexture(texture);
         return;
     }
-    internal::getPbrPipeline().drawMesh(*this);
+    uploadToGpu();
+    if (sg_query_buffer_state(vbuf_) != SG_RESOURCESTATE_VALID ||
+        sg_query_buffer_state(ibuf_) != SG_RESOURCESTATE_VALID) {
+        if (!vertices_.empty()) {
+            if (texture) drawWithLightingTexture(texture);
+            else drawWithLighting();
+        }
+        return;
+    }
+    internal::getPbrPipeline().drawMesh(*this, texture);
 }
 
 } // namespace trussc

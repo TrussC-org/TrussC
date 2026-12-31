@@ -1,7 +1,7 @@
 # Multi-window Windows driver — cannibalization audit
 
 Audit of `origin/feat/multi-window-win` as **reference source** for a new Windows
-secondary-window driver to be written into `core/include/sokol/sokol_app_tc.h`.
+secondary-window driver to be written into `core/include/tc/app/backend/tc_app.h`.
 Not a merge — pieces are lifted/adapted/replaced individually.
 
 All file:line references below are into the branch file
@@ -24,11 +24,11 @@ Key facts up front:
   standalone C++ file that plugs into the existing TrussC `Window`/`WindowContext`
   abstraction and borrows sokol_app's already-created D3D11 device via
   `sg_d3d11_device()` / `sg_d3d11_device_context()`. The new design integrates
-  into `sokol_app_tc.h` itself (a C header), so all of this C++/TrussC glue must be
+  into `tc_app.h` itself (a C header), so all of this C++/TrussC glue must be
   re-expressed against the new per-window frame model.
 - **No per-window dt story.** `tickWindow()` calls the *global* `beginFrame()`
   (line 286) and global `present()` (295). There is no per-window EMA frame timer.
-  The new `sokol_app_tc.h` already has a per-window EMA timer (header line ~206),
+  The new `tc_app.h` already has a per-window EMA timer (header line ~206),
   so dt must come from there, not from this branch.
 - **Only two "not-done" markers** (`git grep -i todo/fixme/hack` is clean):
   - line 273: "Same lifecycle caveats as Fbo contexts on sgl resize" (advisory).
@@ -132,7 +132,7 @@ style selection, and the DPI create-then-resize block port almost verbatim.
 
 **Rating: REPLACE (the pacing) / keep the shape.** The per-window-tick-on-main-thread
 *structure* (each window renders synchronously, present non-blocking) is exactly
-what the new design keeps and what `sokol_app_tc.h` already assumes. But the
+what the new design keeps and what `tc_app.h` already assumes. But the
 `SetTimer`/`WM_TIMER` mechanism is thrown out and replaced by the frame-latency
 waitable object polled from the main loop. `monitorRefreshHz` survives only as a
 fallback constant.
@@ -224,7 +224,7 @@ model you must still not *block* on the waitable for an occluded/minimized windo
   `exit()/cleanup()` and unregister from `attachedApps`.
 
 **Rating: REPLACE / ADAPT.** All of this is TrussC-C++-abstraction plumbing that
-does not exist in `sokol_app_tc.h`. The new driver owns the window slot in the C
+does not exist in `tc_app.h`. The new driver owns the window slot in the C
 header and calls back out. What transfers conceptually: the per-window sgl context
 lifecycle, format agreement across swapchain/sgl/MSAA/depth, and the teardown
 ordering (kill tick source → clear userdata → destroy window → release GPU → free
@@ -278,9 +278,9 @@ All six are LIFT-grade knowledge to carry into the new driver.
 ## Cross-checks
 
 - **Touches `sokol_app.h` / sokol win TU?** No. Standalone file, borrows the device
-  via `sg_d3d11_device()`. The new work lands *inside* `sokol_app_tc.h`.
+  via `sg_d3d11_device()`. The new work lands *inside* `tc_app.h`.
 - **Per-window dt story?** None. Global `beginFrame()`/`present()`, single frame
-  counter. The new `sokol_app_tc.h` already carries a per-window EMA frame timer
+  counter. The new `tc_app.h` already carries a per-window EMA frame timer
   (header ~line 206) — that becomes the dt source; this branch offers nothing here.
 - **Known-broken / deferred:** the keycode table (line 436, "Phase 2 polish") — the
   only functional gap. No text input (`WM_CHAR`). No TODO/FIXME/hack strings

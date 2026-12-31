@@ -251,7 +251,7 @@ struct Resources {
         if (expectedShadowSlots >= 0) {
             const auto& pending = internal::currentTarget().deferredPbrDraws;
             check("offscreen shadow validity ages without real draws", !pending.empty() &&
-                pending.back().cmd.fsp.shadowMapParams[1] == expectedShadowSlots);
+                pending.back().cmd.shared.shadowMapParams[1] == expectedShadowSlots);
         }
         fbo.end();
         sink.begin(0,0,0);
@@ -288,7 +288,7 @@ struct Resources {
                 Material material; setMaterial(material); receiver.draw(); clearMaterial();
                 const auto& pending = internal::currentTarget().deferredPbrDraws;
                 check("shadow validity ages by admitted secondary ticks", !pending.empty() &&
-                    pending.back().cmd.fsp.shadowMapParams[1] == expectedShadowSlots);
+                    pending.back().cmd.shared.shadowMapParams[1] == expectedShadowSlots);
             }
             uint8_t glyph[13] = {static_cast<uint8_t>(++draws)};
             bitmapfont::updateGlyph(65, glyph);
@@ -363,7 +363,7 @@ void pendingShadowConsumer(Resources& owner) {
     Material material; setMaterial(material); mesh.draw(); clearMaterial();
     auto& pending = ctx.swapchainTarget.deferredPbrDraws;
     check("shadow consumer captures original slot", pending.size() == 1 &&
-        pending.back().cmd.shadowGeneration == ctx.shadow.storage && pending.back().cmd.fsp.shadowMapParams[1] == 1);
+        pending.back().cmd.shadowGeneration == ctx.shadow.storage && pending.back().cmd.shared.shadowMapParams[1] == 1);
     const auto draws = ctx.drawCount, recording = internal::resourceFrameKey();
     owner.tick(106);
     check("idle commit preserves shadow consumer", pending.size() == 1 && internal::resourceFrameKey() == recording + 1);

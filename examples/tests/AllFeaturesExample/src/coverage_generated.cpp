@@ -24,7 +24,9 @@ static void cover_animation() {
 
 static void cover_audioengine() {
     (void)getAudioAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getAudioAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+    (void)getMicAnalysisBuffer(af::val<std::span<float>>());
     (void)getMicInput();
     (void)initAudio();
     (void)shutdownAudio();
@@ -53,6 +55,7 @@ static void cover_file() {
     (void)getParentDirectory(af::val<const fs::path>());
     (void)getTempPath(af::val<const fs::path>());
     (void)getUserDataPath(af::val<const fs::path>());
+    (void)getWorkingDir();
     (void)joinPath(af::val<const fs::path>(), af::val<const fs::path>());
     (void)listDirectory(af::val<const fs::path>());
     (void)loadErrorName(af::val<LoadError>());
@@ -60,9 +63,10 @@ static void cover_file() {
     (void)loadJson(af::val<const fs::path>(), af::val<Json>());
     (void)loadTextFile(af::val<const fs::path>());
     (void)loadXml(af::val<const fs::path>());
+    (void)loadXml(af::val<const fs::path>(), af::val<Xml>());
     (void)pathToUtf8(af::val<const fs::path>());
     (void)removeFile(af::val<const fs::path>());
-    (void)saveJson(af::val<const Json>(), af::val<const fs::path>(), af::val<int>());
+    (void)saveJsonFile(af::val<const fs::path>(), af::val<const Json>(), af::val<int>());
     (void)saveTextFile(af::val<const fs::path>(), af::val<const std::string>());
     (void)setDataPathRoot(af::val<const fs::path>());
 #if defined(AF_MACOS) || defined(AF_IOS)
@@ -84,15 +88,25 @@ static void cover_font() {
 static void cover_graphics() {
     (void)clearStencil(af::val<uint8_t>());
     (void)getCustomBlendDesc();
-    (void)getHeight();
     (void)getProjectionMatrix();
-    (void)getSize();
     (void)getStencilDesc();
     (void)getViewMatrix();
-    (void)getWidth();
+    (void)getViewportHeight();
+    (void)getViewportSize();
+    (void)getViewportWidth();
+    (void)popViewport();
+    (void)pushViewport();
+    (void)pushViewport(af::val<const Rect>());
+    (void)pushViewportNormalized(af::val<const Rect>());
     (void)resetStencilDesc();
+    (void)resetViewport();
+    (void)scopedViewport(af::val<const Rect>());
+    (void)scopedViewport();
+    (void)scopedViewportNormalized(af::val<const Rect>());
     (void)setCustomBlendDesc(af::val<const BlendDesc>());
     (void)setStencilDesc(af::val<const StencilDesc>());
+    (void)setViewport(af::val<const Rect>());
+    (void)setViewportNormalized(af::val<const Rect>());
 }
 
 static void cover_graphics_3d_setup() {
@@ -132,7 +146,7 @@ static void cover_graphics_backend() {
 }
 
 static void cover_graphics_camera() {
-    (void)getCameraPosition();
+    (void)getCameraPos();
     (void)getFarClip();
     (void)getNearClip();
 }
@@ -163,8 +177,8 @@ static void cover_graphics_lighting() {
     (void)getEnvironment();
     (void)getNumLights();
     (void)removeLight(af::val<Light>());
-    (void)setCameraPosition(af::val<const Vec3>());
-    (void)setCameraPosition(af::val<float>(), af::val<float>(), af::val<float>());
+    (void)setCameraPos(af::val<const Vec3>());
+    (void)setCameraPos(af::val<float>(), af::val<float>(), af::val<float>());
     (void)setEnvironment(af::val<Environment>());
     (void)setMaterial(af::val<Material>());
     (void)shadowDraw(af::val<const Mesh>());
@@ -193,9 +207,10 @@ static void cover_graphics_shapes() {
     (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<bool>());
     (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<bool>());
     (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<float>());
-    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<float>());
-    (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<Direction>(), af::val<Direction>());
-    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<Vec3>(), af::val<Direction>(), af::val<Direction>(), af::val<bool>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>(), af::val<bool>());
+    (void)drawBitmapString(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>(), af::val<bool>());
     (void)drawBitmapStringHighlight(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<const Color>(), af::val<const Color>());
     (void)drawBox(af::val<float>(), af::val<float>(), af::val<float>());
     (void)drawBox(af::val<float>());
@@ -353,15 +368,17 @@ static void cover_math_interpolation() {
 }
 
 static void cover_math_random() {
-    (void)fbm(af::val<float>(), af::val<float>(), af::val<int>(), af::val<float>(), af::val<float>());
+    (void)fbm(af::val<const Vec2>(), af::val<int>(), af::val<float>(), af::val<float>());
+    (void)fbm(af::val<float>(), af::val<float>());
     (void)fbm(af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>(), af::val<float>(), af::val<float>());
+    (void)fbm(af::val<const Vec3>(), af::val<int>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<float>());
     (void)noise(af::val<float>(), af::val<float>());
     (void)noise(af::val<float>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)noise(af::val<const Vec2>());
     (void)noise(af::val<const Vec3>());
-    (void)noise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+    (void)noise(af::val<const Vec4>());
     (void)random();
     (void)random(af::val<float>());
     (void)random(af::val<float>(), af::val<float>());
@@ -376,7 +393,7 @@ static void cover_math_random() {
     (void)signedNoise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)signedNoise(af::val<const Vec2>());
     (void)signedNoise(af::val<const Vec3>());
-    (void)signedNoise(af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+    (void)signedNoise(af::val<const Vec4>());
 }
 
 static void cover_math_trig() {
@@ -385,6 +402,7 @@ static void cover_math_trig() {
 }
 
 static void cover_mcp() {
+    (void)mcp::addInstructions(af::val<const std::string>());
     (void)mcp::alert(af::val<const std::string>());
     (void)mcp::deferToolResultTwoStage(af::val<std::function<std::function<json ()> ()>>(), af::val<const void *>());
     (void)mcp::deferToolResultUntilAfterFrame(af::val<std::function<json ()>>(), af::val<const void *>());
@@ -418,6 +436,7 @@ static void cover_memory() {
     (void)getFboCount();
     (void)getMemoryUsage();
     (void)getNodeCount();
+    (void)getResidentMemoryUsage();
     (void)getSokolMemoryAllocs();
     (void)getSokolMemoryBytes();
     (void)getTextureCount();
@@ -486,9 +505,6 @@ static void cover_other() {
     (void)KEY_TAB;
     (void)KEY_UP;
     (void)Left;
-    (void)MOUSE_BUTTON_LEFT;
-    (void)MOUSE_BUTTON_MIDDLE;
-    (void)MOUSE_BUTTON_RIGHT;
     (void)QUARTER_TAU;
     (void)Right;
     (void)TAU;
@@ -503,6 +519,7 @@ static void cover_other() {
     (void)exitApp(af::val<int>());
     (void)getCommandLineArgs();
     (void)getResourceLoadConcurrency();
+    (void)getSystemAppearance();
     (void)getWindowTitle();
     (void)isWindowOccluded();
     (void)onScreenshotSave();
@@ -512,11 +529,13 @@ static void cover_other() {
     (void)operator*(af::val<int>(), af::val<const IVec3>());
     (void)operator*(af::val<float>(), af::val<const Vec4>());
     (void)runtime();
-    (void)saveScreenshotAsync(af::val<const fs::path>());
     (void)setAndroidForegroundService(af::val<bool>());
     (void)setDrawWhileHidden(af::val<bool>());
     (void)setResourceLoadConcurrency(af::val<int>());
     (void)setUpdateWhileHidden(af::val<bool>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+    (void)setWindowAppearance(af::val<Appearance>());
+#endif
 }
 
 static void cover_platform() {
@@ -661,11 +680,15 @@ static void cover_utility() {
     (void)fromBase64(af::val<const std::string>());
     (void)getLogger();
     (void)getMainThreadId();
+    (void)getObservedClasses(af::val<const Node>());
+    (void)getProfile(af::val<double>(), af::val<uint64_t>());
     (void)getVersion();
     (void)hexToInt(af::val<const std::string>());
     (void)hexToUInt(af::val<const std::string>());
     (void)intersectRect(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
     (void)isMainThread();
+    (void)isProfiling();
+    (void)isProfilingSupported();
     (void)isStringInString(af::val<const std::string>(), af::val<const std::string>());
     (void)joinString(af::val<const std::vector<std::string>>(), af::val<const std::string>());
     (void)logAt(af::val<LogLevel>());
@@ -676,21 +699,38 @@ static void cover_utility() {
     (void)logVerbose(af::val<const std::string>());
     (void)logWarning(af::val<const std::string>());
     (void)nodeToJson(af::val<Node>(), af::val<int>(), af::val<bool>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Vec2>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Vec3>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const IVec2>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const IVec3>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Vec4>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Quaternion>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Rect>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const Color>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorLinear>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorHSB>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorOKLab>());
+    (void)operator<<(af::val<std::ostream>(), af::val<const ColorOKLCH>());
     (void)parseJson(af::val<const std::string>());
     (void)parseJson(af::val<const std::string>(), af::val<Json>());
     (void)parseXml(af::val<const std::string>());
+    (void)parseXml(af::val<const std::string>(), af::val<Xml>());
+    (void)resetProfiling();
     (void)runOnMainThread(af::val<std::function<void ()>>());
     (void)runOnMainThread(af::val<std::function<void ()>>(), af::val<std::weak_ptr<std::atomic<bool>>>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
     (void)runProcess(af::val<const std::vector<std::string>>(), af::val<const fs::path>());
 #endif
     (void)setConsoleLogLevel(af::val<LogLevel>());
+    (void)setCurrentThreadName(af::val<const std::string>());
     (void)setFileLogLevel(af::val<LogLevel>());
     (void)setLogFile(af::val<const fs::path>());
     (void)setLogLevel(af::val<LogLevel>());
     (void)setSystemLogLevel(af::val<LogLevel>());
     (void)shortTypeName(af::val<const std::type_info>());
     (void)splitString(af::val<const std::string>(), af::val<const std::string>(), af::val<bool>(), af::val<bool>());
+    (void)startProfiling(af::val<double>(), af::val<double>());
+    (void)stopProfiling();
     (void)stringReplace(af::val<std::string>(), af::val<const std::string>(), af::val<const std::string>());
     (void)stringTimesInString(af::val<const std::string>(), af::val<const std::string>());
     (void)toBase64(af::val<const unsigned char *>(), af::val<size_t>());
@@ -768,6 +808,9 @@ static void cover_window_input() {
 #endif
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<const std::vector<std::string>>(), af::val<std::function<void (const FileDialogResult &)>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
+    (void)saveFileDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
+#endif
     (void)setCursor(af::val<Cursor>());
     (void)setTouchAsMouse(af::val<bool>());
     (void)showCursor();
@@ -788,13 +831,15 @@ static void cover_window_system() {
 #endif
     (void)getMaxUpdateSteps();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-    (void)getWindowPosition();
+    (void)getWindowPos();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID)
     (void)grabScreen(af::val<Pixels>());
 #endif
     (void)isFullscreen();
     (void)isRecording();
+    (void)launchBrowser(af::val<const std::string>());
+    (void)launchBrowser(af::val<const std::string>(), af::val<const std::vector<std::string>>());
     (void)recordingFrameCount();
     (void)recordingPath();
     (void)redraw(af::val<int>());
@@ -811,7 +856,7 @@ static void cover_window_system() {
 #endif
     (void)setWindowDecorated(af::val<bool>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-    (void)setWindowPosition(af::val<int>(), af::val<int>());
+    (void)setWindowPos(af::val<int>(), af::val<int>());
 #endif
     (void)setWindowSize(af::val<int>(), af::val<int>());
     (void)setWindowSizeLogical(af::val<int>(), af::val<int>());
@@ -858,7 +903,7 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<App>().enableEvents();
         (void)af::val<App>().exit();
         (void)af::val<App>().filesDropped(af::val<const DragDropEventArgs>());
-        (void)af::val<App>().filesDropped(af::val<const std::vector<std::string>>());
+        (void)af::val<App>().filesDropped(af::val<const std::vector<std::filesystem::path>>());
         (void)af::val<App>().findByInstanceId(af::val<uint64_t>());
         (void)af::val<App>().findHitNode(af::val<const Ray>());
         (void)af::val<App>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
@@ -881,9 +926,11 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<const App>().getModByTypeName(af::val<const std::string>());
         (void)af::val<const App>().getModTypeNames();
         (void)af::val<const App>().getMods();
+        (void)af::val<const App>().getMousePos();
         (void)af::val<const App>().getMouseX();
         (void)af::val<const App>().getMouseY();
         (void)af::val<const App>().getName();
+        (void)af::val<const App>().getPMousePos();
         (void)af::val<const App>().getPMouseX();
         (void)af::val<const App>().getPMouseY();
         (void)af::val<const App>().getParent();
@@ -923,13 +970,10 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<App>().localMatrixChanged;
         (void)af::val<const App>().localToGlobal(af::val<const Vec3>());
         (void)af::val<App>().mouseDragged(af::val<const MouseDragEventArgs>());
-        (void)af::val<App>().mouseDragged(af::val<Vec2>(), af::val<int>());
         (void)af::val<App>().mouseMoved(af::val<const MouseMoveEventArgs>());
         (void)af::val<App>().mouseMoved(af::val<Vec2>());
         (void)af::val<App>().mousePressed(af::val<const MouseEventArgs>());
-        (void)af::val<App>().mousePressed(af::val<Vec2>(), af::val<int>());
         (void)af::val<App>().mouseReleased(af::val<const MouseEventArgs>());
-        (void)af::val<App>().mouseReleased(af::val<Vec2>(), af::val<int>());
         (void)af::val<App>().mouseScrolled(af::val<const ScrollEventArgs>());
         (void)af::val<App>().mouseScrolled(af::val<Vec2>());
         (void)af::val<App>().moveToBack();
@@ -976,6 +1020,13 @@ struct Cover_App : af::Scope<App> {
     }
 };
 
+struct Cover_AppearanceEventArgs : af::Scope<AppearanceEventArgs> {
+    ~Cover_AppearanceEventArgs(); // Never instantiated.
+    static void run() {
+        (void)af::val<AppearanceEventArgs>().appearance;
+    }
+};
+
 struct Cover_AudioDeviceChangedArgs : af::Scope<AudioDeviceChangedArgs> {
     ~Cover_AudioDeviceChangedArgs(); // Never instantiated.
     static void run() {
@@ -1008,6 +1059,7 @@ struct Cover_AudioEngine : af::Scope<AudioEngine> {
         (void)af::val<AudioEngine>().audioOut;
         (void)af::val<AudioEngine>().close();
         (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<AudioEngine>().getAnalysisBuffer(af::val<std::span<float>>());
         (void)af::val<const AudioEngine>().getBufferSize();
         (void)af::val<const AudioEngine>().getChannels();
         (void)af::val<AudioEngine>().getInstance();
@@ -1158,13 +1210,159 @@ struct Cover_BuildInfo : af::Scope<BuildInfo> {
 struct Cover_CameraContext : af::Scope<CameraContext> {
     ~Cover_CameraContext(); // Never instantiated.
     static void run() {
+        (void)af::val<const CameraContext>().containsScreenPoint(af::val<float>(), af::val<float>());
         (void)af::val<CameraContext>().pickable;
         (void)af::val<CameraContext>().projection;
         (void)af::val<const CameraContext>().screenPointToRay(af::val<float>(), af::val<float>());
         (void)af::val<CameraContext>().view;
         (void)af::val<CameraContext>().viewH;
         (void)af::val<CameraContext>().viewW;
+        (void)af::val<CameraContext>().viewX;
+        (void)af::val<CameraContext>().viewY;
+        (void)af::val<CameraContext>().viewportBounded;
         (void)af::val<const CameraContext>().worldToScreen(af::val<const Vec3>());
+    }
+};
+
+struct Cover_CameraNode : af::Scope<CameraNode> {
+    ~Cover_CameraNode(); // Never instantiated.
+    static void run() {
+        (void)af::val<CameraNode>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<CameraNode>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<CameraNode>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<CameraNode>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<CameraNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<CameraNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<CameraNode>().cancelAllAsyncTimers();
+#endif
+        (void)af::val<CameraNode>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<CameraNode>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<CameraNode>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<CameraNode>().cleanup();
+        (void)af::val<CameraNode>().destroy();
+        (void)af::val<CameraNode>().disableClear();
+        (void)af::val<CameraNode>().disableEvents();
+        (void)af::val<CameraNode>().draw();
+        (void)af::val<CameraNode>().enableClear();
+        (void)af::val<CameraNode>().enableEvents();
+        (void)af::val<CameraNode>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<CameraNode>().findHitNode(af::val<const Ray>());
+        (void)af::val<CameraNode>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<const CameraNode>().getCameraContext();
+        (void)af::val<const CameraNode>().getChildCount();
+        (void)af::val<const CameraNode>().getChildIndex();
+        (void)af::val<const CameraNode>().getChildren();
+        (void)af::val<const CameraNode>().getClearColor();
+        (void)af::val<const CameraNode>().getDisplayName();
+        (void)af::val<const CameraNode>().getEuler();
+        (void)af::val<const CameraNode>().getEulerDeg();
+        (void)af::val<const CameraNode>().getFarClip();
+        (void)af::val<const CameraNode>().getFov();
+        (void)af::val<const CameraNode>().getFovDeg();
+        (void)af::val<const CameraNode>().getGlobalMatrix();
+        (void)af::val<const CameraNode>().getGlobalMatrixInverse();
+        (void)af::val<const CameraNode>().getGlobalPos();
+        (void)af::val<const CameraNode>().getInstanceId();
+        (void)af::val<const CameraNode>().getLocalMatrix();
+        (void)af::val<const CameraNode>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const CameraNode>().getModTypeNames();
+        (void)af::val<const CameraNode>().getMods();
+        (void)af::val<const CameraNode>().getMousePos();
+        (void)af::val<const CameraNode>().getMouseX();
+        (void)af::val<const CameraNode>().getMouseY();
+        (void)af::val<const CameraNode>().getName();
+        (void)af::val<const CameraNode>().getNearClip();
+        (void)af::val<const CameraNode>().getOrthoHeight();
+        (void)af::val<const CameraNode>().getPMousePos();
+        (void)af::val<const CameraNode>().getPMouseX();
+        (void)af::val<const CameraNode>().getPMouseY();
+        (void)af::val<const CameraNode>().getParent();
+        (void)af::val<const CameraNode>().getPos();
+        (void)af::val<const CameraNode>().getQuaternion();
+        (void)af::val<const CameraNode>().getRot();
+        (void)af::val<const CameraNode>().getRotDeg();
+        (void)af::val<const CameraNode>().getScale();
+        (void)af::val<const CameraNode>().getScaleX();
+        (void)af::val<const CameraNode>().getScaleY();
+        (void)af::val<const CameraNode>().getScaleZ();
+        (void)af::val<const CameraNode>().getTypeName();
+        (void)af::val<const CameraNode>().getViewportNormalized();
+        (void)af::val<const CameraNode>().getX();
+        (void)af::val<const CameraNode>().getY();
+        (void)af::val<const CameraNode>().getZ();
+        (void)af::val<const CameraNode>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const CameraNode>().hasFbo();
+        (void)af::val<const CameraNode>().hasName();
+        (void)af::val<const CameraNode>().indexOfChild(af::val<const Node *>());
+        (void)af::val<CameraNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const CameraNode>().isActive();
+        (void)af::val<const CameraNode>().isClearEnabled();
+        (void)af::val<const CameraNode>().isDead();
+        (void)af::val<const CameraNode>().isEventsEnabled();
+        (void)af::val<const CameraNode>().isMouseOver();
+        (void)af::val<const CameraNode>().isOrtho();
+        (void)af::val<const CameraNode>().isVisible();
+        (void)af::val<CameraNode>().localMatrixChanged;
+        (void)af::val<const CameraNode>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<CameraNode>().moveToBack();
+        (void)af::val<CameraNode>().moveToFront();
+        (void)af::val<CameraNode>().onChildAdded(af::val<Ptr>());
+        (void)af::val<CameraNode>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<CameraNode>().removeAllChildren();
+        (void)af::val<CameraNode>().removeChild(af::val<Ptr>());
+        (void)af::val<CameraNode>().resetFbo();
+        (void)af::val<const CameraNode>().scopedView();
+        (void)af::val<CameraNode>().setActive(af::val<bool>());
+        (void)af::val<CameraNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<CameraNode>().setClearColor(af::val<const Color>());
+        (void)af::val<CameraNode>().setEuler(af::val<const Vec3>());
+        (void)af::val<CameraNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<CameraNode>().setFarClip(af::val<float>());
+        (void)af::val<CameraNode>().setFbo(af::val<Fbo>());
+        (void)af::val<CameraNode>().setFov(af::val<float>());
+        (void)af::val<CameraNode>().setFovDeg(af::val<float>());
+        (void)af::val<CameraNode>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<CameraNode>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setMatrices(af::val<const Mat4>(), af::val<const Mat4>());
+        (void)af::val<CameraNode>().setName(af::val<const std::string>());
+        (void)af::val<CameraNode>().setNearClip(af::val<float>());
+        (void)af::val<CameraNode>().setOrtho(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setPerspective(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setPos(af::val<const Vec3>());
+        (void)af::val<CameraNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setProjection(af::val<const Mat4>());
+        (void)af::val<CameraNode>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<CameraNode>().setRot(af::val<float>());
+        (void)af::val<CameraNode>().setRotDeg(af::val<float>());
+        (void)af::val<CameraNode>().setScale(af::val<const Vec3>());
+        (void)af::val<CameraNode>().setScale(af::val<float>());
+        (void)af::val<CameraNode>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<CameraNode>().setScaleX(af::val<float>());
+        (void)af::val<CameraNode>().setScaleY(af::val<float>());
+        (void)af::val<CameraNode>().setScaleZ(af::val<float>());
+        (void)af::val<CameraNode>().setViewportNormalized(af::val<const Rect>());
+        (void)af::val<CameraNode>().setVisible(af::val<bool>());
+        (void)af::val<CameraNode>().setX(af::val<float>());
+        (void)af::val<CameraNode>().setY(af::val<float>());
+        (void)af::val<CameraNode>().setZ(af::val<float>());
+        (void)af::val<CameraNode>().setup();
+        (void)af::val<CameraNode>().update();
+        (void)af::val<CameraNode>().useNodePose();
+    }
+};
+
+struct Cover_CameraViewScope : af::Scope<CameraViewScope> {
+    ~Cover_CameraViewScope(); // Never instantiated.
+    static void run() {
+        (void)af::val<const CameraViewScope>().active();
     }
 };
 
@@ -1403,6 +1601,7 @@ struct Cover_CoreEvents : af::Scope<CoreEvents> {
         (void)af::val<CoreEvents>().filesDropped;
         (void)af::val<CoreEvents>().focusChanged;
         (void)af::val<CoreEvents>().hotReloadUnload;
+        (void)af::val<CoreEvents>().imeComposition;
         (void)af::val<CoreEvents>().keyPressed;
         (void)af::val<CoreEvents>().keyReleased;
         (void)af::val<CoreEvents>().mouseDragged;
@@ -1470,11 +1669,11 @@ struct Cover_EasyCam : af::Scope<EasyCam> {
         (void)af::val<const EasyCam>().getDragModifier();
         (void)af::val<const EasyCam>().getElevation();
         (void)af::val<const EasyCam>().getFov();
-        (void)af::val<const EasyCam>().getOrbitButton();
+        (void)af::val<const EasyCam>().getOrbitMouseButton();
         (void)af::val<const EasyCam>().getOrientation();
         (void)af::val<const EasyCam>().getOrtho();
-        (void)af::val<const EasyCam>().getPanButton();
-        (void)af::val<const EasyCam>().getPosition();
+        (void)af::val<const EasyCam>().getPanMouseButton();
+        (void)af::val<const EasyCam>().getPos();
         (void)af::val<const EasyCam>().getTarget();
         (void)af::val<const EasyCam>().getUpAxis();
         (void)af::val<const EasyCam>().isMouseInputEnabled();
@@ -1492,10 +1691,10 @@ struct Cover_EasyCam : af::Scope<EasyCam> {
         (void)af::val<EasyCam>().setFov(af::val<float>());
         (void)af::val<EasyCam>().setFovDeg(af::val<float>());
         (void)af::val<EasyCam>().setNearClip(af::val<float>());
-        (void)af::val<EasyCam>().setOrbitButton(af::val<int>());
+        (void)af::val<EasyCam>().setOrbitMouseButton(af::val<MouseButton>());
         (void)af::val<EasyCam>().setOrientation(af::val<const Quaternion>());
         (void)af::val<EasyCam>().setOrtho(af::val<bool>());
-        (void)af::val<EasyCam>().setPanButton(af::val<int>());
+        (void)af::val<EasyCam>().setPanMouseButton(af::val<MouseButton>());
         (void)af::val<EasyCam>().setPanSensitivity(af::val<float>());
         (void)af::val<EasyCam>().setSensitivity(af::val<float>());
         (void)af::val<EasyCam>().setTarget(af::val<float>(), af::val<float>(), af::val<float>());
@@ -1724,7 +1923,6 @@ struct Cover_Font : af::Scope<Font> {
         (void)af::val<Font>().setTcyDigits(af::val<int>(), af::val<TcyMode>(), af::val<TcyMode>());
         (void)af::val<Font>().setTcyLatin(af::val<TcyMode>());
         (void)af::val<Font>().setWritingMode(af::val<WritingMode>());
-        (void)af::val<const Font>().stringWidth(af::val<const std::string>());
     }
 };
 
@@ -1757,14 +1955,19 @@ struct Cover_FullscreenShader : af::Scope<FullscreenShader> {
         (void)FullscreenShader();
         (void)af::val<FullscreenShader>().begin();
         (void)af::val<FullscreenShader>().clear();
+        (void)af::val<FullscreenShader>().clearBlendMode();
         (void)af::val<FullscreenShader>().draw();
         (void)af::val<FullscreenShader>().drawVertices(af::val<int>(), af::val<int>());
+        (void)af::val<FullscreenShader>().drawVertices(af::val<const IndexBuffer>(), af::val<int>());
         (void)af::val<FullscreenShader>().end();
         (void)af::val<const FullscreenShader>().isLoaded();
         (void)af::val<FullscreenShader>().load(af::val<const sg_shader_desc *(*)(sg_backend)>());
         (void)af::val<FullscreenShader>().scoped();
+        (void)af::val<FullscreenShader>().setBlendDesc(af::val<const BlendDesc>());
+        (void)af::val<FullscreenShader>().setBlendMode(af::val<BlendMode>());
         (void)af::val<FullscreenShader>().setStorageBuffer(af::val<int>(), af::val<const StorageBuffer>());
         (void)af::val<FullscreenShader>().setTexture(af::val<int>(), af::val<sg_image>(), af::val<sg_sampler>());
+        (void)af::val<FullscreenShader>().setTexture(af::val<int>(), af::val<const Texture>());
         (void)af::val<FullscreenShader>().setTexture(af::val<int>(), af::val<sg_view>(), af::val<sg_sampler>());
         (void)af::val<FullscreenShader>().setUniform(af::val<int>(), af::val<float>());
         (void)af::val<FullscreenShader>().setUniform(af::val<int>(), af::val<const Vec2>());
@@ -1842,6 +2045,7 @@ struct Cover_HasTexture : af::Scope<HasTexture> {
         (void)af::val<const HasTexture>().getWrapU();
         (void)af::val<const HasTexture>().getWrapV();
         (void)af::val<const HasTexture>().hasTexture();
+        (void)af::val<const HasTexture>().lifetimeToken();
         (void)af::val<const HasTexture>().save(af::val<const fs::path>());
         (void)af::val<HasTexture>().setFilter(af::val<TextureFilter>());
         (void)af::val<HasTexture>().setMagFilter(af::val<TextureFilter>());
@@ -1948,6 +2152,7 @@ struct Cover_Image : af::Scope<Image> {
         (void)af::val<const Image>().hasTexture();
         (void)af::val<const Image>().isAllocated();
         (void)af::val<const Image>().isLoading();
+        (void)af::val<const Image>().lifetimeToken();
         (void)af::val<Image>().load(af::val<const fs::path>(), af::val<bool>());
         (void)af::val<Image>().loadAsync(af::val<const fs::path>(), af::val<bool>());
         (void)af::val<Image>().loadFromMemory(af::val<const unsigned char *>(), af::val<int>(), af::val<bool>());
@@ -1963,10 +2168,51 @@ struct Cover_Image : af::Scope<Image> {
         (void)af::val<Image>().setFilter(af::val<TextureFilter>());
         (void)af::val<Image>().setMagFilter(af::val<TextureFilter>());
         (void)af::val<Image>().setMinFilter(af::val<TextureFilter>());
+        (void)af::val<Image>().setUsage(af::val<TextureUsage>());
         (void)af::val<Image>().setWrap(af::val<TextureWrap>());
         (void)af::val<Image>().setWrapU(af::val<TextureWrap>());
         (void)af::val<Image>().setWrapV(af::val<TextureWrap>());
         (void)af::val<Image>().update();
+    }
+};
+
+struct Cover_ImeCompositionEventArgs : af::Scope<ImeCompositionEventArgs> {
+    ~Cover_ImeCompositionEventArgs(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs>().caret;
+        (void)af::val<ImeCompositionEventArgs>().consumed;
+        (void)af::val<ImeCompositionEventArgs>().segments;
+        (void)af::val<ImeCompositionEventArgs>().selection;
+        (void)af::val<ImeCompositionEventArgs>().text;
+    }
+};
+
+struct Cover_ImeCompositionEventArgs__Range : af::Scope<ImeCompositionEventArgs::Range> {
+    ~Cover_ImeCompositionEventArgs__Range(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs::Range>().end;
+        (void)af::val<ImeCompositionEventArgs::Range>().start;
+    }
+};
+
+struct Cover_ImeCompositionEventArgs__Segment : af::Scope<ImeCompositionEventArgs::Segment> {
+    ~Cover_ImeCompositionEventArgs__Segment(); // Never instantiated.
+    static void run() {
+        (void)af::val<ImeCompositionEventArgs::Segment>().end;
+        (void)af::val<ImeCompositionEventArgs::Segment>().start;
+        (void)af::val<ImeCompositionEventArgs::Segment>().style;
+    }
+};
+
+struct Cover_IndexBuffer : af::Scope<IndexBuffer> {
+    ~Cover_IndexBuffer(); // Never instantiated.
+    static void run() {
+        (void)IndexBuffer();
+        (void)af::val<IndexBuffer>().allocate(af::val<const std::vector<uint16_t>>());
+        (void)af::val<IndexBuffer>().allocate(af::val<const std::vector<uint32_t>>());
+        (void)af::val<IndexBuffer>().clear();
+        (void)af::val<const IndexBuffer>().getCount();
+        (void)af::val<const IndexBuffer>().isAllocated();
     }
 };
 
@@ -1975,7 +2221,7 @@ struct Cover_InputEvent : af::Scope<InputEvent> {
     static void run() {
         (void)af::val<InputEvent>().charInput(af::val<uint32_t>(), af::val<InputModifiers>(), af::val<bool>());
         (void)af::val<InputEvent>().charInput(af::val<const CharEventArgs>());
-        (void)af::val<InputEvent>().filesDropped(af::val<std::vector<std::string>>(), af::val<Vec2>());
+        (void)af::val<InputEvent>().filesDropped(af::val<std::vector<std::filesystem::path>>(), af::val<Vec2>());
         (void)af::val<InputEvent>().filesDropped(af::val<const DragDropEventArgs>());
         (void)af::val<InputEvent>().keyPressed(af::val<int>(), af::val<InputModifiers>(), af::val<bool>());
         (void)af::val<InputEvent>().keyPressed(af::val<const KeyEventArgs>());
@@ -2072,6 +2318,145 @@ struct Cover_KeyEventArgs : af::Scope<KeyEventArgs> {
     }
 };
 
+struct Cover_LayerNode : af::Scope<LayerNode> {
+    ~Cover_LayerNode(); // Never instantiated.
+    static void run() {
+        (void)af::val<LayerNode>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<LayerNode>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LayerNode>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<LayerNode>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LayerNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<LayerNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LayerNode>().cancelAllAsyncTimers();
+#endif
+        (void)af::val<LayerNode>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LayerNode>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<LayerNode>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<LayerNode>().cleanup();
+        (void)af::val<LayerNode>().destroy();
+        (void)af::val<LayerNode>().disableClear();
+        (void)af::val<LayerNode>().disableEvents();
+        (void)af::val<LayerNode>().draw();
+        (void)af::val<LayerNode>().enableClear();
+        (void)af::val<LayerNode>().enableEvents();
+        (void)af::val<LayerNode>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<LayerNode>().findHitNode(af::val<const Ray>());
+        (void)af::val<LayerNode>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<const LayerNode>().getBottom();
+        (void)af::val<const LayerNode>().getCameraContext();
+        (void)af::val<const LayerNode>().getChildCount();
+        (void)af::val<const LayerNode>().getChildIndex();
+        (void)af::val<const LayerNode>().getChildren();
+        (void)af::val<const LayerNode>().getClearColor();
+        (void)af::val<const LayerNode>().getDisplayName();
+        (void)af::val<const LayerNode>().getEuler();
+        (void)af::val<const LayerNode>().getEulerDeg();
+        (void)af::val<LayerNode>().getFbo();
+        (void)af::val<const LayerNode>().getFbo();
+        (void)af::val<const LayerNode>().getGlobalMatrix();
+        (void)af::val<const LayerNode>().getGlobalMatrixInverse();
+        (void)af::val<const LayerNode>().getGlobalPos();
+        (void)af::val<const LayerNode>().getHeight();
+        (void)af::val<const LayerNode>().getInstanceId();
+        (void)af::val<const LayerNode>().getLeft();
+        (void)af::val<const LayerNode>().getLocalMatrix();
+        (void)af::val<const LayerNode>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const LayerNode>().getModTypeNames();
+        (void)af::val<const LayerNode>().getMods();
+        (void)af::val<const LayerNode>().getMousePos();
+        (void)af::val<const LayerNode>().getMouseX();
+        (void)af::val<const LayerNode>().getMouseY();
+        (void)af::val<const LayerNode>().getName();
+        (void)af::val<const LayerNode>().getOpacity();
+        (void)af::val<const LayerNode>().getPMousePos();
+        (void)af::val<const LayerNode>().getPMouseX();
+        (void)af::val<const LayerNode>().getPMouseY();
+        (void)af::val<const LayerNode>().getParent();
+        (void)af::val<const LayerNode>().getPos();
+        (void)af::val<const LayerNode>().getQuaternion();
+        (void)af::val<const LayerNode>().getRight();
+        (void)af::val<const LayerNode>().getRot();
+        (void)af::val<const LayerNode>().getRotDeg();
+        (void)af::val<const LayerNode>().getScale();
+        (void)af::val<const LayerNode>().getScaleX();
+        (void)af::val<const LayerNode>().getScaleY();
+        (void)af::val<const LayerNode>().getScaleZ();
+        (void)af::val<const LayerNode>().getSize();
+        (void)af::val<const LayerNode>().getTop();
+        (void)af::val<const LayerNode>().getTypeName();
+        (void)af::val<const LayerNode>().getWidth();
+        (void)af::val<const LayerNode>().getX();
+        (void)af::val<const LayerNode>().getY();
+        (void)af::val<const LayerNode>().getZ();
+        (void)af::val<const LayerNode>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const LayerNode>().hasName();
+        (void)af::val<LayerNode>().hitTest(af::val<const Ray>(), af::val<float>());
+        (void)af::val<LayerNode>().hitTest(af::val<Vec2>());
+        (void)af::val<const LayerNode>().indexOfChild(af::val<const Node *>());
+        (void)af::val<LayerNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const LayerNode>().isActive();
+        (void)af::val<const LayerNode>().isClearEnabled();
+        (void)af::val<const LayerNode>().isClipping();
+        (void)af::val<const LayerNode>().isDead();
+        (void)af::val<const LayerNode>().isEventsEnabled();
+        (void)af::val<const LayerNode>().isMouseOver();
+        (void)af::val<const LayerNode>().isVisible();
+        (void)af::val<LayerNode>().localMatrixChanged;
+        (void)af::val<const LayerNode>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<LayerNode>().mouseDragged;
+        (void)af::val<LayerNode>().mousePressed;
+        (void)af::val<LayerNode>().mouseReleased;
+        (void)af::val<LayerNode>().mouseScrolled;
+        (void)af::val<LayerNode>().moveToBack();
+        (void)af::val<LayerNode>().moveToFront();
+        (void)af::val<LayerNode>().onChildAdded(af::val<Ptr>());
+        (void)af::val<LayerNode>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<LayerNode>().removeAllChildren();
+        (void)af::val<LayerNode>().removeChild(af::val<Ptr>());
+        (void)af::val<LayerNode>().setActive(af::val<bool>());
+        (void)af::val<LayerNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<LayerNode>().setClearColor(af::val<const Color>());
+        (void)af::val<LayerNode>().setClipping(af::val<bool>());
+        (void)af::val<LayerNode>().setEuler(af::val<const Vec3>());
+        (void)af::val<LayerNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LayerNode>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<LayerNode>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<LayerNode>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LayerNode>().setHeight(af::val<float>());
+        (void)af::val<LayerNode>().setName(af::val<const std::string>());
+        (void)af::val<LayerNode>().setOpacity(af::val<float>());
+        (void)af::val<LayerNode>().setPos(af::val<const Vec3>());
+        (void)af::val<LayerNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LayerNode>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<LayerNode>().setRect(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LayerNode>().setRot(af::val<float>());
+        (void)af::val<LayerNode>().setRotDeg(af::val<float>());
+        (void)af::val<LayerNode>().setScale(af::val<const Vec3>());
+        (void)af::val<LayerNode>().setScale(af::val<float>());
+        (void)af::val<LayerNode>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LayerNode>().setScaleX(af::val<float>());
+        (void)af::val<LayerNode>().setScaleY(af::val<float>());
+        (void)af::val<LayerNode>().setScaleZ(af::val<float>());
+        (void)af::val<LayerNode>().setSize(af::val<float>(), af::val<float>());
+        (void)af::val<LayerNode>().setSize(af::val<float>());
+        (void)af::val<LayerNode>().setSize(af::val<const Vec2>());
+        (void)af::val<LayerNode>().setVisible(af::val<bool>());
+        (void)af::val<LayerNode>().setWidth(af::val<float>());
+        (void)af::val<LayerNode>().setX(af::val<float>());
+        (void)af::val<LayerNode>().setY(af::val<float>());
+        (void)af::val<LayerNode>().setZ(af::val<float>());
+        (void)af::val<LayerNode>().setup();
+        (void)af::val<LayerNode>().update();
+    }
+};
+
 struct Cover_LayoutMod : af::Scope<LayoutMod> {
     ~Cover_LayoutMod(); // Never instantiated.
     static void run() {
@@ -2121,7 +2506,7 @@ struct Cover_Light : af::Scope<Light> {
         (void)af::val<const Light>().getLensShiftX();
         (void)af::val<const Light>().getLensShiftY();
         (void)af::val<const Light>().getLinearAttenuation();
-        (void)af::val<const Light>().getPosition();
+        (void)af::val<const Light>().getPos();
         (void)af::val<const Light>().getProjectionTexture();
         (void)af::val<const Light>().getProjectorAspect();
         (void)af::val<const Light>().getQuadraticAttenuation();
@@ -2295,6 +2680,8 @@ struct Cover_Material : af::Scope<Material> {
         (void)af::val<Material>().copper();
         (void)af::val<Material>().emerald();
         (void)af::val<Material>().fromPhong(af::val<const Color>(), af::val<const Color>(), af::val<float>(), af::val<const Color>());
+        (void)af::val<const Material>().getAlphaCutoff();
+        (void)af::val<const Material>().getAlphaMode();
         (void)af::val<const Material>().getAo();
         (void)af::val<const Material>().getBaseColor();
         (void)af::val<const Material>().getBaseColorTexture();
@@ -2316,6 +2703,8 @@ struct Cover_Material : af::Scope<Material> {
         (void)af::val<Material>().plastic(af::val<const Color>(), af::val<float>());
         (void)af::val<Material>().rubber(af::val<const Color>());
         (void)af::val<Material>().ruby();
+        (void)af::val<Material>().setAlphaCutoff(af::val<float>());
+        (void)af::val<Material>().setAlphaMode(af::val<AlphaMode>());
         (void)af::val<Material>().setAo(af::val<float>());
         (void)af::val<Material>().setBaseColor(af::val<const Color>());
         (void)af::val<Material>().setBaseColor(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
@@ -2405,6 +2794,7 @@ struct Cover_Mesh : af::Scope<Mesh> {
         (void)af::val<const Mesh>().hasTangents();
         (void)af::val<const Mesh>().hasTexCoords();
         (void)af::val<const Mesh>().hasValidTexCoords();
+        (void)af::val<const Mesh>().isValid();
         (void)af::val<const Mesh>().markGpuDirty();
         (void)af::val<Mesh>().rotateX(af::val<float>());
         (void)af::val<Mesh>().rotateY(af::val<float>());
@@ -2428,6 +2818,7 @@ struct Cover_MicInput : af::Scope<MicInput> {
         (void)MicInput();
         (void)af::val<MicInput>().close();
         (void)af::val<MicInput>().getBuffer(af::val<float *>(), af::val<size_t>());
+        (void)af::val<MicInput>().getBuffer(af::val<std::span<float>>());
         (void)af::val<const MicInput>().getDeviceName();
         (void)af::val<const MicInput>().getSampleRate();
         (void)af::val<const MicInput>().isConnected();
@@ -2590,9 +2981,11 @@ struct Cover_Node : af::Scope<Node> {
         (void)af::val<const Node>().getModByTypeName(af::val<const std::string>());
         (void)af::val<const Node>().getModTypeNames();
         (void)af::val<const Node>().getMods();
+        (void)af::val<const Node>().getMousePos();
         (void)af::val<const Node>().getMouseX();
         (void)af::val<const Node>().getMouseY();
         (void)af::val<const Node>().getName();
+        (void)af::val<const Node>().getPMousePos();
         (void)af::val<const Node>().getPMouseX();
         (void)af::val<const Node>().getPMouseY();
         (void)af::val<const Node>().getParent();
@@ -2663,6 +3056,16 @@ struct Cover_Node__HitResult : af::Scope<Node::HitResult> {
     }
 };
 
+struct Cover_ObservedClass : af::Scope<ObservedClass> {
+    ~Cover_ObservedClass(); // Never instantiated.
+    static void run() {
+        (void)af::val<ObservedClass>().bases;
+        (void)af::val<ObservedClass>().inheritanceAvailable;
+        (void)af::val<ObservedClass>().instances;
+        (void)af::val<ObservedClass>().type;
+    }
+};
+
 struct Cover_OccludedEventArgs : af::Scope<OccludedEventArgs> {
     ~Cover_OccludedEventArgs(); // Never instantiated.
     static void run() {
@@ -2680,6 +3083,39 @@ struct Cover_OnceGate : af::Scope<OnceGate> {
     }
 };
 
+struct Cover_OrbitMod : af::Scope<OrbitMod> {
+    ~Cover_OrbitMod(); // Never instantiated.
+    static void run() {
+        (void)af::val<OrbitMod>().disableMouseInput();
+        (void)af::val<OrbitMod>().enableMouseInput();
+        (void)af::val<const OrbitMod>().getAzimuth();
+        (void)af::val<const OrbitMod>().getDistance();
+        (void)af::val<const OrbitMod>().getDragModifier();
+        (void)af::val<const OrbitMod>().getElevation();
+        (void)af::val<const OrbitMod>().getOrbitMouseButton();
+        (void)af::val<OrbitMod>().getOwner();
+        (void)af::val<const OrbitMod>().getOwner();
+        (void)af::val<const OrbitMod>().getPanMouseButton();
+        (void)af::val<const OrbitMod>().getTarget();
+        (void)af::val<const OrbitMod>().getUpAxis();
+        (void)af::val<const OrbitMod>().isMouseInputEnabled();
+        (void)af::val<OrbitMod>().reset();
+        (void)af::val<OrbitMod>().setAzimuth(af::val<float>());
+        (void)af::val<OrbitMod>().setDistance(af::val<float>());
+        (void)af::val<OrbitMod>().setDragModifier(af::val<Modifier>());
+        (void)af::val<OrbitMod>().setElevation(af::val<float>());
+        (void)af::val<OrbitMod>().setOrbitMouseButton(af::val<MouseButton>());
+        (void)af::val<OrbitMod>().setPanMouseButton(af::val<MouseButton>());
+        (void)af::val<OrbitMod>().setPanSensitivity(af::val<float>());
+        (void)af::val<OrbitMod>().setSensitivity(af::val<float>());
+        (void)af::val<OrbitMod>().setTarget(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<OrbitMod>().setTarget(af::val<const Vec3>());
+        (void)af::val<OrbitMod>().setUpAxis(af::val<const Vec3>());
+        (void)af::val<OrbitMod>().setUpAxis(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<OrbitMod>().setZoomSensitivity(af::val<float>());
+    }
+};
+
 struct Cover_Path : af::Scope<Path> {
     ~Cover_Path(); // Never instantiated.
     static void run() {
@@ -2692,15 +3128,9 @@ struct Cover_Path : af::Scope<Path> {
         (void)af::val<Path>().addVertex(af::val<const Vec3>());
         (void)af::val<Path>().addVertices(af::val<const std::vector<Vec2>>());
         (void)af::val<Path>().addVertices(af::val<const std::vector<Vec3>>());
-        (void)af::val<Path>().arc(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
-        (void)af::val<Path>().arc(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
-        (void)af::val<Path>().arc(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<Path>().arc(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
         (void)af::val<Path>().arc(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
         (void)af::val<Path>().arc(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>());
-        (void)af::val<Path>().arcDeg(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
-        (void)af::val<Path>().arcDeg(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
-        (void)af::val<Path>().arcDeg(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<Path>().bezierTo(af::val<const Vec3>(), af::val<const Vec3>(), af::val<const Vec3>(), af::val<int>());
         (void)af::val<Path>().bezierTo(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<Path>().bezierTo(af::val<const Vec2>(), af::val<const Vec2>(), af::val<const Vec2>(), af::val<int>());
@@ -2713,6 +3143,12 @@ struct Cover_Path : af::Scope<Path> {
         (void)af::val<const Path>().draw();
         (void)af::val<const Path>().drawFill();
         (void)af::val<const Path>().drawStroke();
+        (void)af::val<Path>().ellipseArc(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
+        (void)af::val<Path>().ellipseArc(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+        (void)af::val<Path>().ellipseArc(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+        (void)af::val<Path>().ellipseArcDeg(af::val<const Vec3>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<bool>(), af::val<int>());
+        (void)af::val<Path>().ellipseArcDeg(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
+        (void)af::val<Path>().ellipseArcDeg(af::val<const Vec2>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<int>());
         (void)af::val<const Path>().empty();
         (void)af::val<const Path>().getBounds();
         (void)af::val<const Path>().getNumSubpaths();
@@ -2840,10 +3276,16 @@ struct Cover_Process : af::Scope<Process> {
         (void)Process();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<Process>().clearEnv();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<const Process>().getExitCode();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<const Process>().getKillOnDestroy();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<const Process>().getPid();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<const Process>().isRunning();
@@ -2858,10 +3300,16 @@ struct Cover_Process : af::Scope<Process> {
         (void)af::val<Process>().onLine;
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<Process>().setEnv(af::val<const std::string>(), af::val<const std::string>());
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<Process>().setKillOnDestroy(af::val<bool>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<Process>().startAsync(af::val<const std::vector<std::string>>(), af::val<const fs::path>());
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<Process>().unsetEnv(af::val<const std::string>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<Process>().waitForExit();
@@ -2892,6 +3340,87 @@ struct Cover_ProcessResult : af::Scope<ProcessResult> {
         (void)af::val<ProcessResult>().exitCode;
         (void)af::val<ProcessResult>().output;
         (void)af::val<ProcessResult>().started;
+    }
+};
+
+struct Cover_Profile : af::Scope<Profile> {
+    ~Cover_Profile(); // Never instantiated.
+    static void run() {
+        (void)af::val<Profile>().classes;
+        (void)af::val<Profile>().dropped;
+        (void)af::val<Profile>().edges;
+        (void)af::val<Profile>().frames;
+        (void)af::val<Profile>().functions;
+        (void)af::val<Profile>().nodes;
+        (void)af::val<Profile>().running;
+        (void)af::val<Profile>().sampleHz;
+        (void)af::val<Profile>().samples;
+        (void)af::val<Profile>().seconds;
+        (void)af::val<Profile>().threads;
+        (void)af::val<Profile>().truncated;
+        (void)af::val<Profile>().unattributed;
+        (void)af::val<Profile>().waitSamples;
+    }
+};
+
+struct Cover_ProfileClass : af::Scope<ProfileClass> {
+    ~Cover_ProfileClass(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileClass>().byPhase;
+        (void)af::val<ProfileClass>().instances;
+        (void)af::val<ProfileClass>().samples;
+        (void)af::val<ProfileClass>().type;
+    }
+};
+
+struct Cover_ProfileEdge : af::Scope<ProfileEdge> {
+    ~Cover_ProfileEdge(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileEdge>().callee;
+        (void)af::val<ProfileEdge>().calleeAddress;
+        (void)af::val<ProfileEdge>().calleeShort;
+        (void)af::val<ProfileEdge>().caller;
+        (void)af::val<ProfileEdge>().callerAddress;
+        (void)af::val<ProfileEdge>().callerShort;
+        (void)af::val<ProfileEdge>().samples;
+    }
+};
+
+struct Cover_ProfileFunction : af::Scope<ProfileFunction> {
+    ~Cover_ProfileFunction(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileFunction>().address;
+        (void)af::val<ProfileFunction>().module;
+        (void)af::val<ProfileFunction>().name;
+        (void)af::val<ProfileFunction>().own;
+        (void)af::val<ProfileFunction>().self;
+        (void)af::val<ProfileFunction>().shortName;
+        (void)af::val<ProfileFunction>().total;
+        (void)af::val<ProfileFunction>().wait;
+    }
+};
+
+struct Cover_ProfileNode : af::Scope<ProfileNode> {
+    ~Cover_ProfileNode(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileNode>().alive;
+        (void)af::val<ProfileNode>().byPhase;
+        (void)af::val<ProfileNode>().id;
+        (void)af::val<ProfileNode>().samples;
+        (void)af::val<ProfileNode>().type;
+    }
+};
+
+struct Cover_ProfileThread : af::Scope<ProfileThread> {
+    ~Cover_ProfileThread(); // Never instantiated.
+    static void run() {
+        (void)af::val<ProfileThread>().alive;
+        (void)af::val<ProfileThread>().cpuSeconds;
+        (void)af::val<ProfileThread>().entry;
+        (void)af::val<ProfileThread>().id;
+        (void)af::val<ProfileThread>().main;
+        (void)af::val<ProfileThread>().name;
+        (void)af::val<ProfileThread>().samples;
     }
 };
 
@@ -3032,9 +3561,11 @@ struct Cover_RectNode : af::Scope<RectNode> {
         (void)af::val<const RectNode>().getModByTypeName(af::val<const std::string>());
         (void)af::val<const RectNode>().getModTypeNames();
         (void)af::val<const RectNode>().getMods();
+        (void)af::val<const RectNode>().getMousePos();
         (void)af::val<const RectNode>().getMouseX();
         (void)af::val<const RectNode>().getMouseY();
         (void)af::val<const RectNode>().getName();
+        (void)af::val<const RectNode>().getPMousePos();
         (void)af::val<const RectNode>().getPMouseX();
         (void)af::val<const RectNode>().getPMouseY();
         (void)af::val<const RectNode>().getParent();
@@ -3136,8 +3667,15 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
 #endif
         (void)af::val<RectNodeButton>().cancelTimer(af::val<uint64_t>());
         (void)af::val<RectNodeButton>().cleanup();
+        (void)af::val<RectNodeButton>().clearFont();
+        (void)af::val<RectNodeButton>().clicked;
+        (void)af::val<RectNodeButton>().cornerRadius;
+        (void)af::val<RectNodeButton>().cornerType;
         (void)af::val<RectNodeButton>().destroy();
         (void)af::val<RectNodeButton>().disableEvents();
+        (void)af::val<RectNodeButton>().disabledColor;
+        (void)af::val<RectNodeButton>().doubleClickInterval;
+        (void)af::val<RectNodeButton>().doubleClicked;
         (void)af::val<RectNodeButton>().draw();
         (void)af::val<RectNodeButton>().enableEvents();
         (void)af::val<RectNodeButton>().findByInstanceId(af::val<uint64_t>());
@@ -3152,6 +3690,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<const RectNodeButton>().getDisplayName();
         (void)af::val<const RectNodeButton>().getEuler();
         (void)af::val<const RectNodeButton>().getEulerDeg();
+        (void)af::val<const RectNodeButton>().getFont();
         (void)af::val<const RectNodeButton>().getGlobalMatrix();
         (void)af::val<const RectNodeButton>().getGlobalMatrixInverse();
         (void)af::val<const RectNodeButton>().getGlobalPos();
@@ -3162,9 +3701,11 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<const RectNodeButton>().getModByTypeName(af::val<const std::string>());
         (void)af::val<const RectNodeButton>().getModTypeNames();
         (void)af::val<const RectNodeButton>().getMods();
+        (void)af::val<const RectNodeButton>().getMousePos();
         (void)af::val<const RectNodeButton>().getMouseX();
         (void)af::val<const RectNodeButton>().getMouseY();
         (void)af::val<const RectNodeButton>().getName();
+        (void)af::val<const RectNodeButton>().getPMousePos();
         (void)af::val<const RectNodeButton>().getPMouseX();
         (void)af::val<const RectNodeButton>().getPMouseY();
         (void)af::val<const RectNodeButton>().getParent();
@@ -3194,11 +3735,15 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<const RectNodeButton>().isActive();
         (void)af::val<const RectNodeButton>().isClipping();
         (void)af::val<const RectNodeButton>().isDead();
+        (void)af::val<const RectNodeButton>().isEnabled();
         (void)af::val<const RectNodeButton>().isEventsEnabled();
         (void)af::val<const RectNodeButton>().isMouseOver();
         (void)af::val<const RectNodeButton>().isPressed();
         (void)af::val<const RectNodeButton>().isVisible();
         (void)af::val<RectNodeButton>().label;
+        (void)af::val<RectNodeButton>().labelColor;
+        (void)af::val<RectNodeButton>().labelScale;
+        (void)af::val<RectNodeButton>().labelScreenFixed;
         (void)af::val<RectNodeButton>().localMatrixChanged;
         (void)af::val<const RectNodeButton>().localToGlobal(af::val<const Vec3>());
         (void)af::val<RectNodeButton>().mouseDragged;
@@ -3216,9 +3761,11 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<RectNodeButton>().setActive(af::val<bool>());
         (void)af::val<RectNodeButton>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
         (void)af::val<RectNodeButton>().setClipping(af::val<bool>());
+        (void)af::val<RectNodeButton>().setEnabled(af::val<bool>());
         (void)af::val<RectNodeButton>().setEuler(af::val<const Vec3>());
         (void)af::val<RectNodeButton>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<RectNodeButton>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<RectNodeButton>().setFont(af::val<const Font>());
         (void)af::val<RectNodeButton>().setGlobalPos(af::val<const Vec3>());
         (void)af::val<RectNodeButton>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<RectNodeButton>().setHeight(af::val<float>());
@@ -3244,6 +3791,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<RectNodeButton>().setY(af::val<float>());
         (void)af::val<RectNodeButton>().setZ(af::val<float>());
         (void)af::val<RectNodeButton>().setup();
+        (void)af::val<RectNodeButton>().superellipseN;
         (void)af::val<RectNodeButton>().update();
     }
 };
@@ -3290,6 +3838,7 @@ struct Cover_Runtime : af::Scope<Runtime> {
 struct Cover_RuntimeEvents : af::Scope<RuntimeEvents> {
     ~Cover_RuntimeEvents(); // Never instantiated.
     static void run() {
+        (void)af::val<RuntimeEvents>().appearanceChanged;
         (void)af::val<RuntimeEvents>().console;
         (void)af::val<RuntimeEvents>().deviceLost;
         (void)af::val<RuntimeEvents>().exitRequested;
@@ -3314,6 +3863,117 @@ struct Cover_SaveResult : af::Scope<SaveResult> {
         (void)af::val<SaveResult>().message;
         (void)af::val<const SaveResult>().ok();
         (void)af::val<SaveResult>().success();
+    }
+};
+
+struct Cover_Scene3D : af::Scope<Scene3D> {
+    ~Cover_Scene3D(); // Never instantiated.
+    static void run() {
+        (void)af::val<Scene3D>().addCamera(af::val<std::shared_ptr<CameraNode>>());
+        (void)af::val<Scene3D>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<Scene3D>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<Scene3D>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<Scene3D>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().cancelAllAsyncTimers();
+#endif
+        (void)af::val<Scene3D>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Scene3D>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<Scene3D>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<Scene3D>().cleanup();
+        (void)af::val<Scene3D>().destroy();
+        (void)af::val<Scene3D>().disableEvents();
+        (void)af::val<Scene3D>().draw();
+        (void)af::val<Scene3D>().enableEvents();
+        (void)af::val<Scene3D>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<Scene3D>().findHitNode(af::val<const Ray>());
+        (void)af::val<Scene3D>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<const Scene3D>().getCameraContext();
+        (void)af::val<const Scene3D>().getChildCount();
+        (void)af::val<const Scene3D>().getChildIndex();
+        (void)af::val<const Scene3D>().getChildren();
+        (void)af::val<const Scene3D>().getDisplayName();
+        (void)af::val<const Scene3D>().getEuler();
+        (void)af::val<const Scene3D>().getEulerDeg();
+        (void)af::val<const Scene3D>().getGlobalMatrix();
+        (void)af::val<const Scene3D>().getGlobalMatrixInverse();
+        (void)af::val<const Scene3D>().getGlobalPos();
+        (void)af::val<const Scene3D>().getInstanceId();
+        (void)af::val<const Scene3D>().getLocalMatrix();
+        (void)af::val<const Scene3D>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const Scene3D>().getModTypeNames();
+        (void)af::val<const Scene3D>().getMods();
+        (void)af::val<const Scene3D>().getMousePos();
+        (void)af::val<const Scene3D>().getMouseX();
+        (void)af::val<const Scene3D>().getMouseY();
+        (void)af::val<const Scene3D>().getName();
+        (void)af::val<const Scene3D>().getPMousePos();
+        (void)af::val<const Scene3D>().getPMouseX();
+        (void)af::val<const Scene3D>().getPMouseY();
+        (void)af::val<const Scene3D>().getParent();
+        (void)af::val<const Scene3D>().getPos();
+        (void)af::val<const Scene3D>().getQuaternion();
+        (void)af::val<const Scene3D>().getRot();
+        (void)af::val<const Scene3D>().getRotDeg();
+        (void)af::val<const Scene3D>().getScale();
+        (void)af::val<const Scene3D>().getScaleX();
+        (void)af::val<const Scene3D>().getScaleY();
+        (void)af::val<const Scene3D>().getScaleZ();
+        (void)af::val<const Scene3D>().getTypeName();
+        (void)af::val<const Scene3D>().getX();
+        (void)af::val<const Scene3D>().getY();
+        (void)af::val<const Scene3D>().getZ();
+        (void)af::val<const Scene3D>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const Scene3D>().hasName();
+        (void)af::val<const Scene3D>().indexOfChild(af::val<const Node *>());
+        (void)af::val<Scene3D>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const Scene3D>().isActive();
+        (void)af::val<const Scene3D>().isDead();
+        (void)af::val<const Scene3D>().isEventsEnabled();
+        (void)af::val<const Scene3D>().isMouseOver();
+        (void)af::val<const Scene3D>().isVisible();
+        (void)af::val<Scene3D>().localMatrixChanged;
+        (void)af::val<const Scene3D>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<Scene3D>().moveToBack();
+        (void)af::val<Scene3D>().moveToFront();
+        (void)af::val<Scene3D>().onChildAdded(af::val<Ptr>());
+        (void)af::val<Scene3D>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<Scene3D>().removeAllChildren();
+        (void)af::val<Scene3D>().removeCamera(af::val<std::shared_ptr<CameraNode>>());
+        (void)af::val<Scene3D>().removeChild(af::val<Ptr>());
+        (void)af::val<Scene3D>().setActive(af::val<bool>());
+        (void)af::val<Scene3D>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<Scene3D>().setEuler(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setName(af::val<const std::string>());
+        (void)af::val<Scene3D>().setPos(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<Scene3D>().setRot(af::val<float>());
+        (void)af::val<Scene3D>().setRotDeg(af::val<float>());
+        (void)af::val<Scene3D>().setScale(af::val<const Vec3>());
+        (void)af::val<Scene3D>().setScale(af::val<float>());
+        (void)af::val<Scene3D>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<Scene3D>().setScaleX(af::val<float>());
+        (void)af::val<Scene3D>().setScaleY(af::val<float>());
+        (void)af::val<Scene3D>().setScaleZ(af::val<float>());
+        (void)af::val<Scene3D>().setVisible(af::val<bool>());
+        (void)af::val<Scene3D>().setX(af::val<float>());
+        (void)af::val<Scene3D>().setY(af::val<float>());
+        (void)af::val<Scene3D>().setZ(af::val<float>());
+        (void)af::val<Scene3D>().setup();
+        (void)af::val<Scene3D>().update();
     }
 };
 
@@ -3409,10 +4069,12 @@ struct Cover_ScrollBar : af::Scope<ScrollBar> {
         (void)af::val<const ScrollBar>().getModByTypeName(af::val<const std::string>());
         (void)af::val<const ScrollBar>().getModTypeNames();
         (void)af::val<const ScrollBar>().getMods();
+        (void)af::val<const ScrollBar>().getMousePos();
         (void)af::val<const ScrollBar>().getMouseX();
         (void)af::val<const ScrollBar>().getMouseY();
         (void)af::val<const ScrollBar>().getName();
         (void)af::val<const ScrollBar>().getOffset();
+        (void)af::val<const ScrollBar>().getPMousePos();
         (void)af::val<const ScrollBar>().getPMouseX();
         (void)af::val<const ScrollBar>().getPMouseY();
         (void)af::val<const ScrollBar>().getParent();
@@ -3548,9 +4210,11 @@ struct Cover_ScrollContainer : af::Scope<ScrollContainer> {
         (void)af::val<const ScrollContainer>().getModByTypeName(af::val<const std::string>());
         (void)af::val<const ScrollContainer>().getModTypeNames();
         (void)af::val<const ScrollContainer>().getMods();
+        (void)af::val<const ScrollContainer>().getMousePos();
         (void)af::val<const ScrollContainer>().getMouseX();
         (void)af::val<const ScrollContainer>().getMouseY();
         (void)af::val<const ScrollContainer>().getName();
+        (void)af::val<const ScrollContainer>().getPMousePos();
         (void)af::val<const ScrollContainer>().getPMouseX();
         (void)af::val<const ScrollContainer>().getPMouseY();
         (void)af::val<const ScrollContainer>().getParent();
@@ -3758,13 +4422,18 @@ struct Cover_Shader : af::Scope<Shader> {
         (void)Shader();
         (void)af::val<Shader>().begin();
         (void)af::val<Shader>().clear();
+        (void)af::val<Shader>().clearBlendMode();
         (void)af::val<Shader>().drawVertices(af::val<int>(), af::val<int>());
+        (void)af::val<Shader>().drawVertices(af::val<const IndexBuffer>(), af::val<int>());
         (void)af::val<Shader>().end();
         (void)af::val<const Shader>().isLoaded();
         (void)af::val<Shader>().load(af::val<const sg_shader_desc *(*)(sg_backend)>());
         (void)af::val<Shader>().scoped();
+        (void)af::val<Shader>().setBlendDesc(af::val<const BlendDesc>());
+        (void)af::val<Shader>().setBlendMode(af::val<BlendMode>());
         (void)af::val<Shader>().setStorageBuffer(af::val<int>(), af::val<const StorageBuffer>());
         (void)af::val<Shader>().setTexture(af::val<int>(), af::val<sg_image>(), af::val<sg_sampler>());
+        (void)af::val<Shader>().setTexture(af::val<int>(), af::val<const Texture>());
         (void)af::val<Shader>().setTexture(af::val<int>(), af::val<sg_view>(), af::val<sg_sampler>());
         (void)af::val<Shader>().setUniform(af::val<int>(), af::val<float>());
         (void)af::val<Shader>().setUniform(af::val<int>(), af::val<const Vec2>());
@@ -3803,10 +4472,11 @@ struct Cover_Sound : af::Scope<Sound> {
         (void)af::val<Sound>().clearChannelMap();
         (void)af::val<const Sound>().getChannelGains();
         (void)af::val<const Sound>().getChannelMap();
+        (void)af::val<const Sound>().getCurrentTime();
         (void)af::val<const Sound>().getDuration();
         (void)af::val<const Sound>().getMixMode();
         (void)af::val<const Sound>().getPan();
-        (void)af::val<const Sound>().getPosition();
+        (void)af::val<const Sound>().getPos();
         (void)af::val<const Sound>().getSpeed();
         (void)af::val<const Sound>().getVolume();
         (void)af::val<const Sound>().isLoaded();
@@ -3827,10 +4497,11 @@ struct Cover_Sound : af::Scope<Sound> {
         (void)af::val<Sound>().setChannelGains(af::val<const std::vector<float>>());
         (void)af::val<Sound>().setChannelMap(af::val<const std::vector<int>>());
         (void)af::val<Sound>().setChannelMap(af::val<std::vector<std::vector<int>>>());
+        (void)af::val<Sound>().setCurrentTime(af::val<float>());
         (void)af::val<Sound>().setLoop(af::val<bool>());
         (void)af::val<Sound>().setMixMode(af::val<MixMode>());
         (void)af::val<Sound>().setPan(af::val<float>());
-        (void)af::val<Sound>().setPosition(af::val<float>());
+        (void)af::val<Sound>().setPos(af::val<float>());
         (void)af::val<Sound>().setSpeed(af::val<float>());
         (void)af::val<Sound>().setVolume(af::val<float>());
         (void)af::val<Sound>().stop();
@@ -3863,17 +4534,22 @@ struct Cover_SoundBuffer : af::Scope<SoundBuffer> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadAacFromMemory(af::val<std::span<const uint8_t>>());
 #endif
         (void)af::val<SoundBuffer>().loadAsync(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlac(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadFlacFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadMp3(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadMp3FromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadOgg(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadOggFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().loadPcmFromMemory(af::val<const void *>(), af::val<size_t>(), af::val<int>(), af::val<int>(), af::val<int>(), af::val<bool>());
         (void)af::val<SoundBuffer>().loadWav(af::val<const fs::path>());
         (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<const void *>(), af::val<size_t>());
+        (void)af::val<SoundBuffer>().loadWavFromMemory(af::val<std::span<const uint8_t>>());
         (void)af::val<SoundBuffer>().mixFrom(af::val<const SoundBuffer>(), af::val<size_t>(), af::val<float>());
         (void)af::val<SoundBuffer>().numSamples;
         (void)af::val<SoundBuffer>().onLoad;
@@ -3954,9 +4630,11 @@ struct Cover_StrokeMesh : af::Scope<StrokeMesh> {
         (void)af::val<StrokeMesh>().getMesh();
         (void)af::val<StrokeMesh>().getPolylines();
         (void)af::val<StrokeMesh>().setCapType(af::val<CapType>());
+        (void)af::val<StrokeMesh>().setCapType(af::val<StrokeCap>());
         (void)af::val<StrokeMesh>().setClosed(af::val<bool>());
         (void)af::val<StrokeMesh>().setColor(af::val<const Color>());
         (void)af::val<StrokeMesh>().setJoinType(af::val<JoinType>());
+        (void)af::val<StrokeMesh>().setJoinType(af::val<StrokeJoin>());
         (void)af::val<StrokeMesh>().setMiterLimit(af::val<float>());
         (void)af::val<StrokeMesh>().setShape(af::val<const Path>());
         (void)af::val<StrokeMesh>().setWidth(af::val<float>());
@@ -4262,6 +4940,7 @@ struct Cover_Texture : af::Scope<Texture> {
         (void)af::val<const Texture>().isCompressed();
         (void)af::val<const Texture>().isCubemap();
         (void)af::val<const Texture>().isPremultipliedAlpha();
+        (void)af::val<const Texture>().lifetimeToken();
         (void)af::val<Texture>().loadCubemapData(af::val<const void *const *>(), af::val<size_t>());
         (void)af::val<Texture>().loadData(af::val<const Pixels>());
         (void)af::val<Texture>().loadData(af::val<const void *>(), af::val<int>(), af::val<int>(), af::val<int>());
@@ -4278,6 +4957,146 @@ struct Cover_Texture : af::Scope<Texture> {
     }
 };
 
+struct Cover_TextureNode : af::Scope<TextureNode> {
+    ~Cover_TextureNode(); // Never instantiated.
+    static void run() {
+        (void)TextureNode(af::val<const HasTexture>());
+        (void)TextureNode(af::val<const Texture>());
+        (void)af::val<TextureNode>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<TextureNode>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<TextureNode>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<TextureNode>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<TextureNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<TextureNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<TextureNode>().cancelAllAsyncTimers();
+#endif
+        (void)af::val<TextureNode>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<TextureNode>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<TextureNode>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<TextureNode>().cleanup();
+        (void)af::val<TextureNode>().destroy();
+        (void)af::val<TextureNode>().disableEvents();
+        (void)af::val<TextureNode>().draw();
+        (void)af::val<TextureNode>().enableEvents();
+        (void)af::val<TextureNode>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<TextureNode>().findHitNode(af::val<const Ray>());
+        (void)af::val<TextureNode>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().findHitNodeRecursive(af::val<internal::PickRaySource>(), af::val<const CameraContext *>(), af::val<Ray>(), af::val<const Mat4>());
+        (void)af::val<const TextureNode>().getBottom();
+        (void)af::val<const TextureNode>().getCameraContext();
+        (void)af::val<const TextureNode>().getChildCount();
+        (void)af::val<const TextureNode>().getChildIndex();
+        (void)af::val<const TextureNode>().getChildren();
+        (void)af::val<const TextureNode>().getDisplayName();
+        (void)af::val<const TextureNode>().getEuler();
+        (void)af::val<const TextureNode>().getEulerDeg();
+        (void)af::val<const TextureNode>().getFitMode();
+        (void)af::val<const TextureNode>().getGlobalMatrix();
+        (void)af::val<const TextureNode>().getGlobalMatrixInverse();
+        (void)af::val<const TextureNode>().getGlobalPos();
+        (void)af::val<const TextureNode>().getHeight();
+        (void)af::val<const TextureNode>().getInstanceId();
+        (void)af::val<const TextureNode>().getLeft();
+        (void)af::val<const TextureNode>().getLocalMatrix();
+        (void)af::val<const TextureNode>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const TextureNode>().getModTypeNames();
+        (void)af::val<const TextureNode>().getMods();
+        (void)af::val<const TextureNode>().getMousePos();
+        (void)af::val<const TextureNode>().getMouseX();
+        (void)af::val<const TextureNode>().getMouseY();
+        (void)af::val<const TextureNode>().getName();
+        (void)af::val<const TextureNode>().getPMousePos();
+        (void)af::val<const TextureNode>().getPMouseX();
+        (void)af::val<const TextureNode>().getPMouseY();
+        (void)af::val<const TextureNode>().getParent();
+        (void)af::val<const TextureNode>().getPos();
+        (void)af::val<const TextureNode>().getQuaternion();
+        (void)af::val<const TextureNode>().getRight();
+        (void)af::val<const TextureNode>().getRot();
+        (void)af::val<const TextureNode>().getRotDeg();
+        (void)af::val<const TextureNode>().getScale();
+        (void)af::val<const TextureNode>().getScaleX();
+        (void)af::val<const TextureNode>().getScaleY();
+        (void)af::val<const TextureNode>().getScaleZ();
+        (void)af::val<const TextureNode>().getSize();
+        (void)af::val<const TextureNode>().getTop();
+        (void)af::val<const TextureNode>().getTypeName();
+        (void)af::val<const TextureNode>().getWidth();
+        (void)af::val<const TextureNode>().getX();
+        (void)af::val<const TextureNode>().getY();
+        (void)af::val<const TextureNode>().getZ();
+        (void)af::val<const TextureNode>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const TextureNode>().hasName();
+        (void)af::val<TextureNode>().hitTest(af::val<const Ray>(), af::val<float>());
+        (void)af::val<TextureNode>().hitTest(af::val<Vec2>());
+        (void)af::val<const TextureNode>().indexOfChild(af::val<const Node *>());
+        (void)af::val<TextureNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const TextureNode>().isActive();
+        (void)af::val<const TextureNode>().isClipping();
+        (void)af::val<const TextureNode>().isDead();
+        (void)af::val<const TextureNode>().isEventsEnabled();
+        (void)af::val<const TextureNode>().isMouseOver();
+        (void)af::val<const TextureNode>().isVisible();
+        (void)af::val<TextureNode>().localMatrixChanged;
+        (void)af::val<const TextureNode>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<const TextureNode>().localToTexture(af::val<const Vec2>(), af::val<Vec2>());
+        (void)af::val<TextureNode>().mouseDragged;
+        (void)af::val<TextureNode>().mousePressed;
+        (void)af::val<TextureNode>().mouseReleased;
+        (void)af::val<TextureNode>().mouseScrolled;
+        (void)af::val<TextureNode>().moveToBack();
+        (void)af::val<TextureNode>().moveToFront();
+        (void)af::val<TextureNode>().onChildAdded(af::val<Ptr>());
+        (void)af::val<TextureNode>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<TextureNode>().removeAllChildren();
+        (void)af::val<TextureNode>().removeChild(af::val<Ptr>());
+        (void)af::val<TextureNode>().resetSubsection();
+        (void)af::val<TextureNode>().setActive(af::val<bool>());
+        (void)af::val<TextureNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<TextureNode>().setClipping(af::val<bool>());
+        (void)af::val<TextureNode>().setEuler(af::val<const Vec3>());
+        (void)af::val<TextureNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<TextureNode>().setFitMode(af::val<FitMode>());
+        (void)af::val<TextureNode>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<TextureNode>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().setHeight(af::val<float>());
+        (void)af::val<TextureNode>().setName(af::val<const std::string>());
+        (void)af::val<TextureNode>().setPos(af::val<const Vec3>());
+        (void)af::val<TextureNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<TextureNode>().setRect(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().setRot(af::val<float>());
+        (void)af::val<TextureNode>().setRotDeg(af::val<float>());
+        (void)af::val<TextureNode>().setScale(af::val<const Vec3>());
+        (void)af::val<TextureNode>().setScale(af::val<float>());
+        (void)af::val<TextureNode>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().setScaleX(af::val<float>());
+        (void)af::val<TextureNode>().setScaleY(af::val<float>());
+        (void)af::val<TextureNode>().setScaleZ(af::val<float>());
+        (void)af::val<TextureNode>().setSize(af::val<float>(), af::val<float>());
+        (void)af::val<TextureNode>().setSize(af::val<float>());
+        (void)af::val<TextureNode>().setSize(af::val<const Vec2>());
+        (void)af::val<TextureNode>().setSource(af::val<const HasTexture>());
+        (void)af::val<TextureNode>().setSource(af::val<const Texture>());
+        (void)af::val<TextureNode>().setSubsection(af::val<const Rect>());
+        (void)af::val<TextureNode>().setVisible(af::val<bool>());
+        (void)af::val<TextureNode>().setWidth(af::val<float>());
+        (void)af::val<TextureNode>().setX(af::val<float>());
+        (void)af::val<TextureNode>().setY(af::val<float>());
+        (void)af::val<TextureNode>().setZ(af::val<float>());
+        (void)af::val<TextureNode>().setup();
+        (void)af::val<TextureNode>().update();
+    }
+};
+
 struct Cover_Thread : af::Scope<Thread> {
     ~Cover_Thread(); // Never instantiated.
     static void run() {
@@ -4288,10 +5107,16 @@ struct Cover_Thread : af::Scope<Thread> {
         (void)af::val<const Thread>().getThreadId();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<const Thread>().getThreadName();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Thread>().isCurrentThreadTheMainThread();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const Thread>().isThreadRunning();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<Thread>().setThreadName(af::val<const std::string>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Thread>().sleep(af::val<unsigned long>());
@@ -4317,7 +5142,6 @@ struct Cover_TouchEventArgs : af::Scope<TouchEventArgs> {
         (void)af::val<TouchEventArgs>().cancelled;
         (void)af::val<const TouchEventArgs>().id();
         (void)af::val<TouchEventArgs>().injected;
-        (void)af::val<TouchEventArgs>().numTouches;
         (void)af::val<TouchEventArgs>().sourceTag;
         (void)af::val<TouchEventArgs>().touches;
         (void)af::val<const TouchEventArgs>().x();
@@ -4492,7 +5316,10 @@ struct Cover_UdpSocket : af::Scope<UdpSocket> {
         (void)af::val<UdpSocket>().setReceiveBufferSize(af::val<int>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
-        (void)af::val<UdpSocket>().setReceiveTimeout(af::val<int>());
+        (void)af::val<UdpSocket>().setReceiveTimeoutMs(af::val<int>());
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<UdpSocket>().setReceiveTimeoutSec(af::val<float>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<UdpSocket>().setReuseAddress(af::val<bool>());
@@ -4722,7 +5549,6 @@ struct Cover_VideoGrabber : af::Scope<VideoGrabber> {
         (void)af::val<const VideoGrabber>().getMinFilter();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
-        (void)af::val<VideoGrabber>().getPixels();
         (void)af::val<const VideoGrabber>().getPixels();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
@@ -4758,6 +5584,9 @@ struct Cover_VideoGrabber : af::Scope<VideoGrabber> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<const VideoGrabber>().isVerbose();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
+        (void)af::val<const VideoGrabber>().lifetimeToken();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<VideoGrabber>().listDevices();
@@ -4830,6 +5659,9 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<const VideoPlayer>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const VideoPlayer>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
+        (void)af::val<const VideoPlayer>().extractAudioData();
+#endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<VideoPlayer>().extractFrame(af::val<const fs::path>(), af::val<Pixels>(), af::val<float>(), af::val<float *>());
         (void)af::val<const VideoPlayer>().extractFrame(af::val<Pixels>(), af::val<float>(), af::val<float *>());
@@ -4850,9 +5682,6 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayer>().getAudioCodec();
-#endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
-        (void)af::val<const VideoPlayer>().getAudioData();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayer>().getAudioSampleRate();
@@ -4900,7 +5729,6 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<const VideoPlayer>().getPath();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
-        (void)af::val<VideoPlayer>().getPixels();
         (void)af::val<const VideoPlayer>().getPixels();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
@@ -4910,7 +5738,7 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<VideoPlayer>().getPixelsY();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
-        (void)af::val<const VideoPlayer>().getPosition();
+        (void)af::val<const VideoPlayer>().getPos();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<const VideoPlayer>().getResyncThreshold();
@@ -4986,6 +5814,9 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<const VideoPlayer>().isUsingHwAccel();
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
+        (void)af::val<const VideoPlayer>().lifetimeToken();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<VideoPlayer>().load(af::val<const fs::path>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
@@ -5046,7 +5877,7 @@ struct Cover_VideoPlayer : af::Scope<VideoPlayer> {
         (void)af::val<VideoPlayer>().setPaused(af::val<bool>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
-        (void)af::val<VideoPlayer>().setPosition(af::val<float>());
+        (void)af::val<VideoPlayer>().setPos(af::val<float>());
 #endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
         (void)af::val<VideoPlayer>().setResyncThreshold(af::val<float>());
@@ -5087,10 +5918,10 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<VideoPlayerBase>().close();
         (void)af::val<const VideoPlayerBase>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const VideoPlayerBase>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<const VideoPlayerBase>().extractAudioData();
         (void)af::val<VideoPlayerBase>().firstFrame();
         (void)af::val<const VideoPlayerBase>().getAudioChannels();
         (void)af::val<const VideoPlayerBase>().getAudioCodec();
-        (void)af::val<const VideoPlayerBase>().getAudioData();
         (void)af::val<const VideoPlayerBase>().getAudioSampleRate();
         (void)af::val<const VideoPlayerBase>().getCurrentFrame();
         (void)af::val<const VideoPlayerBase>().getCurrentTime();
@@ -5102,9 +5933,8 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<const VideoPlayerBase>().getMagFilter();
         (void)af::val<const VideoPlayerBase>().getMinFilter();
         (void)af::val<const VideoPlayerBase>().getPan();
-        (void)af::val<VideoPlayerBase>().getPixels();
         (void)af::val<const VideoPlayerBase>().getPixels();
-        (void)af::val<const VideoPlayerBase>().getPosition();
+        (void)af::val<const VideoPlayerBase>().getPos();
         (void)af::val<const VideoPlayerBase>().getResyncThreshold();
         (void)af::val<const VideoPlayerBase>().getSpeed();
         (void)af::val<VideoPlayerBase>().getTexture();
@@ -5125,6 +5955,7 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<const VideoPlayerBase>().isPlaying();
         (void)af::val<const VideoPlayerBase>().isReady();
         (void)af::val<const VideoPlayerBase>().isUsingHwAccel();
+        (void)af::val<const VideoPlayerBase>().lifetimeToken();
         (void)af::val<VideoPlayerBase>().load(af::val<const fs::path>());
         (void)af::val<VideoPlayerBase>().nextFrame();
         (void)af::val<VideoPlayerBase>().onError;
@@ -5139,7 +5970,7 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<VideoPlayerBase>().setMinFilter(af::val<TextureFilter>());
         (void)af::val<VideoPlayerBase>().setPan(af::val<float>());
         (void)af::val<VideoPlayerBase>().setPaused(af::val<bool>());
-        (void)af::val<VideoPlayerBase>().setPosition(af::val<float>());
+        (void)af::val<VideoPlayerBase>().setPos(af::val<float>());
         (void)af::val<VideoPlayerBase>().setResyncThreshold(af::val<float>());
         (void)af::val<VideoPlayerBase>().setSpeed(af::val<float>());
         (void)af::val<VideoPlayerBase>().setVolume(af::val<float>());
@@ -5224,6 +6055,136 @@ struct Cover_VideoWriter : af::Scope<VideoWriter> {
     }
 };
 
+struct Cover_ViewportNode : af::Scope<ViewportNode> {
+    ~Cover_ViewportNode(); // Never instantiated.
+    static void run() {
+        (void)af::val<ViewportNode>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<ViewportNode>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<ViewportNode>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<ViewportNode>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<ViewportNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<ViewportNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<ViewportNode>().cancelAllAsyncTimers();
+#endif
+        (void)af::val<ViewportNode>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<ViewportNode>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<ViewportNode>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<ViewportNode>().cleanup();
+        (void)af::val<ViewportNode>().destroy();
+        (void)af::val<ViewportNode>().disableEvents();
+        (void)af::val<ViewportNode>().draw();
+        (void)af::val<ViewportNode>().enableEvents();
+        (void)af::val<ViewportNode>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<ViewportNode>().findHitNode(af::val<const Ray>());
+        (void)af::val<ViewportNode>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<const ViewportNode>().getBottom();
+        (void)af::val<const ViewportNode>().getCameraContext();
+        (void)af::val<const ViewportNode>().getChildCount();
+        (void)af::val<const ViewportNode>().getChildIndex();
+        (void)af::val<const ViewportNode>().getChildren();
+        (void)af::val<const ViewportNode>().getDisplayName();
+        (void)af::val<const ViewportNode>().getEuler();
+        (void)af::val<const ViewportNode>().getEulerDeg();
+        (void)af::val<const ViewportNode>().getGlobalMatrix();
+        (void)af::val<const ViewportNode>().getGlobalMatrixInverse();
+        (void)af::val<const ViewportNode>().getGlobalPos();
+        (void)af::val<const ViewportNode>().getHeight();
+        (void)af::val<const ViewportNode>().getInstanceId();
+        (void)af::val<const ViewportNode>().getLeft();
+        (void)af::val<const ViewportNode>().getLocalMatrix();
+        (void)af::val<const ViewportNode>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const ViewportNode>().getModTypeNames();
+        (void)af::val<const ViewportNode>().getMods();
+        (void)af::val<const ViewportNode>().getMousePos();
+        (void)af::val<const ViewportNode>().getMouseX();
+        (void)af::val<const ViewportNode>().getMouseY();
+        (void)af::val<const ViewportNode>().getName();
+        (void)af::val<const ViewportNode>().getPMousePos();
+        (void)af::val<const ViewportNode>().getPMouseX();
+        (void)af::val<const ViewportNode>().getPMouseY();
+        (void)af::val<const ViewportNode>().getParent();
+        (void)af::val<const ViewportNode>().getPos();
+        (void)af::val<const ViewportNode>().getQuaternion();
+        (void)af::val<const ViewportNode>().getRight();
+        (void)af::val<const ViewportNode>().getRot();
+        (void)af::val<const ViewportNode>().getRotDeg();
+        (void)af::val<const ViewportNode>().getScale();
+        (void)af::val<const ViewportNode>().getScaleX();
+        (void)af::val<const ViewportNode>().getScaleY();
+        (void)af::val<const ViewportNode>().getScaleZ();
+        (void)af::val<const ViewportNode>().getSize();
+        (void)af::val<const ViewportNode>().getTop();
+        (void)af::val<const ViewportNode>().getTypeName();
+        (void)af::val<const ViewportNode>().getWidth();
+        (void)af::val<const ViewportNode>().getX();
+        (void)af::val<const ViewportNode>().getY();
+        (void)af::val<const ViewportNode>().getZ();
+        (void)af::val<const ViewportNode>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const ViewportNode>().hasName();
+        (void)af::val<ViewportNode>().hitTest(af::val<const Ray>(), af::val<float>());
+        (void)af::val<ViewportNode>().hitTest(af::val<Vec2>());
+        (void)af::val<const ViewportNode>().indexOfChild(af::val<const Node *>());
+        (void)af::val<ViewportNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const ViewportNode>().isActive();
+        (void)af::val<const ViewportNode>().isClipping();
+        (void)af::val<const ViewportNode>().isDead();
+        (void)af::val<const ViewportNode>().isEventsEnabled();
+        (void)af::val<const ViewportNode>().isMouseOver();
+        (void)af::val<const ViewportNode>().isVisible();
+        (void)af::val<ViewportNode>().localMatrixChanged;
+        (void)af::val<const ViewportNode>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<ViewportNode>().mouseDragged;
+        (void)af::val<ViewportNode>().mousePressed;
+        (void)af::val<ViewportNode>().mouseReleased;
+        (void)af::val<ViewportNode>().mouseScrolled;
+        (void)af::val<ViewportNode>().moveToBack();
+        (void)af::val<ViewportNode>().moveToFront();
+        (void)af::val<ViewportNode>().onChildAdded(af::val<Ptr>());
+        (void)af::val<ViewportNode>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<ViewportNode>().removeAllChildren();
+        (void)af::val<ViewportNode>().removeChild(af::val<Ptr>());
+        (void)af::val<ViewportNode>().setActive(af::val<bool>());
+        (void)af::val<ViewportNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<ViewportNode>().setClipping(af::val<bool>());
+        (void)af::val<ViewportNode>().setEuler(af::val<const Vec3>());
+        (void)af::val<ViewportNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<ViewportNode>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<ViewportNode>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<ViewportNode>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<ViewportNode>().setHeight(af::val<float>());
+        (void)af::val<ViewportNode>().setName(af::val<const std::string>());
+        (void)af::val<ViewportNode>().setPos(af::val<const Vec3>());
+        (void)af::val<ViewportNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<ViewportNode>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<ViewportNode>().setRect(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<ViewportNode>().setRot(af::val<float>());
+        (void)af::val<ViewportNode>().setRotDeg(af::val<float>());
+        (void)af::val<ViewportNode>().setScale(af::val<const Vec3>());
+        (void)af::val<ViewportNode>().setScale(af::val<float>());
+        (void)af::val<ViewportNode>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<ViewportNode>().setScaleX(af::val<float>());
+        (void)af::val<ViewportNode>().setScaleY(af::val<float>());
+        (void)af::val<ViewportNode>().setScaleZ(af::val<float>());
+        (void)af::val<ViewportNode>().setSize(af::val<float>(), af::val<float>());
+        (void)af::val<ViewportNode>().setSize(af::val<float>());
+        (void)af::val<ViewportNode>().setSize(af::val<const Vec2>());
+        (void)af::val<ViewportNode>().setVisible(af::val<bool>());
+        (void)af::val<ViewportNode>().setWidth(af::val<float>());
+        (void)af::val<ViewportNode>().setX(af::val<float>());
+        (void)af::val<ViewportNode>().setY(af::val<float>());
+        (void)af::val<ViewportNode>().setZ(af::val<float>());
+        (void)af::val<ViewportNode>().setup();
+        (void)af::val<ViewportNode>().update();
+    }
+};
+
 struct Cover_Window : af::Scope<Window> {
     ~Cover_Window(); // Never instantiated.
     static void run() {
@@ -5233,11 +6194,13 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<Window>().destroyApp();
         (void)af::val<Window>().events();
         (void)af::val<const Window>().getApp();
+        (void)af::val<const Window>().getAppearance();
         (void)af::val<const Window>().getFps();
         (void)af::val<const Window>().getHeight();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-        (void)af::val<const Window>().getPosition();
+        (void)af::val<const Window>().getPos();
 #endif
+        (void)af::val<const Window>().getTargetFps();
         (void)af::val<const Window>().getTitle();
         (void)af::val<const Window>().getWidth();
         (void)af::val<Window>().injectInput(af::val<const InputEvent>(), af::val<const std::string>());
@@ -5246,13 +6209,19 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<const Window>().isOccluded();
         (void)af::val<const Window>().isOpen();
         (void)af::val<const Window>().isVisible();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
+        (void)af::val<Window>().setAppearance(af::val<Appearance>());
+#endif
         (void)af::val<Window>().setClearColor(af::val<const Color>());
         (void)af::val<Window>().setDrawWhileHidden(af::val<bool>());
         (void)af::val<Window>().setFps(af::val<float>());
         (void)af::val<Window>().setFullscreen(af::val<bool>());
+        (void)af::val<Window>().setImeCaretRect(af::val<Rect>());
+        (void)af::val<Window>().setImeEnabled(af::val<bool>());
+        (void)af::val<Window>().setImePresentation(af::val<ImePresentation>());
         (void)af::val<Window>().setIndependentFps(af::val<float>(), af::val<float>());
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
-        (void)af::val<Window>().setPosition(af::val<int>(), af::val<int>());
+        (void)af::val<Window>().setPos(af::val<int>(), af::val<int>());
 #endif
         (void)af::val<Window>().setQuitOnClose(af::val<bool>());
         (void)af::val<Window>().setSize(af::val<int>(), af::val<int>());
@@ -5292,11 +6261,15 @@ struct Cover_WindowSettings : af::Scope<WindowSettings> {
         (void)af::val<WindowSettings>().setSize(af::val<int>(), af::val<int>());
         (void)af::val<WindowSettings>().setSwapInterval(af::val<int>());
         (void)af::val<WindowSettings>().setTitle(af::val<const std::string>());
+        (void)af::val<WindowSettings>().setTransparent(af::val<bool>());
         (void)af::val<WindowSettings>().setVisible(af::val<bool>());
+        (void)af::val<WindowSettings>().setVulkanUploadSize(af::val<size_t>());
         (void)af::val<WindowSettings>().shaderPoolSize;
         (void)af::val<WindowSettings>().swapInterval;
         (void)af::val<WindowSettings>().title;
+        (void)af::val<WindowSettings>().transparent;
         (void)af::val<WindowSettings>().visible;
+        (void)af::val<WindowSettings>().vulkanUploadSize;
         (void)af::val<WindowSettings>().width;
     }
 };
@@ -5336,6 +6309,7 @@ struct Cover_mcp__AdmissionLimits : af::Scope<mcp::AdmissionLimits> {
 struct Cover_mcp__Resource : af::Scope<mcp::Resource> {
     ~Cover_mcp__Resource(); // Never instantiated.
     static void run() {
+        (void)af::val<mcp::Resource>().base64;
         (void)af::val<mcp::Resource>().description;
         (void)af::val<mcp::Resource>().handler;
         (void)af::val<mcp::Resource>().mimeType;
@@ -5349,6 +6323,7 @@ struct Cover_mcp__ResourceBuilder : af::Scope<mcp::ResourceBuilder> {
     ~Cover_mcp__ResourceBuilder(); // Never instantiated.
     static void run() {
         (void)mcp::ResourceBuilder(af::val<const std::string>(), af::val<const std::string>());
+        (void)af::val<mcp::ResourceBuilder>().base64(af::val<bool>());
         (void)af::val<mcp::ResourceBuilder>().bind(af::val<std::function<std::string ()>>());
         (void)af::val<mcp::ResourceBuilder>().desc(af::val<const std::string>());
         (void)af::val<mcp::ResourceBuilder>().mime(af::val<const std::string>());
@@ -5372,6 +6347,7 @@ struct Cover_mcp__ToolArg : af::Scope<mcp::ToolArg> {
     ~Cover_mcp__ToolArg(); // Never instantiated.
     static void run() {
         (void)af::val<mcp::ToolArg>().description;
+        (void)af::val<mcp::ToolArg>().items;
         (void)af::val<mcp::ToolArg>().name;
         (void)af::val<mcp::ToolArg>().required;
         (void)af::val<mcp::ToolArg>().type;
@@ -5429,6 +6405,7 @@ void af::coverGenerated() {
     af_generated::cover_window_input();
     af_generated::cover_window_system();
     af_generated::Cover_App::run();
+    af_generated::Cover_AppearanceEventArgs::run();
     af_generated::Cover_AudioDeviceChangedArgs::run();
     af_generated::Cover_AudioDeviceInfo::run();
     af_generated::Cover_AudioEngine::run();
@@ -5443,6 +6420,8 @@ void af::coverGenerated() {
     af_generated::Cover_BlendDesc__Component::run();
     af_generated::Cover_BuildInfo::run();
     af_generated::Cover_CameraContext::run();
+    af_generated::Cover_CameraNode::run();
+    af_generated::Cover_CameraViewScope::run();
     af_generated::Cover_CharEventArgs::run();
     af_generated::Cover_ChipSoundBundle::run();
     af_generated::Cover_ChipSoundBundle__Entry::run();
@@ -5485,11 +6464,16 @@ void af::coverGenerated() {
     af_generated::Cover_IVec3::run();
     af_generated::Cover_IesProfile::run();
     af_generated::Cover_Image::run();
+    af_generated::Cover_ImeCompositionEventArgs::run();
+    af_generated::Cover_ImeCompositionEventArgs__Range::run();
+    af_generated::Cover_ImeCompositionEventArgs__Segment::run();
+    af_generated::Cover_IndexBuffer::run();
     af_generated::Cover_InputEvent::run();
     af_generated::Cover_InputModifiers::run();
     af_generated::Cover_JsonReadReflector::run();
     af_generated::Cover_JsonWriteReflector::run();
     af_generated::Cover_KeyEventArgs::run();
+    af_generated::Cover_LayerNode::run();
     af_generated::Cover_LayoutMod::run();
     af_generated::Cover_Light::run();
     af_generated::Cover_LineFit::run();
@@ -5511,8 +6495,10 @@ void af::coverGenerated() {
     af_generated::Cover_NetworkInterface::run();
     af_generated::Cover_Node::run();
     af_generated::Cover_Node__HitResult::run();
+    af_generated::Cover_ObservedClass::run();
     af_generated::Cover_OccludedEventArgs::run();
     af_generated::Cover_OnceGate::run();
+    af_generated::Cover_OrbitMod::run();
     af_generated::Cover_Path::run();
     af_generated::Cover_Pixels::run();
     af_generated::Cover_Platform::run();
@@ -5522,6 +6508,12 @@ void af::coverGenerated() {
     af_generated::Cover_ProcessExitEventArgs::run();
     af_generated::Cover_ProcessLineEventArgs::run();
     af_generated::Cover_ProcessResult::run();
+    af_generated::Cover_Profile::run();
+    af_generated::Cover_ProfileClass::run();
+    af_generated::Cover_ProfileEdge::run();
+    af_generated::Cover_ProfileFunction::run();
+    af_generated::Cover_ProfileNode::run();
+    af_generated::Cover_ProfileThread::run();
     af_generated::Cover_Quaternion::run();
     af_generated::Cover_Ray::run();
     af_generated::Cover_Ray__Hit::run();
@@ -5535,6 +6527,7 @@ void af::coverGenerated() {
     af_generated::Cover_RuntimeEvents::run();
     af_generated::Cover_RuntimeSettings::run();
     af_generated::Cover_SaveResult::run();
+    af_generated::Cover_Scene3D::run();
     af_generated::Cover_ScreenRecorder::run();
     af_generated::Cover_ScreenshotSaveEventArgs::run();
     af_generated::Cover_ScrollBar::run();
@@ -5565,6 +6558,7 @@ void af::coverGenerated() {
     af_generated::Cover_TcpServerErrorEventArgs::run();
     af_generated::Cover_TcpServerReceiveEventArgs::run();
     af_generated::Cover_Texture::run();
+    af_generated::Cover_TextureNode::run();
     af_generated::Cover_Thread::run();
     af_generated::Cover_TouchEventArgs::run();
     af_generated::Cover_TouchPoint::run();
@@ -5583,6 +6577,7 @@ void af::coverGenerated() {
     af_generated::Cover_VideoPlayerBase::run();
     af_generated::Cover_VideoRecordSettings::run();
     af_generated::Cover_VideoWriter::run();
+    af_generated::Cover_ViewportNode::run();
     af_generated::Cover_Window::run();
     af_generated::Cover_WindowSettings::run();
     af_generated::Cover_Xml::run();

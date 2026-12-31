@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+SOURCE = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 body = runpy.run_path(str(Path(__file__).with_name('native-event-fixture.py')))['body']
 constructor = body(SOURCE, 'static _sapp_tc_window_t* _sapp_tc_win32_create_window(')
 initialization = constructor[constructor.index('    w->win_id = id;'):
@@ -22,9 +22,9 @@ reset = 'if (w && w->input_delivered) w->earliest_next = 0.0;'
 assert loop.count(reset) == 1
 
 probe = r'''
-#include "sokol_app_tc.h"
-#include "util/sokol_window_native.h"
-#include "util/sokol_window_event.h"
+#include "tc_app.h"
+#include "tc_app_window_native.h"
+#include "tc_app_window_event.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -234,7 +234,7 @@ with tempfile.TemporaryDirectory(prefix='tc-win32-pacing-', dir=os.environ.get('
         binary = scratch / variant
         path.write_text(code, encoding='utf-8')
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-O1',
-                        '-I', str(ROOT / 'core/include/sokol'), str(path), '-o', str(binary)], check=True)
+                        '-I', str(ROOT / 'core/include/sokol'), '-I', str(ROOT / 'core/include/tc/app/backend'), str(path), '-o', str(binary)], check=True)
         result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
         if variant == 'production':
             print(result.stdout, end='', flush=True)

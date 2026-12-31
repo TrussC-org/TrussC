@@ -12,8 +12,10 @@ from collections import deque
 from pathlib import Path
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".github/scripts"))
 from check_build_warnings import run_build
+from core_test_shards import assign_shards
+from run_example_self_checks import discover_examples as discover_self_check_examples
 
 # =============================================================================
 # Configuration & Constants
@@ -396,21 +398,21 @@ def get_platform_info():
             "os": "windows",
             "build_dir": "build-windows",
             "cmake_generator": win_gen,
-            "pg_bin_path": ["tools", "bin", "trusscli.exe"]
+            "pg_bin_path": ["tools", "trusscli", "bin", "trusscli.exe"]
         }
     elif system == "Darwin":
         return {
             "os": "macos",
             "build_dir": "build-macos",
             "cmake_generator": None,
-            "pg_bin_path": ["tools", "bin", "trusscli.app", "Contents", "MacOS", "trusscli"]
+            "pg_bin_path": ["tools", "trusscli", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"]
         }
     else:
         return {
             "os": "linux",
             "build_dir": "build-linux",
             "cmake_generator": None,
-            "pg_bin_path": ["tools", "bin", "trusscli"]
+            "pg_bin_path": ["tools", "trusscli", "bin", "trusscli"]
         }
 
 def find_project_generator(root_dir, platform_info):
@@ -419,9 +421,8 @@ def find_project_generator(root_dir, platform_info):
     # Priority list of paths to check
     search_paths = [
         os.path.join(root_dir, *platform_info["pg_bin_path"]),
-        os.path.join(root_dir, "tools", "bin", exe_name),
-        os.path.join(root_dir, "tools", "bin", "trusscli.app", "Contents", "MacOS", "trusscli"),
-        os.path.join(root_dir, "tools", "bin", "Release", exe_name),
+        os.path.join(root_dir, "tools", "trusscli", "bin", exe_name),
+        os.path.join(root_dir, "tools", "trusscli", "bin", "TrussC Hub.app", "Contents", "MacOS", "TrussC Hub"),
     ]
 
     for pg_path in search_paths:
@@ -477,9 +478,9 @@ def find_examples(root_dir, exclude_addons=()):
             addon_path = os.path.join(addons_dir, addon)
             if os.path.isdir(addon_path):
                 for item in os.listdir(addon_path):
-                    if item.startswith("example-"):
+                    if item.startswith("example"):
                         example_path = os.path.join(addon_path, item)
-                        if os.path.exists(os.path.join(example_path, "src")):
+                        if os.path.isdir(os.path.join(example_path, "src")):
                             example_paths.append(example_path)
 
     return sorted(list(set(example_paths)))
@@ -865,7 +866,7 @@ def run_combined_core_tests(tests, pg_bin, platform_info, args):
         binary, stage = build_test_project(runner_dir, pg_bin, platform_info, args,
                                            progress=build_progress)
         if binary and platform_info["os"] == "linux":
-            cmd = [sys.executable, os.path.join(ROOT_DIR, "tools", "check_core_test_symbols.py"),
+            cmd = [sys.executable, os.path.join(ROOT_DIR, ".github", "scripts", "check_core_test_symbols.py"),
                    os.path.join(runner_dir, platform_info["build_dir"])]
             if not run_command(cmd, cwd=ROOT_DIR, verbose=verbose):
                 stage = "duplicate-symbols"
@@ -1106,6 +1107,40 @@ def run_test_suite(tests, label, pg_bin, platform_info, args, builder=build_and_
     Colors.print(f"{label.capitalize()} tests completed." if skipped else f"All {label} tests passed!", Colors.GREEN)
     return 0
 
+def clean_example_builds(example_dir, platform_info, args, keep_binary=False):
+    # Keep self-check binaries and source data in bin/, and shared core/dependency
+    # caches for subsequent projects. Preserve build-directory symlinks too.
+    example = Path(example_dir)
+    outputs = []
+    if not args.web_only and not keep_binary:
+        suffix = {'windows': '.exe', 'macos': '.app'}.get(platform_info['os'], '')
+        outputs.extend(example / 'bin' / (name + suffix)
+                       for name in (example.name, example.name + '_debug'))
+        if platform_info['os'] == 'windows':
+            outputs.extend(example / 'bin' / (example.name + suffix) for suffix in ('.pdb', '.ilk'))
+        elif platform_info['os'] == 'macos':
+            outputs.append(example / 'bin' / (example.name + '.app.dSYM'))
+    if args.web:
+        outputs.extend(example / 'bin' / (example.name + suffix)
+                       for suffix in ('.html', '.js', '.wasm', '.data', '.worker.js', '.js.map', '.wasm.map'))
+    for output in outputs:
+        if output.is_dir() and not output.is_symlink():
+            shutil.rmtree(output)
+        elif output.exists() or output.is_symlink():
+            output.unlink()
+    directories = [] if args.web_only else [platform_info['build_dir']]
+    if args.web:
+        directories.append('build-web')
+    for name in directories:
+        directory = Path(example_dir) / name
+        if directory.is_dir():
+            for child in directory.iterdir():
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+
+
 def build_example(example_dir, example_name, pg_bin, platform_info, args):
     # trusscli update + native and/or web configure + build of one example.
     # Returns the stage that failed, or None.
@@ -1176,16 +1211,18 @@ def main():
     configure_output()
     parser = argparse.ArgumentParser(description="TrussC Batch Build Script")
     parser.add_argument('--clean', action='store_true', help="Clean build directories before building")
+    parser.add_argument('--clean-after-build', action='store_true', help="Remove each example's CMake build output and generated binaries after its build attempt to limit disk use; keep self-check binaries, source data and shared caches. Default: keep build output.")
     parser.add_argument('--web', action='store_true', help="Also build for WebAssembly")
     parser.add_argument('--web-only', action='store_true', help="Build for WebAssembly only (skip native build)")
     parser.add_argument('--test-only', action='store_true', help="Build ONLY AllFeaturesExample for quick CI check")
-    parser.add_argument('--one-per-addon', action='store_true', help="Build the first example-* of each bundled addon (per-addon dependency compile coverage)")
+    parser.add_argument('--one-per-addon', action='store_true', help="Build the first example* of each bundled addon (per-addon dependency compile coverage)")
     parser.add_argument('--addon-tests-only', action='store_true', help="Build AND RUN every addons/*/tests/ harness (console, non-zero exit fails). No-op if none exist. Harnesses with a daily-only marker are skipped unless --include-daily is given.")
     parser.add_argument('--exclude-addons', nargs='+', default=[], help="Skip named addons in example and addon-test discovery")
     parser.add_argument('--addons', nargs='+', help="With --addon-tests-only: select addon names instead of the full suite")
     parser.add_argument('--include-daily', action='store_true', help="With --addon-tests-only or --core-tests-only: also run harnesses marked daily-only (the daily workflow passes this)")
     parser.add_argument('--core-tests-only', action='store_true', help="Build AND RUN every core/tests/*/ harness (console, non-zero exit fails). Daily-only harnesses are skipped unless --include-daily is given. No-op if none exist. With --web also, with --web-only instead: build the ones with a web-test marker for WebAssembly and run them under node.")
-    parser.add_argument('--shard', metavar='N/M', default='1/1', help="With --core-tests-only: run shard N of M (CI splits the core tests over M jobs). Shard 1 builds and runs the own-binary and unit tests; the combined tests, sorted by name, are dealt round-robin over shards 2..M (all in shard 1 when M is 1). Default 1/1: everything.")
+    parser.add_argument('--shard', metavar='N/M', default='1/1', help="With --core-tests-only: run shard N of M (CI splits the core tests over M jobs). Shard 1 builds and runs the unit tests; the own-binary tests, sorted by name, are dealt round-robin over all M shards, and the combined tests over shards 2..M (all in shard 1 when M is 1). Default 1/1: everything.")
+    parser.add_argument('--balance-core-tests', action='store_true', help='With --core-tests-only --shard: use checked-in build costs across every shard (Linux/Windows CI); otherwise keep the legacy split.')
     parser.add_argument('--verbose', action='store_true', help="Show the full output of every build and test (CI uses this). The default prints a dot line, diagnostics, FAIL lines and a summary; the full output is in build-logs/ either way.")
     args = parser.parse_args()
     global VERBOSE
@@ -1287,7 +1324,23 @@ def main():
         # relink libTrussC; build the reload host last to keep it current.
         own.sort(key=lambda t: os.path.basename(t) == "hotReloadLifecycle")
         args.core_test_select = None
-        if args.shard_count > 1:
+        if args.shard_count > 1 and args.balance_core_tests:
+            assignments, _ = assign_shards(
+                {'combined': all_combined, 'own': own, 'unit': unit_tests},
+                args.shard_count, platform_info['os'])
+            selected = assignments[args.shard_index - 1]
+            all_combined = selected.get('combined', [])
+            args.core_test_select = sorted(os.path.basename(t) for t in all_combined)
+            combined = [t for t in combined if t in all_combined]
+            own = selected.get('own', [])
+            own.sort(key=lambda t: os.path.basename(t) == "hotReloadLifecycle")
+            unit_tests = selected.get('unit', [])
+            if args.shard_index != 1:
+                web_tests = []
+            Colors.print(f"Shard {args.shard_index}/{args.shard_count}: "
+                         f"{len(all_combined)} combined, {len(own)} own-binary, "
+                         f"{len(unit_tests)} unit test(s)", Colors.YELLOW)
+        elif args.shard_count > 1:
             # Deterministic: the same names always land in the same shard.
             shard, shards = args.shard_index, args.shard_count
             names = sorted(os.path.basename(t) for t in all_combined)
@@ -1296,8 +1349,13 @@ def main():
             args.core_test_select = selected
             all_combined = [t for t in all_combined if os.path.basename(t) in selected]
             combined = [t for t in combined if os.path.basename(t) in selected]
+            # Each own-binary test is a full project build (about 100 s on
+            # Windows), so deal them over every shard instead of shard 1 alone.
+            own = [t for i, t in enumerate(sorted(own, key=os.path.basename))
+                   if 1 + i % shards == shard]
+            own.sort(key=lambda t: os.path.basename(t) == "hotReloadLifecycle")
             if shard != 1:
-                own, unit_tests, web_tests = [], [], []
+                unit_tests, web_tests = [], []
             Colors.print(f"Shard {shard}/{shards}: {len(all_combined)} combined, "
                          f"{len(own)} own-binary, {len(unit_tests)} unit test(s)", Colors.YELLOW)
         if all_combined:
@@ -1347,22 +1405,21 @@ def main():
         print("")
 
     if args.clean:
-        trussc_dir = os.path.join(ROOT_DIR, "core")
         if args.verbose:
-            Colors.print("Cleaning TrussC shared build...", Colors.YELLOW)
-        if not args.web_only:
-            shared_build = os.path.join(trussc_dir, platform_info["build_dir"])
-            if os.path.exists(shared_build):
-                shutil.rmtree(shared_build)
-        
+            Colors.print("Cleaning TrussC shared builds (stop other builds first)...", Colors.YELLOW)
+        platforms = [] if args.web_only else [platform_info["os"]]
         if args.web:
-            web_build = os.path.join(trussc_dir, "build-web")
-            if os.path.exists(web_build):
-                shutil.rmtree(web_build)
+            platforms.append("web")
+        for core_platform in platforms:
+            for shared_build in (Path(ROOT_DIR) / "core/build-core").glob(core_platform + "-*"):
+                if shared_build.is_dir():
+                    shutil.rmtree(shared_build)
 
     success_count = 0
     failed_count = 0
     failed_list = []
+    self_check_examples = {str(path) for path in discover_self_check_examples(ROOT_DIR)} \
+        if args.clean_after_build and not args.web_only else set()
     progress = None
     if not args.verbose:
         progress = Progress(f"Building {total} examples")
@@ -1378,7 +1435,12 @@ def main():
             Colors.print(f"[{i+1}/{total}] Updating & Building: {example_name}", Colors.YELLOW)
 
         with unit_log(example_dir, ".web" if args.web_only else ""):
-            stage = build_example(example_dir, example_name, pg_bin, platform_info, args)
+            try:
+                stage = build_example(example_dir, example_name, pg_bin, platform_info, args)
+            finally:
+                if args.clean_after_build:
+                    clean_example_builds(example_dir, platform_info, args,
+                                         keep_binary=example_dir in self_check_examples)
         if stage:
             failed_count += 1
             failed_list.append(f"{example_name} ({stage})")

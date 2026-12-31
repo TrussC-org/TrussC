@@ -15,7 +15,7 @@ import os, subprocess, sys, re
 root, scratch = map(Path, sys.argv[1:3])
 if sys.argv[3:] not in ([], ['--mutations']):
     sys.exit('Usage: native-gates-test [--mutations]')
-include = Path(os.environ.get('TC_NATIVE_GATES_INCLUDE', root/'core/include/sokol'))
+include = Path(os.environ.get('TC_NATIVE_GATES_INCLUDE', root/'core/include/tc/app/backend'))
 
 def fail(message):
     sys.exit('native-gates: ' + message)
@@ -45,8 +45,8 @@ def body(text, marker, origin):
         fail(f'{origin}: unbalanced braces for marker {marker!r}')
     return text[start:end]
 
-native = read(include/'sokol_app_tc.h')
-shared = read(include/'util/sokol_window_native.h')
+native = read(include/'tc_app.h')
+shared = read(include/'tc_app_window_native.h')
 common = read(Path(os.environ.get('TC_NATIVE_GATES_GLOBAL', root/'core/include/tc/app/tcGlobal.cpp')))
 runtime_source = read(root/'core/include/tc/app/tcWindowRuntime.cpp')
 trussc_header = read(Path(os.environ.get('TC_NATIVE_GATES_TRUSSC', root/'core/include/TrussC.h')))
@@ -85,7 +85,7 @@ app_exit_notifications = ''
 mac_cleanup = ''
 def extract(marker):
     extraction_markers.append(marker)
-    return body(native, marker, 'sokol_app_tc.h') + '\n'
+    return body(native, marker, 'tc_app.h') + '\n'
 
 def mac_extract(marker, seams=()):
     # Translate only Objective-C syntax/API calls; keep production control flow.
@@ -93,7 +93,7 @@ def mac_extract(marker, seams=()):
     text = extract(marker)
     for old, new in seams:
         extraction_markers.append(old)
-        position(text, old, 'sokol_app_tc.h: ' + marker)
+        position(text, old, 'tc_app.h: ' + marker)
         text = text.replace(old, new)
     return text
 
@@ -163,15 +163,15 @@ mac_will_close = mac_extract('- (void)windowWillClose:(NSNotification*)n', (
 # Replay the production constructor from its publication boundary through return.
 # Allocation, AppKit setup and dimension initialization precede this probe.
 mac_creation_admission = prefix(native, 'static _sapp_tc_window_t* _sapp_tc_mac_create_window_ex(',
-    '    struct constructing_scope {', 'sokol_app_tc.h', extraction_markers)
+    '    struct constructing_scope {', 'tc_app.h', extraction_markers)
 mac_constructor = mac_extract('static _sapp_tc_window_t* _sapp_tc_mac_create_window_ex(', (
     ('[window orderOut:nil]', 'order_out(window)'),
     ('[window makeKeyAndOrderFront:nil]', 'show_window(window)'),
     ('[parent->window addChildWindow:window ordered:NSWindowAbove]', 'add_child(parent->window, window)'),))
 constructor_marker = '    struct constructing_scope {'
 extraction_markers.append(constructor_marker)
-mac_constructing_scope = body(mac_constructor, constructor_marker, 'sokol_app_tc.h') + ' constructing;\n'
-mac_constructor = mac_constructor[position(mac_constructor, '    const uint32_t win_id = w->win_id;', 'sokol_app_tc.h: constructor publication tail'):]
+mac_constructing_scope = body(mac_constructor, constructor_marker, 'tc_app.h') + ' constructing;\n'
+mac_constructor = mac_constructor[position(mac_constructor, '    const uint32_t win_id = w->win_id;', 'tc_app.h: constructor publication tail'):]
 
 def mac_method(marker, signature, keep_type):
     return mac_extract(marker, ((marker, signature),
@@ -192,12 +192,12 @@ mac_visibility_transitions = ''.join(mac_extract('- (void)' + name + ':(NSNotifi
     ('- (void)' + name + ':(NSNotification*)n', 'void ' + name + '(View* self, void* n)'),
     *((('self.w', 'self->w'),) if name.startswith('window') else ()),
 )) for name in ('windowDidBecomeKey', 'windowDidResignKey', 'applicationDidBecomeActive'))
-helpers = '\n'.join(body(shared, 'static inline bool '+name+'(', 'sokol_window_native.h')
+helpers = '\n'.join(body(shared, 'static inline bool '+name+'(', 'tc_app_window_native.h')
                   for name in ('_sapp_tc_native_iconified', '_sapp_tc_native_occluded', '_sapp_tc_native_hidden'))
 
 code = r'''
 #include <cstdio>
-#include "util/sokol_window_creation.h"
+#include "tc_app_window_creation.h"
 #include <cstdlib>
 #include <string>
 #include <cstdint>
@@ -260,9 +260,9 @@ struct _sapp_tc_window_t {
 };
 using Native = _sapp_tc_window_t;
 using _sapp_tc_native_window_t = Native;
-''' + body(read(include/'util/sokol_window_event.h'), 'struct _sapp_tc_event_result {', 'sokol_window_event.h') + ';\n' + '''
+''' + body(read(include/'tc_app_window_event.h'), 'struct _sapp_tc_event_result {', 'tc_app_window_event.h') + ';\n' + '''
 bool _sapp_tc_event_wakes(int) { return false; }
-''' + body(read(include/'util/sokol_window_event.h'), 'template<class Record, class Lookup>', 'sokol_window_event.h') + '\n' + helpers + r'''
+''' + body(read(include/'tc_app_window_event.h'), 'template<class Record, class Lookup>', 'tc_app_window_event.h') + '\n' + helpers + r'''
 int failures=0, checks=0;
 void check(const char* label, bool ok) {
     ++checks;
@@ -1219,7 +1219,7 @@ void run() {
             fflush(stderr); dup2(saved,fileno(stderr));
             rewind(capture);
             char output[512]{}; size_t n=fread(output,1,sizeof(output)-1,capture);
-            const char* expected="sokol_app_tc.h: error: a native callback threw; the exception was contained\n";
+            const char* expected="tc_app.h: error: a native callback threw; the exception was contained\n";
             check("macOS contained report reaches stderr when logging allocation fails", n==strlen(expected) && strcmp(output,expected)==0);
             check("macOS allocating logger failure remains contained", errors==1 && !escaped && _sapp_tc.callbacks_active==0 && w.callback_depth==0);
         }
@@ -2018,7 +2018,7 @@ if '--mutations' in sys.argv[3:]:
         'mac-retains-blocked-flag': (change(pending, '_sapp_tc.deferred_blocked = false;', ''),
             'macOS deferred pass runs once per outermost exit'),
         'mac-no-stderr-fallback': (change('static void _sapp_tc_mac_contained(',
-            'fputs("sokol_app_tc.h: error: a native callback threw; the exception was contained\\n", stderr);',
+            'fputs("tc_app.h: error: a native callback threw; the exception was contained\\n", stderr);',
             '(void)stderr;'),
             'macOS contained report reaches stderr when logging allocation fails'),
     }
@@ -2129,14 +2129,14 @@ if '--mutations' in sys.argv[3:]:
                 'try { '+call+' } catch (...) { _sapp_tc_mac_contained("sapp_tc_window_desc.'+name+'_cb"); }', call)
 
     private = scratch/'include'
-    (private/'util').mkdir(parents=True)
+    private.mkdir(parents=True)
     def run_fixture(contents=native, utility=shared, cleanup_source=trussc_header, global_source=common, event_source=event_header, window_source=window_header, adapter_source=mac_adapter):
-        (private/'sokol_app_tc.h').write_text(contents, encoding='utf-8')
-        for dependency in (root/'core/include/sokol/util').glob('*.h'):
-            if dependency.name != 'sokol_window_native.h':
-                (private/'util'/dependency.name).write_bytes(dependency.read_bytes())
-        (private/'util/sokol_window_native.h').write_text(utility, encoding='utf-8')
-        (private/'util/sokol_window_event.h').write_text((root/'core/include/sokol/util/sokol_window_event.h').read_text(encoding='utf-8'), encoding='utf-8')
+        (private/'tc_app.h').write_text(contents, encoding='utf-8')
+        for dependency in (root/'core/include/tc/app/backend').glob('*.h'):
+            if dependency.name not in ('tc_app.h', 'tc_app_window_native.h'):
+                (private/dependency.name).write_bytes(dependency.read_bytes())
+        (private/'tc_app_window_native.h').write_text(utility, encoding='utf-8')
+        (private/'tc_app_window_event.h').write_text((root/'core/include/tc/app/backend/tc_app_window_event.h').read_text(encoding='utf-8'), encoding='utf-8')
         (private/'TrussC.h').write_text(cleanup_source, encoding='utf-8')
         (private/'tcGlobal.cpp').write_text(global_source, encoding='utf-8')
         (private/'tcEvent.h').write_text(event_source, encoding='utf-8')
@@ -2182,7 +2182,7 @@ if '--mutations' in sys.argv[3:]:
         '_sapp_tc_native_iconified', '_sapp_tc_native_occluded', '_sapp_tc_native_hidden')]
     for marker in shared_markers:
         rc, output = run_fixture(native, shared.replace(marker, 'removed_marker('))
-        if rc != 1 or 'sokol_window_native.h: missing extraction marker' not in output or marker not in output or 'Traceback' in output:
+        if rc != 1 or 'tc_app_window_native.h: missing extraction marker' not in output or marker not in output or 'Traceback' in output:
             fail(f'missing shared marker {marker!r}: exit={rc}\n{output}')
     for origin, source_text, markers, argument in (
         ('TrussC.h', trussc_header, cleanup_markers, 'cleanup_source'),

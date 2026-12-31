@@ -3,7 +3,7 @@
 // =============================================================================
 // The native windowing layer (HWND + D3D11 flip swapchain + per-window frame
 // latency waitable ticks, occlusion-tested presents, sapp_event conversion
-// with the full sokol_app scancode table) lives in sokol/sokol_app_tc.h and
+// with the full sokol_app scancode table) lives in tc/app/backend/tc_app.h and
 // knows nothing about TrussC. This file maps its C API onto TrussC:
 //   tick_cb   -> WindowContext switch + per-window dt + update/draw the tree
 //   event_cb  -> CoreEvents + App hooks + Node-tree dispatch (same keycode
@@ -16,7 +16,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>        // HWND / SetWindowPos (per-window setSize)
-#include "sokol_app_tc.h"   // declarations only (impl lives in sokol_impl.cpp)
+#include "tc/app/backend/tc_app.h"   // declarations only (impl lives in sokol_impl.cpp)
 
 using namespace trussc;
 

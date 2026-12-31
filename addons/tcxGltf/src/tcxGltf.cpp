@@ -602,6 +602,12 @@ static Material loadGltfMaterial(const cgltf_material* mat,
                                  const fs::path& baseDir) {
     Material m;
     if (!mat) return m;
+    switch (mat->alpha_mode) {
+        case cgltf_alpha_mode_mask: m.setAlphaMode(AlphaMode::Cutout); break;
+        case cgltf_alpha_mode_blend: m.setAlphaMode(AlphaMode::Blend); break;
+        default: m.setAlphaMode(AlphaMode::Opaque); break;
+    }
+    m.setAlphaCutoff(mat->alpha_cutoff);
 
     if (mat->has_pbr_metallic_roughness) {
         const auto& pbr = mat->pbr_metallic_roughness;
@@ -759,7 +765,7 @@ static void bakeTransform(Mesh& mesh, const Mat4& m) {
 // GltfModel implementation
 // ---------------------------------------------------------------------------
 
-LoadResult GltfModel::load(const fs::path& path) {
+LoadResult Model::load(const fs::path& path) {
     nodes_.clear();
     textures_.clear();
     loaded_ = false;
@@ -944,7 +950,7 @@ LoadResult GltfModel::load(const fs::path& path) {
     }
 }
 
-void GltfModel::draw() const {
+void Model::draw() const {
     for (const auto& node : nodes_) {
         Material mat = node.material;
         setMaterial(mat);

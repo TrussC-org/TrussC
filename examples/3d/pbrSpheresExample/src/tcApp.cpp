@@ -1,5 +1,5 @@
 // =============================================================================
-// pbrSpheresExample - Compare roughness and metallic material parameters.
+// pbrSpheresExample - Compare a lit sphere grid with varying roughness and metallic material parameters.
 //
 // A sphere grid varies the two parameters while keeping its base color fixed.
 // Image-based lighting supplies the environment reflections metallic surfaces need.
@@ -87,7 +87,7 @@ void tcApp::draw() {
 
     // IBL only (no direct lights) — test to see pure environment lighting
     clearLights();
-    setCameraPosition(cam.getPosition());
+    setCameraPos(cam.getPos());
 
     // Draw the sphere grid
     const float offset = -0.5f * (GRID - 1) * SPACING;

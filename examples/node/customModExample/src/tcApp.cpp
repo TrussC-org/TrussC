@@ -1,5 +1,5 @@
 // =============================================================================
-// customModExample - Attach reusable behavior to nodes with custom Mods.
+// customModExample - Drag and shake shapes and watch a circle follow the mouse using custom Mods.
 //
 // Draggable consumes the press to capture dragging. Shake removes the previous
 // offset before updating; FollowMouse uses window coordinates.
@@ -10,7 +10,7 @@
 void tcApp::setup() {
     // Draggable circle
     auto circle = make_shared<Circle>();
-    circle->setRect(100, 160, 70, 70);
+    circle->setRect(250, 250, 100, 100);
     // needed for mouse hit-testing; the follower below gets no input, so it skips this
     circle->enableEvents();
     circle->addMod<Draggable>();
@@ -18,7 +18,7 @@ void tcApp::setup() {
 
     // Draggable box that also shakes
     auto box = make_shared<Box>();
-    box->setRect(300, 160, 70, 70);
+    box->setRect(610, 250, 100, 100);
     box->enableEvents();
     box->addMod<Draggable>();
     box->addMod<Shake>();
@@ -26,7 +26,7 @@ void tcApp::setup() {
 
     // Dot that follows the mouse
     auto follower = make_shared<DotNode>();
-    follower->setPos(500, 300);
+    follower->setPos(480, 450);
     follower->addMod<FollowMouse>();
     addChild(follower);
 }
@@ -37,8 +37,9 @@ void tcApp::update() {
 }
 
 void tcApp::draw() {
-    clear(0.08f, 0.08f, 0.1f);
-    setColor(1.0f);
-    drawBitmapString("Drag the circle and box. The box also shakes.", 30, 35);
-    drawBitmapString("The other circle follows the mouse.", 30, 55);
+    clear(0.07f, 0.08f, 0.10f);
+    setColor(0.9f);
+    drawBitmapString("Circle:  Draggable", 60, 60);
+    drawBitmapString("Box:     Draggable + Shake", 60, 80);
+    drawBitmapString("Dot:     FollowMouse", 60, 100);
 }

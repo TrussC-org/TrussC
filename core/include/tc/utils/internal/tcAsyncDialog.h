@@ -25,6 +25,10 @@ using DialogDismiss = std::function<void()>;
 using DialogPresenter = DialogDismiss (*)(const DialogInputs&, DialogCompletion);
 void requestAsyncDialog(DialogInputs, DialogCompletion, DialogPresenter);
 void cancelAsyncDialogs();
+#ifdef __EMSCRIPTEN__
+void pumpWebFileDialogs();
+void shutdownWebFileDialogs();
+#endif
 // Host-owned seam; nullptr restores the platform presenter.
 void setDialogPresenterForTests(DialogPresenter);
 

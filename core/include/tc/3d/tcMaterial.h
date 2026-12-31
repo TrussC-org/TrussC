@@ -21,6 +21,9 @@ namespace trussc {
 
 class Texture;  // forward declare (full definition in tcTexture.h, included later)
 
+// GPU PBR alpha handling. Opaque preserves the existing rendering path.
+enum class AlphaMode { Opaque, Cutout, Blend };
+
 class Material {
 public:
     Material() = default;
@@ -38,6 +41,18 @@ public:
         return *this;
     }
     const Color& getBaseColor() const { return baseColor_; }
+
+    // --- alpha (GPU PBR) ---
+    // Opaque ignores alpha. Cutout discards below cutoff in color and shadow passes.
+    // Blend tests depth without writing it and casts a full opaque shadow.
+    // Draw opaque objects first, then Blend objects back to front.
+    Material& setAlphaMode(AlphaMode mode) { alphaMode_ = mode; return *this; }
+    AlphaMode getAlphaMode() const { return alphaMode_; }
+    Material& setAlphaCutoff(float cutoff) {
+        alphaCutoff_ = std::clamp(cutoff, 0.0f, 1.0f);
+        return *this;
+    }
+    float getAlphaCutoff() const { return alphaCutoff_; }
 
     // --- metallic ---
     Material& setMetallic(float m) {
@@ -194,7 +209,7 @@ public:
     // When not bound, only the scalar is used.
 
     // Base color texture (RGBA). RGB multiplied with baseColor scalar.
-    // Alpha multiplied with baseColor.a for cutout transparency.
+    // Alpha multiplied with baseColor.a and vertex alpha for Cutout and Blend.
     Material& setBaseColorTexture(const Texture* tex) { baseColorTex_ = tex; return *this; }
     const Texture* getBaseColorTexture() const { return baseColorTex_; }
     bool hasBaseColorTexture() const { return baseColorTex_ != nullptr; }
@@ -217,6 +232,8 @@ public:
 
 private:
     Color baseColor_        = Color(0.8f, 0.8f, 0.8f, 1.0f);
+    AlphaMode alphaMode_ = AlphaMode::Opaque;
+    float alphaCutoff_ = 0.5f;
     float metallic_         = 0.0f;
     float roughness_        = 0.5f;
     float ao_               = 1.0f;

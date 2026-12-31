@@ -35,7 +35,7 @@ function load({width = 32, height = 16, kind = 'memfs', size = 16, url = 'movie.
     const context = {
         pathPtr: 32, pathLength: Buffer.byteLength(url),
         UTF8ToString(ptr, length) { return heap.subarray(ptr, ptr + length).toString('utf8'); },
-        window: {}, Blob: ObservedBlob, Uint8Array: ObservedArray,
+        Module: {}, id: 1, Blob: ObservedBlob, Uint8Array: ObservedArray,
         URL: {createObjectURL(blob) { objectBlob = blob; return 'blob:video'; }, revokeObjectURL() {}},
         document: {body: {appendChild() {}}, createElement(type) {
             if (type === 'video') return video;
@@ -79,7 +79,7 @@ function load({width = 32, height = 16, kind = 'memfs', size = 16, url = 'movie.
         console: {log() {}},
     };
     // For the previous round, reproduce the real snprintf capacity, too.
-    const script = fixed ? `(function(pathPtr, pathLength) {${fixed[1]}})(pathPtr, pathLength)` :
+    const script = fixed ? `(function(id, pathPtr, pathLength) {${fixed[1]}})(id, pathPtr, pathLength)` :
         Buffer.from(legacy[1].replace('%s', url)).subarray(0, 8191).toString();
     assert.equal(vm.runInNewContext(script, context), 1);
     return {context, video, contents, blobs, objectBlob,
@@ -95,9 +95,9 @@ async function main() {
         for (const [width, height, accepted] of [[7680,4320,true], [8192,4096,true], [8192,4097,true], [10240,1080,true]]) {
             const result = load({width, height});
             result.video.onloadedmetadata();
-            assert.equal(result.context.window._trussc_player_ready, accepted);
+            assert.equal(result.context.Module.tcVideoPlayers.get(1).ready, accepted);
             assert.equal(result.counts().canvases, accepted ? 1 : 0);
-            if (!accepted) assert.equal(result.context.window._trussc_player_error.code, -863);
+            if (!accepted) assert.equal(result.context.Module.tcVideoPlayers.get(1).error.code, -863);
         }
     });
     await test('MEMFS makes exactly one file-sized Blob snapshot, without readFile or a new cap', async () => {
@@ -118,8 +118,8 @@ async function main() {
     });
     await test('MEMFS Blob allocation failure is a structured load failure', () => {
         const result = load({failBlob: true});
-        assert.equal(result.context.window._trussc_player_error.code, -864);
-        assert.match(result.context.window._trussc_player_error.message, /staging failed.*allocation failure/);
+        assert.equal(result.context.Module.tcVideoPlayers.get(1).error.code, -864);
+        assert.match(result.context.Module.tcVideoPlayers.get(1).error.message, /staging failed.*allocation failure/);
         assert.equal(result.counts().loads, 0);
         assert.equal(result.video.src, undefined);
     });
@@ -139,13 +139,13 @@ async function main() {
             const result = load({kind: 'other', size: needed});
             assert.equal(result.counts().reads, 0);
             assert.equal(result.counts().loads, 0);
-            const error = result.context.window._trussc_player_error;
+            const error = result.context.Module.tcVideoPlayers.get(1).error;
             assert.equal(error.code, -863);
             assert.equal(error.store, 'staging');
             for (const [name, value] of [['Needed', needed], ['Capacity', 67108864], ['IsStaging', true]]) {
-                const getter = source.match(new RegExp(`EM_JS\\([^,]+, tcVideoError${name}, \\(\\), \\{([^}]+)\\}`));
+                const getter = source.match(new RegExp(`EM_JS\\([^,]+, tcVideoError${name}, \\(uintptr_t id\\), \\{([^}]+)\\}`));
                 assert.ok(getter, `missing ${name} bridge`);
-                assert.equal(vm.runInNewContext(`(function(){${getter[1]}})()`, result.context), value);
+                assert.equal(vm.runInNewContext(`(function(id){${getter[1]}})(id)`, result.context), value);
             }
         }
     });
@@ -165,7 +165,7 @@ async function main() {
         assert.equal(counts.loads, 0);
         assert.equal(result.blobs.length, 0);
         assert.equal(result.video.src, undefined);
-        const error = result.context.window._trussc_player_error;
+        const error = result.context.Module.tcVideoPlayers.get(1).error;
         assert.equal(error.code, -863);
         assert.equal(error.store, 'staging');
         assert.equal(error.capacity, 67108864);
@@ -182,33 +182,32 @@ async function main() {
             assert.ok(counts.maxAllocation <= 1048576);
             assert.equal(result.blobs.length, 1);
             assert.equal(result.objectBlob.size, size);
-            const state = result.context.window;
-            assert.equal(state._trussc_player_staging_bytes, size);
-            assert.ok(state._trussc_player_staging_peak >= size * 2, 'chunks and Blob both counted');
-            assert.ok(state._trussc_player_staging_peak <= 134217728, 'all staging capacity stays bounded');
+            const state = result.context.Module.tcVideoPlayers.get(1);
+            assert.equal(state.staging_bytes, size);
+            assert.ok(state.staging_peak >= size * 2, 'chunks and Blob both counted');
+            assert.ok(state.staging_peak <= 134217728, 'all staging capacity stays bounded');
             const data = new Uint8Array(await result.objectBlob.arrayBuffer());
             assert.ok(data.every(byte => byte === 23));
         }
     });
-    const scripts = [...source.matchAll(/snprintf\(script, sizeof\(script\), R"JS\(([\s\S]*?)\)JS"/g)];
-    const copyScript = scripts[fixed ? 0 : 1][1].replace('%d', '32').replace('%d', '16').replace('%u', '0');
+    const copyScript = source.match(/\/\/ Get pixel data from JavaScript\s+EM_ASM_INT\(\{([\s\S]*?)\n    \},/)[1];
     await test('Web size/layout changes immediately before copy leave the mirror intact', () => {
         for (const [width, height, result, rejected, deliveredBytes] of [
             [32,16,1,false,2048], [64,32,0,false,2048], [10240,1080,0,false,2048],
             [32,16,0,true,2047], [32,16,0,true,2049]]) {
             let draws = 0;
             const state = {
-                _trussc_player_video: {videoWidth: width, videoHeight: height, readyState: 2, pause() {}},
-                _trussc_player_ready: true,
-                _trussc_player_canvas: {width: 32, height: 16},
-                _trussc_player_ctx: {drawImage() { ++draws; }, getImageData() { return {data: new Uint8Array(deliveredBytes)}; }},
+                video: {videoWidth: width, videoHeight: height, readyState: 2, pause() {}},
+                ready: true,
+                canvas: {width: 32, height: 16},
+                ctx: {drawImage() { ++draws; }, getImageData() { return {data: new Uint8Array(deliveredBytes)}; }},
             };
             const heap = new Uint8Array(2048).fill(7);
-            assert.equal(vm.runInNewContext(copyScript, {window: state, HEAPU8: heap}), result);
+            assert.equal(vm.runInNewContext(`(function(){${copyScript}})()`, {Module: {tcVideoPlayers: new Map([[1, state]])}, $0: 1, $1: 32, $2: 16, $3: 0, HEAPU8: heap}), result);
             assert.equal(draws, width === 32 && height === 16 ? 1 : 0);
             if (!result) assert.ok(heap.every(value => value === 7));
-            assert.equal(!!state._trussc_player_error, rejected);
-            if (rejected) assert.equal(state._trussc_player_error.code, -863);
+            assert.equal(!!state.error, rejected);
+            if (rejected) assert.equal(state.error.code, -863);
         }
     });
     process.exitCode = failures ? 1 : 0;

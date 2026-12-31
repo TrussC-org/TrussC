@@ -5,12 +5,14 @@
 // =============================================================================
 // Common interface and state management for VideoPlayer and HapPlayer.
 
+#include "tc/utils/tcAnnotations.h"
 #include <string>
 #include <cmath>
 #include <atomic>
 #include <mutex>
 #include <filesystem>
 #include "tc/gpu/tcHasTexture.h"
+#include "tc/graphics/tcPixels.h"
 #include "tc/events/tcEvent.h"
 #include "tc/utils/tcLoadResult.h"
 #include "tc/utils/tcLog.h"
@@ -142,22 +144,46 @@ public:
 
     virtual float getDuration() const = 0;
 
-    virtual float getPosition() const = 0;
+    // Keep existing subclasses overriding getPosition()/setPositionImpl() working.
+    // Remove this bridge in v1.0.0; getPos() and setPosImpl() become pure virtual.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#elif defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    virtual float getPos() const { return getPosition(); }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]]
+    virtual float getPosition() const { return getPos(); }
+    [[deprecated("Use setPos() instead. Will be removed in v1.0.0")]]
+    void setPosition(float fraction) { setPos(fraction); }
 
-    virtual void setPosition(float pct) {
+
+    virtual void setPos(float pct) {
         if (!initialized_) return;
         pct = (pct < 0.0f) ? 0.0f : (pct > 1.0f) ? 1.0f : pct;
-        setPositionImpl(pct);
+        setPosImpl(pct);
     }
 
     float getCurrentTime() const {
-        return getPosition() * getDuration();
+        return getPos() * getDuration();
     }
 
     void setCurrentTime(float seconds) {
         float duration = getDuration();
         if (duration > 0.0f) {
-            setPosition(seconds / duration);
+            setPos(seconds / duration);
         }
     }
 
@@ -237,10 +263,10 @@ public:
     // Pixel access
     // =========================================================================
 
-    // Get raw RGBA pixel data (for encoding workflows)
-    // Returns nullptr if no frame has been decoded yet
-    virtual unsigned char* getPixels() = 0;
-    virtual const unsigned char* getPixels() const = 0;
+    // Read-only RGBA storage: resizing it would make backend writes go out of bounds.
+    // Empty before load/after close; may be empty on any platform during hardware decode.
+    // For pixels, draw into an Fbo and call readPixels(); access does not convert or read back.
+    TC_LUA_SKIP virtual const Pixels& getPixels() const = 0;
 
     // =========================================================================
     // Audio access (for encoding workflows)
@@ -255,7 +281,10 @@ public:
 
     // Get raw audio data (original codec, not decoded)
     // Returns empty vector if no audio
-    virtual std::vector<uint8_t> getAudioData() const { return {}; }
+    virtual std::vector<uint8_t> extractAudioData() const { return {}; }
+
+    [[deprecated("Use extractAudioData(). Will be removed in v1.0.0")]]
+    std::vector<uint8_t> getAudioData() const { return extractAudioData(); }
 
     // Get audio properties
     virtual int getAudioSampleRate() const { return 0; }
@@ -297,8 +326,12 @@ public:
     // HasTexture implementation
     // =========================================================================
 
+    // May be empty on any platform during hardware decode; use draw() into an Fbo.
     Texture& getTexture() override { return texture_; }
     const Texture& getTexture() const override { return texture_; }
+
+private:
+    Vec2 sizeForNode(const Texture&) const override { return Vec2(getWidth(), getHeight()); }
 
 protected:
     bool canUseFrameApis() const {
@@ -307,7 +340,7 @@ protected:
         if (std::isfinite(rate) && rate > 0.0f) return true;
         if (unknownFrameRateWarning_.isFirstTime()) {
             logWarning("VideoPlayer") << "Frame rate is unknown; frame APIs return 0 or do nothing. "
-                                      "Use getPosition()/setPosition() and getDuration().";
+                                      "Use getPos()/setPos() and getDuration().";
         }
         return false;
     }
@@ -395,7 +428,27 @@ protected:
     virtual void playImpl() = 0;
     virtual void stopImpl() = 0;
     virtual void setPausedImpl(bool paused) = 0;
-    virtual void setPositionImpl(float pct) = 0;
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4996)
+#elif defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    virtual void setPosImpl(float pct) { setPositionImpl(pct); }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+    // Legacy subclass hook, retained until v1.0.0; setPosImpl() becomes pure virtual then.
+    [[deprecated("Use setPosImpl() instead. Will be removed in v1.0.0")]]
+    virtual void setPositionImpl(float) {}
     virtual void setVolumeImpl(float vol) = 0;
     virtual void setSpeedImpl(float speed) = 0;
     virtual void setPanImpl(float pan) = 0;

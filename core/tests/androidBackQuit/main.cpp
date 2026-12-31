@@ -1,6 +1,6 @@
 // Headless native seams exercise the production Android functions, not a model.
-#include "sokol_app_tc.h"
-#include "util/sokol_window_event.h"
+#include "tc_app.h"
+#include "tc_app_window_event.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

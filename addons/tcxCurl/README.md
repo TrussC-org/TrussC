@@ -1,6 +1,26 @@
 # tcxCurl
 
+Public C++ names live in `tcx::curl`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::curl::HttpClient client; }
+```
+
 HTTPS client addon for TrussC, powered by [libcurl](https://curl.se/libcurl/).
+
+## Connection reuse
+
+On desktop, requests made through the same `HttpClient` reuse idle connections,
+so polling the same server over HTTPS skips the TCP and TLS handshake after the
+first request. Keep one client for repeated requests instead of creating one per
+request. This works from several threads at once. Each internal handle keeps at
+most five idle connections, reused for up to 118 seconds; destroying the client
+closes them.
+
+```cpp
+// tcApp.h
+tcx::curl::HttpClient client;   // a member, not a local: its connections are reused
+```
 
 ## When to use tcxCurl
 
@@ -40,7 +60,55 @@ Windows では既定で OS の証明書ストアを使用し、失効確認は�
 
 ### WASM (Emscripten)
 
-Emscripten Fetch API support is planned but not yet implemented.
+Web uses JavaScript `fetch` with the same synchronous C++ calls. Asyncify
+suspends the caller and blocks frame progress until completion (30-second default
+request timeout; uploads use 600 seconds). Start requests from a normal app
+callback. A request from a callback entered during an existing Asyncify wait
+fails immediately with status 0 and an error naming the active wait; retry from
+a later normal callback.
+
+```cpp
+void tcApp::keyPressed(int) { tcx::curl::HttpClient http; auto response = http.get("https://api.example.com/data"); }
+```
+
+The server must allow the page's origin through CORS. HTTPS pages cannot call
+HTTP URLs (mixed content); use an HTTPS server for a deployed HTTPS page.
+Failures return status 0 and error text naming CORS as a possible cause.
+
+```cpp
+void tcApp::setup() { tcx::curl::HttpClient http; auto response = http.get("https://api.example.com/data"); }
+```
+
+Anything shipped in a Web build is readable by its users. Keep API keys on a
+server and call that server from the browser. There is no client API that makes
+a shipped key secret.
+
+On Web, `setVerbose(true)` logs one Warning per call ("verbose mode has no effect
+on Web") and the request proceeds normally; use browser developer tools to debug.
+Custom CA certificates and `setFollowRedirects(false)` cannot be honored by the
+browser. Each affected call fails before sending and logs one Warning listing
+the unsupported options; use browser certificate settings and the default redirect
+setting instead. If verbose is also enabled, its notice shares that same Warning.
+
+```cpp
+void tcApp::setup() { tcx::curl::HttpClient http; http.setFollowRedirects(true); auto response = http.get("https://api.example.com/data"); }
+```
+
+Browsers control redirects, forbidden request headers, cookies, TLS and CORS.
+Their redirect policies differ from native's five-hop and credential filtering
+rules. Only the final decoded response body can be counted; intermediate bodies
+and compressed wire bytes are not exposed by fetch. The body is streamed and
+aborted past `setResponseLimit()` without trusting Content-Length; exposed
+response metadata is limited to 64 KiB. HttpResponse has no response-header
+accessor on any backend. GET/HEAD bodies and browser-forbidden methods are
+rejected by fetch with status 0 rather than silently dropping the body.
+
+```cpp
+void tcApp::setup() { tcx::curl::HttpClient http; http.setResponseLimit(1024 * 1024); auto response = http.get("https://api.example.com/data"); }
+```
+
+`uploadFile()` uploads a file from Emscripten's virtual filesystem as a multipart
+field named `file`. Worker-thread consumers are outside this Web implementation.
 
 ## Usage
 
@@ -52,7 +120,7 @@ using namespace tc;
 using namespace tcx;
 
 // Create client
-HttpClient client;
+tcx::curl::HttpClient client;
 client.setBaseUrl("https://api.example.com");
 
 // GET
@@ -77,11 +145,11 @@ auto res = client.uploadFile("/upload", "/path/to/file.png");
 ### Devices with a self-signed certificate
 
 Projectors, cameras, NAS boxes and similar devices often serve HTTPS with a
-self-signed certificate that is not in the OS trust store. Give `HttpClient`
+self-signed certificate that is not in the OS trust store. Give `tcx::curl::HttpClient`
 that certificate (or the CA that signed it) as PEM text:
 
 ```cpp
-HttpClient http;
+tcx::curl::HttpClient http;
 http.setBaseUrl("https://192.168.0.50");
 http.setTlsCACertificate(loadTextFile("projector-ca.pem"));  // PEM; "" = OS default store
 auto res = http.get("/api/status");
@@ -100,7 +168,7 @@ auto res = http.get("/api/status");
 
 ## API
 
-### `HttpClient`
+### `tcx::curl::HttpClient`
 
 | Method | Description |
 |--------|-------------|
@@ -118,7 +186,7 @@ auto res = http.get("/api/status");
 | `setTlsCACertificate(pem)` | Verify the server against this PEM instead of the OS store (`""` = OS store) |
 | `isReachable()` | Check if server responds |
 
-### `HttpResponse`
+### `tcx::curl::HttpResponse`
 
 | Member | Description |
 |--------|-------------|
@@ -144,16 +212,16 @@ Storage grows only with what arrives. Peak initialized payload is about the
 response size on desktop and about twice on Android. Desktop allocated/reserved
 capacity can temporarily approach twice the response size during final copying;
 these figures exclude backend networking allocations and allocator retention.
-There is no stream-to-file API yet. The setter has no effect on the Web stub;
+There is no stream-to-file API yet. On Web the final decoded body is bounded;
 Android multipart upload remains unsupported.
 
-レスポンス上限はクライアントごとに既定64 MiBです。超過時は全体が失敗し、Webのスタブには影響しません。
+レスポンス上限はクライアントごとに既定64 MiBです。超過時は全体が失敗します。Webでは最終レスポンスのデコード済み本文に適用されます。
 
 ### Redirects
 
 Redirects are followed by default on every backend (**v0.8 change**).
-Call `setFollowRedirects(false)` to receive the 3xx itself. The Web backend
-remains a stub. At most **5 redirects** are followed, with targets limited to
+On native, call `setFollowRedirects(false)` to receive the 3xx itself. Web rejects
+that setting and uses browser redirects. On native, at most **5 redirects** are followed, with targets limited to
 `http` and `https` and no `https` to `http` downgrade.
 
 When the origin changes (scheme, host, port or IPv6 zone), these credential
@@ -169,7 +237,7 @@ HTTP field names. Values must not contain CR, LF or NUL. An invalid header
 fails the request with `response.error` set, `statusCode` 0 and an empty body;
 nothing is sent. Names and values share one Warning per client, logged on its
 first invalid-header request. This also applies to `setBearerToken()` and the
-Content-Type argument sent with a request body. The Web client remains a stub.
+Content-Type argument sent with a request body, including on Web.
 
 ヘッダー名は前後の空白を除去して検証します。不正な名前やCR・LF・NULを含む値は送信前に失敗します。
 

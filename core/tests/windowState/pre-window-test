@@ -17,7 +17,11 @@ OUT = Path(os.environ.get('TC_PREWINDOW_OUTPUT', ROOT / '.verification/cp3fu9/pr
 OUT.mkdir(parents=True, exist_ok=True)
 os.environ['TMPDIR'] = str(OUT)
 assert shutil.disk_usage('/').free >= 15 * 1024**3, 'STOP: disk under 15 GiB'
-entries = json.loads((BUILD / 'compile_commands.json').read_text(encoding='utf-8'))
+import sys
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
+BUILD = probe_build(BUILD)
+entries = load_compile_commands(BUILD)
 entry = next(e for e in entries if e['file'].endswith('tcWindowRuntime.cpp'))
 args = shlex.split(entry['command'])
 compiler = args.pop(0)
@@ -34,8 +38,7 @@ for a in args:
         continue
     flags.append(a)
 flags = ['-I' + str(ROOT / 'core/include'), '-I' + str(ROOT / 'core/include/tc/app'), *flags, '-O0', '-g0']
-link = shlex.split((BUILD / 'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-libs = link[next(i for i, a in enumerate(link) if a.endswith('libTrussC.a')):]
+libs = load_link_libraries(BUILD)
 if archive := os.environ.get('TC_PROBE_ARCHIVE'):
     libs[0] = archive
 

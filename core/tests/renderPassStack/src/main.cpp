@@ -148,9 +148,13 @@ void inheritedBlendPixels(int samples) {
     Fbo fbo; fbo.allocate(32,32,samples);
     setBlendMode(BlendMode::Add); disableDepthTest();
     fbo.begin(0,0,0);
-    check("fresh Fbo selects inherited Add role with depth disabled",
-          internal::currentTarget().selectedPipeline == internal::fillSelection(BlendMode::Add));
-    // Keep the default Fbo camera: its setup must restore the base 2D pipeline.
+    auto expected = internal::fillSelection(BlendMode::Add, true);
+    expected.role = internal::PipelineRole::Geometry3D;
+    check("fresh Fbo selects depth-tested Geometry3D with inherited Add blend",
+          internal::currentTarget().selectedPipeline == expected);
+    check("fresh Fbo preserves inherited logical depth disabled", !isDepthTestEnabled());
+    // Keep the default Fbo camera and depth-tested startup selection. Add
+    // blending must still accumulate both contributions at the same depth.
     rectangle(0,0,32,32,Color(1,0,0,0.5f));
     rectangle(0,0,32,32,Color(0,1,0,0.5f));
     fbo.end();

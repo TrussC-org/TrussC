@@ -1,4 +1,26 @@
-# Windowed app exit protocol
+# App exit protocol
+
+## Request app shutdown with exitApp
+
+End a TrussC app with `exitApp()`. Don't use `std::exit`; from a non-main
+thread it is unsupported.
+
+```cpp
+// End the app from anywhere (update, a worker thread, an MCP reply thunk):
+exitApp(0);
+```
+
+A non-main-thread `std::exit` runs teardown concurrently with the main loop.
+This is unsupported by design; an exit-time crash from that usage is not a
+framework bug. Use `exitApp(code)` to end with an exit code. On a direct
+main-thread `::exit()`, Apps are still ended and files flushed. The GL context
+and native windows are left to the OS. GPU objects owned by app code may still
+be released by their destructors: Fbo resources, buffer readback and capture
+staging resources, and retired GPU resources can still be deleted. Rendering
+cleanup can also still run. This reduces context binding during exit, but an
+abnormal ending cannot be excluded on every driver.
+
+## Window and process exit requests
 
 OS close asks the addressed Window's closeRequested. If accepted, quitOnClose
 or the last open Window asks process exitRequested before any Window closes.

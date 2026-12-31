@@ -24,8 +24,8 @@ void VideoPlayer::setPausedPlatform(bool paused) { (void)paused; }
 void VideoPlayer::updatePlatform() {}
 bool VideoPlayer::hasNewFramePlatform() const { return false; }
 bool VideoPlayer::isFinishedPlatform() const { return false; }
-float VideoPlayer::getPositionPlatform() const { return 0.0f; }
-void VideoPlayer::setPositionPlatform(float pct) { (void)pct; }
+float VideoPlayer::getPosPlatform() const { return 0.0f; }
+void VideoPlayer::setPosPlatform(float pct) { (void)pct; }
 float VideoPlayer::getDurationPlatform() const { return 0.0f; }
 void VideoPlayer::setVolumePlatform(float vol) { (void)vol; }
 void VideoPlayer::setSpeedPlatform(float speed) { (void)speed; }
@@ -39,7 +39,7 @@ void VideoPlayer::previousFramePlatform() {}
 
 bool VideoPlayer::hasAudioPlatform() const { return false; }
 uint32_t VideoPlayer::getAudioCodecPlatform() const { return 0; }
-std::vector<uint8_t> VideoPlayer::getAudioDataPlatform() const { return {}; }
+std::vector<uint8_t> VideoPlayer::extractAudioDataPlatform() const { return {}; }
 int VideoPlayer::getAudioSampleRatePlatform() const { return 0; }
 int VideoPlayer::getAudioChannelsPlatform() const { return 0; }
 

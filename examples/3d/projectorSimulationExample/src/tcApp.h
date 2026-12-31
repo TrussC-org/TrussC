@@ -4,53 +4,30 @@
 using namespace std;
 using namespace tc;
 
-// projectorSimulationExample
-// A projector placed on the ground projects a dynamic image (FBO gobo)
-// onto a folded screen (byoubu). Demonstrates lens shift, FOV, and
-// texture projection in a realistic setup.
-
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
 
     void mouseDragged(const MouseDragEventArgs& e) override;
-    void mousePressed(const MouseEventArgs& e) override;
-    void mouseReleased(const MouseEventArgs& e) override;
 
 private:
+    void placeProjector();
+    void drawProjectedImage();          // draws into the Fbo that the projector projects
+    void drawScene(bool shadowPass);    // the floor and the three panels
+
     EasyCam cam;
 
-    // Scene geometry
-    Mesh screenLeft, screenCenter, screenRight;
-    Mesh floorMesh;
+    // The scene: a floor and three standing panels
+    Mesh floorMesh, centerPanel, wingPanel;
+    Material floorMaterial, screenMaterial, projectorMaterial;
 
-    // Materials
-    Material wallMat;
-    Material floorMat;
-
-    // Projector
+    // The projector: a spot light that projects the contents of an Fbo
     Light projector;
-    Fbo goboFbo;
-    float projectorX = 0.0f;
-    float projectorZ = 250.0f;
+    Fbo image;
+    Vec3 projectorPos = {0, 10, 250};
 
-    // Ambient
-    Light ambientLight;
-    Environment env;
-
-    // IES downlight
-    Light downlight;
+    // Room lighting: a dim light from above, and a downlight shaped by an IES profile
+    Light roomLight, downlight;
     IesProfile iesProfile;
-
-    // Mouse interaction
-    bool isDraggingProjector = false;
-
-    // Helpers
-    Mesh createPlane(float w, float h, int segsW = 1, int segsH = 1);
-    void drawGoboContent();
-    void drawSceneGeometry(float foldAngle, bool shadowPass);
-    void drawSceneShadow(float foldAngle);
-    void drawScenePbr(float foldAngle);
 };

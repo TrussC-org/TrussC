@@ -24,6 +24,7 @@
 // Use the WAV field's full range instead of dr_wav's default rate policy.
 // <cstdint> first: on MSVC nothing in this TU declares UINT32_MAX before miniaudio.
 #include <cstdint>
+#include "tc/utils/tcThreadName.h"
 #define MA_DR_WAV_MAX_SAMPLE_RATE UINT32_MAX
 #define MINIAUDIO_IMPLEMENTATION
 #include "tc/sound/tcAudioDeviceInternal.h"
@@ -271,6 +272,16 @@ void setScreenRecorderCaptureHookForTests(void (*hook)(int frames)) {
 
 void runScreenRecorderCaptureHookForTests(int frames) {
     if (auto hook = g_screenRecorderCaptureHook.load(std::memory_order_acquire)) hook(frames);
+}
+
+namespace {
+std::atomic<void (*)()> soundStartHook{nullptr};
+}
+void setSoundStartHookForTests(void (*hook)()) {
+    soundStartHook.store(hook, std::memory_order_release);
+}
+void runSoundStartHookForTests() {
+    if (auto hook = soundStartHook.load(std::memory_order_acquire)) hook();
 }
 
 void setAudioRecorderCaptureHookForTests(void (*hook)(int frames)) {
@@ -733,9 +744,9 @@ AudioDeviceReport audioDeviceReport(bool enumerate) {
 // Streaming audio playback
 //
 // Each play() of a SoundStream allocates a StreamInstance: an ma_decoder
-// configured to output at engine sample rate + stereo (so the mixer can
-// memcpy + apply vol/pan without resampling), plus a small ring buffer
-// fed by a dedicated worker thread.
+// configured to output at engine sample rate with the file's channel count
+// (so the mixer can route + apply vol/pan without resampling), plus a small
+// ring buffer fed by a dedicated worker thread.
 //
 // Ring is SPSC:
 //   - producer = StreamWorker thread (writes at writeFrame_)
@@ -743,7 +754,7 @@ AudioDeviceReport audioDeviceReport(bool enumerate) {
 // Both indices are monotonic uint64; modulo RING_FRAMES on access. Power
 // of 2 keeps the wrap to a bitwise AND.
 //
-// Sizing: RING_FRAMES = 16384 stereo frames at 96 kHz = ~170 ms latency
+// Sizing: RING_FRAMES = 16384 frames per channel at 96 kHz = ~170 ms latency
 // budget. Worker polls every ~5 ms so underrun is unlikely under normal
 // load. Bigger = more headroom + memory; smaller = less RAM but more
 // vulnerable to long decode stalls.
@@ -786,15 +797,15 @@ struct StreamInstance {
     // Bound (realtime): streamed file audio uses a finite ring to keep callback storage fixed. Overflow defers decoding until the mixer frees room.
     static constexpr size_t RING_FRAMES = 16384;          // power of 2
     static constexpr size_t RING_MASK   = RING_FRAMES - 1;
-    static constexpr int    CHANNELS    = 2;              // stereo, hard-coded
-                                                          // because that's what
-                                                          // the mixer consumes
+    static constexpr size_t CHUNK_FRAMES = 1024;
+    int channels = 0; // immutable after openDecoder(), before publication
     ma_decoder decoder;
     bool decoderInitialized = false;
     std::shared_ptr<const Mp3StreamData> mp3Data;
 
-    // Interleaved stereo float, size = RING_FRAMES * CHANNELS.
+    // Interleaved float storage, sized before registering with the worker.
     std::vector<float> ring;
+    std::vector<float> scratch; // worker only; CHUNK_FRAMES * channels
 
     std::atomic<uint64_t> writeFrame{0};
     std::atomic<uint64_t> readFrame{0};
@@ -848,16 +859,14 @@ struct StreamInstance {
     double subFrame = 0.0;
     bool playbackStarted = false; // mixer only; initial/seek refill waits are not underruns
 
-    StreamInstance() : ring(RING_FRAMES * CHANNELS, 0.0f) {}
-
-    // Open this voice's decoder for `src`, outputting stereo f32 at the
+    // Open this voice's decoder for `src`, preserving its channels in f32 at the
     // engine rate `rate`, and read its length. play() and the re-init
     // migration, on the caller's thread.
     //
     // MP3 length and seek points are prepared once by loadStream(). Binding
     // them here does not scan the file, including during a rate migration.
     ma_result openDecoder(const SoundStream& src, ma_uint32 rate) {
-        ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, CHANNELS, rate);
+        ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, (ma_uint32)src.channels, rate);
         cfg.encodingFormat = (ma_encoding_format)src.encodingFormatHint_;
         auto* backend = static_cast<ma_decoding_backend_vtable*>(src.customBackend_);
         if (backend) { cfg.ppCustomBackendVTables = &backend; cfg.customBackendCount = 1; }
@@ -865,6 +874,17 @@ struct StreamInstance {
         const ma_result r = maDecoderInitPathA(src.path_, &cfg, &decoder);
         if (r != MA_SUCCESS) return r;
         decoderInitialized = true;
+        channels = (int)decoder.outputChannels;
+        size_t ringSamples = 0;
+        if (!interleavedSampleCount(RING_FRAMES, channels, ring.max_size(), ringSamples)) {
+            return MA_OUT_OF_MEMORY;
+        }
+        try {
+            ring.resize(ringSamples, 0.0f);
+            scratch.resize(CHUNK_FRAMES * (size_t)channels);
+        } catch (const std::bad_alloc&) {
+            return MA_OUT_OF_MEMORY;
+        }
         uint32_t seekPoints = 0;
         if (decoder.pBackendVTable == &g_ma_decoding_backend_vtable_mp3 && decoder.pBackend) {
             mp3Data = src.mp3Data_;
@@ -887,7 +907,7 @@ struct StreamInstance {
         return MA_SUCCESS;
     }
 
-    // Sound::setPosition() clamps to the float getDuration(), which on a
+    // Sound::setCurrentTime() clamps to the float getDuration(), which on a
     // file of ~17 minutes or more can land a few frames past the last one;
     // dr_mp3 fails a seek past the end. Clamp to the last frame when the
     // length is known. The worker and the re-init migration.
@@ -1118,7 +1138,8 @@ private:
         if (running_) return;
         stop_ = false;
         running_ = true;
-        thread_ = std::thread([this] { run(); });
+        thread_ = std::thread([this] {
+            trussc::setCurrentThreadName("audio-stream"); run(); });
     }
 
     // Decoder calls of the refill, with the test fault applied.
@@ -1148,7 +1169,7 @@ private:
     // Decoding goes in chunks of this many frames; a stream is due a refill
     // once its ring has room for one.
     // Bound (security): streamed file audio uses fixed reads to bound scratch storage. Overflow continues in later steps; decoding continues in later reads.
-    static constexpr size_t kChunkFrames = 1024;
+    static constexpr size_t kChunkFrames = StreamInstance::CHUNK_FRAMES;
 
     // refillOne() and hasWork() share these checks, so that hasWork() is
     // true only when a pass does something for the stream (a true result
@@ -1238,7 +1259,7 @@ private:
 
         // Decode in chunks of up to scratchFrames frames at a time.
         constexpr size_t scratchFrames = kChunkFrames;
-        float scratch[scratchFrames * StreamInstance::CHANNELS];
+        float* scratch = s.scratch.data();
 
         while (!s.disposed.load(std::memory_order_acquire)
                && !stop_.load(std::memory_order_relaxed)
@@ -1276,13 +1297,13 @@ private:
             uint64_t w = s.writeFrame.load(std::memory_order_relaxed);
             size_t   start = (size_t)(w & StreamInstance::RING_MASK);
             size_t   first = std::min<size_t>(read, StreamInstance::RING_FRAMES - start);
-            std::memcpy(&s.ring[start * StreamInstance::CHANNELS],
+            std::memcpy(&s.ring[start * s.channels],
                         scratch,
-                        first * StreamInstance::CHANNELS * sizeof(float));
+                        first * s.channels * sizeof(float));
             if (first < read) {
                 std::memcpy(&s.ring[0],
-                            scratch + first * StreamInstance::CHANNELS,
-                            (read - first) * StreamInstance::CHANNELS * sizeof(float));
+                            scratch + first * s.channels,
+                            (read - first) * s.channels * sizeof(float));
             }
             s.writeFrame.store(w + read, std::memory_order_release);
             if (readFailed) {
@@ -1467,7 +1488,7 @@ LoadResult SoundStream::openStream(const fs::path& filePath, int maxPolyphony, i
     // rate so the mixer can memcpy without resampling.
     ma_decoder probe;
     ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32,
-                                                    StreamInstance::CHANNELS,
+                                                    0, // preserve native channel count
                                                     AudioEngine::getInstance().getSampleRate());
     cfg.encodingFormat = (ma_encoding_format)format;
     auto* backend = static_cast<ma_decoding_backend_vtable*>(customBackend);
@@ -1526,8 +1547,13 @@ LoadResult SoundStream::openStream(const fs::path& filePath, int maxPolyphony, i
         // A length of 0 can also mean "unknown" (a FLAC whose STREAMINFO
         // leaves the total at 0, e.g. one encoded to a pipe): decide on a
         // read. Such a file streams with a duration of 0.
-        float frames[16 * StreamInstance::CHANNELS];
-        ma_decoder_read_pcm_frames(&probe, frames, 16, &probed);
+        try {
+            std::vector<float> frames((size_t)probe.outputChannels * 16);
+            ma_decoder_read_pcm_frames(&probe, frames.data(), 16, &probed);
+        } catch (const std::bad_alloc&) {
+            ma_decoder_uninit(&probe);
+            return LoadResult::fail(LoadError::DecodeFailed, "stream probe allocation failed");
+        }
     }
     if (probed == 0) {
         // Nothing to play (e.g. a WAV with an empty data chunk), like an
@@ -1576,6 +1602,10 @@ LoadResult internal::loadFFmpegAudioStream(const fs::path& path, Sound& sound) {
 // SoundBuffer and streaming SoundStream sources.
 // ---------------------------------------------------------------------------
 std::shared_ptr<PlayingSound> AudioEngine::play(std::shared_ptr<SoundSource> source) {
+    return playImpl(std::move(source), false);
+}
+
+std::shared_ptr<PlayingSound> AudioEngine::playImpl(std::shared_ptr<SoundSource> source, bool paused) {
     if (!source) return nullptr;
     if (!isConnected()) {
         noteDroppedPlay(DropReason::NotRunning, source.get());
@@ -1640,7 +1670,7 @@ std::shared_ptr<PlayingSound> AudioEngine::play(std::shared_ptr<SoundSource> sou
     voice->speed = 1.0f;
     voice->loop = false;
     voice->playing = true;
-    voice->paused = false;
+    voice->paused = paused;
     // For streams the decoder already resampled to engine rate, so
     // rateRatio = 1.0 (no pitch adjust). For eager buffers, retain
     // the existing buffer/engine ratio compensation.
@@ -1745,13 +1775,11 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
     if (speed < 0.0) speed = 0.0;
     if (speed > 10.0) speed = 10.0;
 
-    // Snapshot routing state for this callback. Stream ring is always 2ch
-    // (the per-voice decoder is configured to output stereo), so routing
-    // operates on src.channels = StreamInstance::CHANNELS.
+    // Snapshot routing state for this callback, using the ring channel count.
     auto map = internal::sharedLoad(sound.channelMap);
     auto gains = internal::sharedLoad(sound.channelGains);
     int mm = sound.mixMode.load(std::memory_order_acquire);
-    const int srcCh = StreamInstance::CHANNELS;
+    const int srcCh = stream->channels;
     const int mapSize = map ? (int)map->size() : 0;
     const int gainsSize = gains ? (int)gains->size() : 0;
 
@@ -1843,12 +1871,12 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
         }
 
         size_t idx0 = (size_t)(readFrame & StreamInstance::RING_MASK)
-                      * StreamInstance::CHANNELS;
+                      * (size_t)srcCh;
         size_t idx1 = (size_t)((readFrame + 1) & StreamInstance::RING_MASK)
-                      * StreamInstance::CHANNELS;
+                      * (size_t)srcCh;
         float frac = (float)subFrame;
 
-        // Pull interpolated sample for ring channel s (0 = L, 1 = R).
+        // Pull interpolated sample for source channel s.
         auto srcAt = [&](int s) -> float {
             if (s < 0 || s >= srcCh) return 0.0f;
             float a = stream->ring[idx0 + (size_t)s];
@@ -1868,8 +1896,8 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
                 for (int s = 0; s < srcCh; s++) sample += srcAt(s);
                 sample /= (float)srcCh;
             } else {
-                // Auto: ring is always stereo, so multi-ch rules apply.
-                sample = (c < srcCh) ? srcAt(c) : 0.0f;
+                // Auto: mono broadcasts, multi-ch 1:1 with truncation.
+                sample = (srcCh == 1) ? srcAt(0) : ((c < srcCh) ? srcAt(c) : 0.0f);
             }
 
             float gain = (c < gainsSize) ? (*gains)[c] : 1.0f;
@@ -1914,7 +1942,7 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
     // stays 0 and the position freezes alongside the audio.
     //
     // When looping, wrap positionF by the file's total engine-rate frame
-    // count so getPosition() cycles like the eager path does.
+    // count so getCurrentTime() cycles like the eager path does.
     if (posAdvance > 0.0) {
         sound.positionF += posAdvance;
         if (sound.loop.load() && stream->totalFramesInFile > 0) {
@@ -1932,7 +1960,7 @@ void AudioEngine::mixStreamVoice(PlayingSound& sound, SoundStream& src,
 }
 
 // ---------------------------------------------------------------------------
-// Seek / position of a voice (Sound::setPosition() / getPosition())
+// Seek / position of a voice (Sound::setCurrentTime() / getCurrentTime())
 // ---------------------------------------------------------------------------
 namespace internal {
 
@@ -1989,7 +2017,7 @@ void seekVoice(PlayingSound& voice, double frame) {
         return;
     }
     logWarning("SoundStream") << refusedPath
-                              << ": setPosition() is ignored, the stream's length is unknown";
+                              << ": setCurrentTime() is ignored, the stream's length is unknown";
 }
 
 double voicePosition(const PlayingSound& voice) {
@@ -2138,7 +2166,28 @@ bool internal::AudioDeviceLoss::injectStopForTests() {
 // ---------------------------------------------------------------------------
 // AudioEngine miniaudio callback
 // ---------------------------------------------------------------------------
+// Only synchronous miniaudio backends create a device worker owned by this
+// core. Asynchronous backends (including CoreAudio) retain their system names.
+static void nameAudioWorker(ma_device* device) {
+    thread_local bool named = false;
+    if (named || !device->pContext) return;
+    const auto& callbacks = device->pContext->callbacks;
+    if (!callbacks.onDeviceRead && !callbacks.onDeviceWrite && !callbacks.onDeviceDataLoop) return;
+    // Some backends can prime buffers on the caller before starting. Only
+    // rename the actual device worker, never that caller or a system callback.
+#if defined(_WIN32)
+    if (!device->thread || GetThreadId(device->thread) != GetCurrentThreadId()) return;
+#elif defined(__linux__) || defined(__APPLE__)
+    if (!device->thread || !pthread_equal(pthread_self(), device->thread)) return;
+#else
+    return;
+#endif
+    setCurrentThreadName("audio");
+    named = true;
+}
+
 static void playbackDataCallback(ma_device* pDevice, void* pOutput, const void* pInput, ma_uint32 frameCount) {
+    nameAudioWorker(pDevice);
     (void)pInput;  // Playback only, input not used
 
     AudioEngine* engine = static_cast<AudioEngine*>(pDevice->pUserData);
@@ -2500,7 +2549,7 @@ void AudioEngine::migrateVoicesToNewRate(int oldRate, int newRate) {
         if (!slot->playing && !slot->paused) {
             // An ended voice is not rebuilt (nothing plays it again). It
             // keeps positionF, a pending seek's target and positionRateHz_
-            // at the old rate, so Sound::getPosition() reads the same time,
+            // at the old rate, so Sound::getCurrentTime() reads the same time,
             // like an ended voice whose slot another play() took, which this
             // loop never sees.
             continue;
@@ -2547,7 +2596,7 @@ void AudioEngine::migrateVoicesToNewRate(int oldRate, int newRate) {
                 slot->playing = false;
                 // The voice ends here and keeps its position at the old rate
                 // (positionRateHz_ stays). The request dies with the stream,
-                // so a pending target becomes the position getPosition()
+                // so a pending target becomes the position getCurrentTime()
                 // reports, as it did before the re-init.
                 slot->positionF = pos;
                 // Drop the stale stream so its old decoder is destroyed.
@@ -2561,7 +2610,7 @@ void AudioEngine::migrateVoicesToNewRate(int oldRate, int newRate) {
                 // clamped to the last frame like the worker's seeks (a target
                 // past the end fails in dr_mp3). A failed seek leaves the
                 // decoder at an unknown frame: halt the stream as the worker
-                // does (one error log; a later setPosition() retries).
+                // does (one error log; a later setCurrentTime() retries).
                 startFrame = newStream->clampSeekTarget(tSec * (double)newRate);
                 const ma_result sr = newStream->seekDecoder((uint64_t)startFrame);
                 if (sr != MA_SUCCESS) {
@@ -2791,6 +2840,7 @@ void micNotificationCallback(const ma_device_notification* notification) {
         micStopped(*static_cast<MicState*>(notification->pDevice->pUserData));
 }
 void micDataCallback(ma_device* device, void*, const void* input, ma_uint32 frames) {
+    nameAudioWorker(device);
     if (input) static_cast<MicState*>(device->pUserData)->capture(static_cast<const float*>(input), frames);
 }
 MicStartResult openMic(MicState& state) {
@@ -2958,6 +3008,15 @@ void failMicStart(const std::shared_ptr<MicState>& state, bool asynchronous, std
 constexpr const char* micDenied = "Microphone access denied (System Settings → Privacy & Security → Microphone)";
 } // namespace
 void launchMic(const std::shared_ptr<MicState>& state, bool asynchronous) {
+    // Device selection overrides the playback engine's backend, as in openMic.
+    // Null capture never accesses a microphone and needs no platform consent.
+    const bool nullCapture = state->selectedDevice
+        ? state->selectedDevice->backend == AudioBackend::Null
+        : state->backend == static_cast<int>(ma_backend_null);
+    if (nullCapture) {
+        startMicLifecycle(state, asynchronous);
+        return;
+    }
     // Query BEFORE even creating a capture context/device: CoreAudio can block
     // inside ma_device_init while the system consent dialog remains unanswered.
     const auto& backend = micTestBackend();

@@ -152,7 +152,7 @@ void checkCpuCoordinates() {
         window.currentTarget = &fbo;
         RectNode object; object.setSize(11, 13);
         check("headless offscreen getters ignore host DPI and preserve object/window dimensions",
-              tc::getWidth() == 37 && tc::getHeight() == 23 && tc::getSize().y == 23 &&
+              tc::getViewportWidth() == 37 && tc::getViewportHeight() == 23 && tc::getViewportSize().y == 23 &&
               getViewMatrix().m[3] == 1 && getProjectionMatrix().m[0] == 2 && getMatrix().m[3] == 7 &&
               getFramebufferWidth() == 512 && getWindowWidth() == int(512 / (pixel ? 1 : dpi)) && object.getWidth() == 11);
         window.currentTarget = &window.swapchainTarget;
@@ -176,6 +176,7 @@ bool sameMatrix(const Mat4&, const Mat4&);
 #include "depthSetterChecks.h"
 #include "easyCamDepthChecks.h"
 #include "blendDepthChecks.h"
+#include "screenDepthChecks.h"
 #include "cameraChecks.h"
 #include "resizeChecks.h"
 }

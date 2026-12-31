@@ -1,5 +1,5 @@
 // =============================================================================
-// tcApp.cpp - OSC Polling-style Example
+// example-osc-polling - Send OSC messages and bundles and view received messages polled in update().
 // =============================================================================
 // This sample receives OSC using "polling" style.
 //
@@ -16,7 +16,7 @@
 
 void tcApp::setup() {
     // Initialize ImGui
-    imguiSetup();
+    tcx::imgui::setup();
 
     // Setup receiver
     if (!receiver_.setup(port_)) {
@@ -42,7 +42,7 @@ void tcApp::update() {
     // dropped, counted in getDroppedMessageCount() and logged)
     // ---------------------------------------------------------------------------
     while (receiver_.hasNewMessage()) {
-        OscMessage msg;
+        tcx::osc::Message msg;
         if (receiver_.getNextMessage(msg)) {
             // This is main thread, no mutex needed!
             addReceiveLog("[RECEIVED] " + msg.toString());
@@ -54,7 +54,7 @@ void tcApp::draw() {
     clear(0.12f);
 
     // ImGui frame start
-    imguiBegin();
+    tcx::imgui::begin();
 
     // Position ImGui window to fill entire screen
     ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -207,13 +207,13 @@ void tcApp::draw() {
     ImGui::End();
 
     // ImGui frame end
-    imguiEnd();
+    tcx::imgui::end();
 }
 
 void tcApp::cleanup() {
     sender_.close();
     receiver_.close();
-    imguiShutdown();
+    tcx::imgui::shutdown();
 }
 
 void tcApp::keyPressed(int key) {
@@ -223,8 +223,8 @@ void tcApp::keyPressed(int key) {
     }
 }
 
-OscMessage tcApp::createMessage() {
-    OscMessage msg(addressBuf_);
+tcx::osc::Message tcApp::createMessage() {
+    tcx::osc::Message msg(addressBuf_);
 
     if (sendInt_) {
         msg.addInt(intValue_);
@@ -240,7 +240,7 @@ OscMessage tcApp::createMessage() {
 }
 
 void tcApp::sendMessage() {
-    OscMessage msg = createMessage();
+    tcx::osc::Message msg = createMessage();
 
     if (sender_.send(msg)) {
         addSendLog("[SENT] " + msg.toString());
@@ -251,7 +251,7 @@ void tcApp::sendMessage() {
 }
 
 void tcApp::addToBundle() {
-    OscMessage msg = createMessage();
+    tcx::osc::Message msg = createMessage();
     pendingBundle_.addMessage(msg);
     bundleMessageCount_++;
     addSendLog("[BUNDLE+] " + msg.toString());

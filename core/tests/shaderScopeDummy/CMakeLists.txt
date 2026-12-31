@@ -12,7 +12,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Preserve the reviewer's real-Shader/Fbo dummy probe. The dummy symbols
     # precede the native archive; only the windowless probe uses this override.
     # A standalone unit test has no src/ and does not use trussc_app().
-    add_subdirectory(../.. "${CMAKE_CURRENT_SOURCE_DIR}/../../build-linux")
+    get_filename_component(TRUSSC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+    include("${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
     target_link_libraries(shaderScopeDummy PRIVATE tc::TrussC)
     target_link_options(shaderScopeDummy PRIVATE -Wl,--allow-multiple-definition)
     # This consumer always has assertions, even when the shared core archive

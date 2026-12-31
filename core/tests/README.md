@@ -18,6 +18,14 @@ argument names an evidence directory for the returned PNG enlarged with nearest 
 
 ## What belongs here
 
+`systemAppearance/exit-test.py` compiles the production appearance implementation
+with counted native watcher seams and a mutex that destroys its pthread backing.
+Run `tcbuild.sh python3 core/tests/systemAppearance/exit-test.py` on Linux to check
+both exit-hook registration orders, explicit stop/restart, and query-only startup
+under `std::exit` and normal return. This exposes the static-destruction bug that
+Linux libstdc++'s trivial recursive-mutex destructor otherwise masks; it does not
+exercise AppKit or KVO.
+
 `windowState` also has a production-linked hidden-resize reentry probe. After
 building `allCoreTests`, run `tcbuild.sh python3 core/tests/windowState/review-test`
 from the repository root. It uses the build's compilation database and library;
@@ -30,7 +38,7 @@ deduplication in both coordinate modes. Shared assertions also run in the
 aggregate `windowState` test. `tcbuild.sh python3 core/tests/windowState/size-mutations`
 requires runtime assertion failures when premature claiming or reentrant outer
 claim overwrite is restored. Win32/macOS extraction does not imply an SDK/device run.
-`tools/tests/test_window_lifecycle_regressions.py` separately exercises the
+`.github/scripts/tests/test_window_lifecycle_regressions.py` separately exercises the
 macOS rejected-binding interval and Android resume/focus frame-entry ordering.
 
 - A test guards **one invariant or one fixed bug** — a contract a future refactor
@@ -126,7 +134,7 @@ or needs an addon. Such a test is built and run alone, as before. Today:
 ### Running tests locally
 
 ```sh
-tools/bin/trusscli update -p core/tests/allCoreTests --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p core/tests/allCoreTests --tc-root "$PWD" --ide cmake
 cd core/tests/allCoreTests
 cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release && cmake --build build-linux -j
 ./bin/allCoreTests --list                 # registered tests, one per line
@@ -225,7 +233,7 @@ After building the core tests, run the same step locally on Linux with:
 LIBGL_ALWAYS_SOFTWARE=1 \
   __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json \
   xvfb-run -a -s '-screen 0 1280x1024x24' \
-  python3 tools/run_core_display_tests.py
+  python3 .github/scripts/run_core_display_tests.py
 ```
 
 `windowCreationSize --display [pixels|logical] [width height]` defaults to
@@ -301,6 +309,15 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   Android NativeActivity has no argv route, so the standalone app runs the
   slot check by default and logs the samplerless SKIP to logcat's TrussC tag.
   On Linux, run with an explicitly numbered private Xvfb display.
+- `indexBufferDraw/` — `IndexBuffer` and `Shader::drawVertices(IndexBuffer, n)` (#1884).
+  Headless: an empty buffer, allocation refused without a GPU (one warning),
+  empty vectors refused, moves, and an unallocated draw that warns once and does
+  nothing. `allCoreTests indexBufferDraw --gpu-check` (in `display-test`) allocates
+  UInt16/UInt32 buffers, checks counts, clear, re-allocation and moves, then draws
+  an instanced 8x6-quad grid into an Fbo through the default, own-blend, scoped and
+  FullscreenShader paths. Each indexed draw must record the matching pipeline index
+  type and read back exactly the pixels of the equivalent non-indexed draw (UInt32
+  indices carry +65536). A buffer cleared after recording still draws.
 - `stringPatterns/` — empty substring patterns count as zero or leave the
   input unchanged (#405); replacements are left-to-right and nonoverlapping,
   including the internal timestamp helper. Covers deletion, growth, and many
@@ -381,7 +398,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   or empty documents report failure. Headless, in `allCoreTests`.
 - `dataPathWrites/` — the core file writers share one path rule (#356):
   `setLogFile`, `FileWriter::open` (also in append mode), `saveTextFile`,
-  `appendToFile`, `saveJson`, `Xml::save` and `Pixels::save` resolve a
+  `appendToFile`, `saveJsonFile`, `Xml::save` and `Pixels::save` resolve a
   relative path against `getDataPath()` (not the working directory, which the
   test moves elsewhere), use an absolute path as given, create a missing
   parent folder, and log an Error and return false when that folder cannot be
@@ -401,11 +418,11 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   first relative write into the data folder outside a bundle logs one Notice.
 - `dataPathLoads/` — the loaders share the same path rule (#273):
   `Pixels::load` / `loadHDR`, `Sound::load` / `loadStream` and tcxLut's
-  `Lut3D::load` resolve a relative path against `getDataPath()` with no
+  `tcx::lut::Lut3D::load` resolve a relative path against `getDataPath()` with no
   working-directory fallback (the test moves the CWD elsewhere; a file only
   there is not found), `Pixels::save("a.png")` then `Pixels::load("a.png")`
   round-trips, and a UTF-8 WAV name loads. `getDataPath()` called from two
-  threads at once, before anything else, agrees with the main thread. `Lut3D`
+  threads at once, before anything else, agrees with the main thread. `tcx::lut::Lut3D`
   is checked up to its `.cube` parse; `Font::load` needs a GPU and is not run.
   The data-root base is normalized without changing filename components
   (including `symlink/..`), and absolute inputs pass through unchanged (#365 P2).
@@ -414,11 +431,11 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   windows and reads each back: both shapes are present and nothing leaks into
   the main window. The default run is a skip; `allCoreTests fboWindowContext
   --gpu-check` needs a display (Linux/Xvfb, macOS Debug).
-- `fileSave/` — the save helpers report write errors (#274): `saveJson`
+- `fileSave/` — the save helpers report write errors (#274): `saveJsonFile`
   serializes before it opens the file, so a string that is not valid UTF-8
   returns false, logs an error and leaves the saved `{"a":1}` loadable, and it
   writes `dump()`'s bytes as they are (no CR). On Linux, `saveTextFile`,
-  `appendToFile`, `saveJson` and `Pixels::save` to `/dev/full` return false
+  `appendToFile`, `saveJsonFile` and `Pixels::save` to `/dev/full` return false
   and log an error; the normal saves (PNG / JPEG / BMP included) still return
   true with the expected bytes.
 - `audioHealth/` — audio health diagnostics (#302) on miniaudio's null
@@ -799,8 +816,8 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   for immediate signal/App-flag stops. Runtime-first headless quit and fresh per-listener false preserve a veto against later false. No display or timing-dependent assertions.
 - `secondaryTimerCreation/`: native pre-creation delta regression with deterministic timestamps. Use `--display`.
 - `windowTick`: common-tick scheduling, listener timers, frame samples, read-only FPS, real draw counts, headless zero draws and fractional DPI conversion. `--display` checks native presentation and main clear color/visibility, hidden-main updates while a visible secondary draws, upload-only GPU boundaries, and non-throwing invalid-swapchain retry. Hidden drawing is skipped in idle EVENT_DRIVEN mode or retains configured/native pacing when hidden updates are enabled.
-  `tcbuild.sh env python3 core/tests/windowTick/host-entry-test` links the production common entry/coordinator and exercises addressed Window and process entries without a display. Add `TC_HOST_ENTRY_MUTATIONS=1 TC_HOST_ENTRY_EXTRA_MUTATIONS=1` after `env` to run compiled host, launch-client and scheduler mutations. `tcbuild.sh env TC_HOST_TURN_MUTATIONS=1 python3 tools/tests/test_host_turn_hooks.py` executes native event guards, no-draw X11 turns and nested AppKit turn arbitration with stubs; it does not claim Windows/macOS SDK compilation.
-  Bootstrap tests preserve base native admission: construction and queued-before-first-tick notifications are dropped; desktop init-time notifications reach host listeners synchronously, including constructor resize and the Windows QUERYENDSESSION exitRequested veto. The host probe extracts production sends, predicates, init helpers and complete Win32/X11 loops (GLX and EGL), plus the macOS observer/callback boundary. Mutations initialize before the first drain or drop during init. Post-init input arrives before the first draw in order exactly once with each drop’s own paths. Tests check the authoritative hidden snapshot at setup and preserve per-Window last-delivered visibility. `tcbuild.sh env TC_BOOTSTRAP_MUTATIONS=1 python3 tools/tests/test_host_bootstrap_readiness.py` checks construction and init-in-progress admission on all three desktop ports and the base flag-after-init ordering on Web/iOS/Android. `tcbuild.sh env TC_SINGLE_WINDOW_MUTATIONS=1 python3 tools/tests/test_single_window_host_bridge.py` checks real 120 Hz source timing, native single-window skip endpoints and Android's pre-swap suppression, and links production Web sokol with the common tick body using Emscripten (`EMXX` or the installed SDK). These checks use native stubs and make no mobile device claim.
+  `tcbuild.sh env python3 core/tests/windowTick/host-entry-test` links the production common entry/coordinator and exercises addressed Window and process entries without a display. Add `TC_HOST_ENTRY_MUTATIONS=1 TC_HOST_ENTRY_EXTRA_MUTATIONS=1` after `env` to run compiled host, launch-client and scheduler mutations. `tcbuild.sh env TC_HOST_TURN_MUTATIONS=1 python3 .github/scripts/tests/test_host_turn_hooks.py` executes native event guards, no-draw X11 turns and nested AppKit turn arbitration with stubs; it does not claim Windows/macOS SDK compilation.
+  Bootstrap tests preserve base native admission: construction and queued-before-first-tick notifications are dropped; desktop init-time notifications reach host listeners synchronously, including constructor resize and the Windows QUERYENDSESSION exitRequested veto. The host probe extracts production sends, predicates, init helpers and complete Win32/X11 loops (GLX and EGL), plus the macOS observer/callback boundary. Mutations initialize before the first drain or drop during init. Post-init input arrives before the first draw in order exactly once with each drop’s own paths. Tests check the authoritative hidden snapshot at setup and preserve per-Window last-delivered visibility. `tcbuild.sh env TC_BOOTSTRAP_MUTATIONS=1 python3 .github/scripts/tests/test_host_bootstrap_readiness.py` checks construction and init-in-progress admission on all three desktop ports and the base flag-after-init ordering on Web/iOS/Android. `tcbuild.sh env TC_SINGLE_WINDOW_MUTATIONS=1 python3 .github/scripts/tests/test_single_window_host_bridge.py` checks real 120 Hz source timing, native single-window skip endpoints and Android's pre-swap suppression, and links production Web sokol with the common tick body using Emscripten (`EMXX` or the installed SDK). These checks use native stubs and make no mobile device claim.
   Its deterministic tests also cover capture retry/expiry during persistent admission failure without afterFrame. `sh core/tests/windowTick/egl-wait-test` extracts the production EGL frame function and checks readable-fd wake-up, Xlib-buffered input, work/deadline accounting, EINTR and no catch-up without sleep-duration assertions.
 - `frameTiming/` — time handling (#228, #229): one steady elapsed clock with its
   origin at program start, `resetElapsedTimeCounter()` as a display offset only,
@@ -989,7 +1006,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   For this test, from the repository root:
 
   ```sh
-  tools/bin/trusscli update -p core/tests/fontSfntCheck --tc-root "$PWD" --ide cmake
+  tools/trusscli/bin/trusscli update -p core/tests/fontSfntCheck --tc-root "$PWD" --ide cmake
   cd core/tests/fontSfntCheck
   cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -g" \
@@ -1069,7 +1086,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
 - `trusscliPresets/` — trusscli's project files (#350): `update`, `addon add`
   and `addon remove` keep the project's IDE, web / android / ios targets and
   web backend. Its `local.cmake` compiles trusscli's own sources
-  (`tools/src`, without trusscli's `main.cpp` and GUI) into the test. The IDE
+  (`tools/trusscli/src`, without trusscli's `main.cpp` and GUI) into the test. The IDE
   written by `ProjectGenerator` as `"vendor": {"trussc": {"ide": ...}}` reads
   back for every IDE, and so do the targets and the web backend; the presets
   fill the settings and explicit flags win (`--ide`, `--no-web` /
@@ -1100,7 +1117,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   presets, and the refresh replaces only the `windows` preset's pins (the
   no-VS fallback entry pins nothing).
   Not covered: the argument parsing and output of the commands in
-  `tools/src/main.cpp` (including the ones that call the build / clean
+  `tools/trusscli/src/main.cpp` (including the ones that call the build / clean
   helpers), the IDE files, the native CMake configure, and Visual Studio
   detection on a real toolchain change (manual Windows check).
 - `windowSetApp/` — constructor-only App ownership, nested constructor attribution,
@@ -1124,7 +1141,8 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   only `rotation` is saved, both keys round-trip, `rotation` wins when both
   are written, and the MCP tools read and write both.
 - `angleUnits/` — every angle API is radians, with `Deg` companions (#236):
-  elliptical `Path::arc()` in radians matches `arcDeg()` for all overloads;
+  elliptical `Path::ellipseArc()` in radians matches `ellipseArcDeg()` for all overloads;
+  #2032 also checks legacy ellipse vertex lists and unambiguous integer circle calls;
   `setDefaultScreenFov()` / `getDefaultScreenFovDeg()` convert; invalid FOVs
   (60 radians, negative, TAU/2 or greater, infinity, NaN) warn once and leave
   the projection unchanged. Zero is valid and selects orthographic projection.
@@ -1153,7 +1171,7 @@ checks wait for confirmed entry, and size-restoration checks wait for exit.
   remain manual in `repro/appSetSizeTest` on `test/app-setsize-own-window`
   (see its `repro/README.md`). Headless S6 does not prove that another window
   is not resized.
-- `runtimeSettings/` — process-wide uniform reservation forwarding/reset, default settings, fixed clipboard capacity and the two `runApp` overloads. `tools/tests/test_window_runtime_settings.py` also replays the five D-min smokes against `TC_DMIN_REVISION=HEAD` and syntax-checks the macOS drop/cursor methods against native API seams.
+- `runtimeSettings/` — process-wide uniform reservation forwarding/reset, default settings, fixed clipboard capacity and the two `runApp` overloads. `.github/scripts/tests/test_window_runtime_settings.py` also replays the five D-min smokes against `TC_DMIN_REVISION=HEAD` and syntax-checks the macOS drop/cursor methods against native API seams.
 - `windowState/` — deterministic equal Window ownership, positive native
   binding IDs, per-window native operations, framebuffer/DPI before initial
   App sizing, trusted effective-hidden snapshots, size deduplication and
@@ -1201,8 +1219,8 @@ Process and close coverage:
   headless stdin subprocess cases remain part of the own-binary suite.
 - `windowTick/event-converter-test` classifies quit/device loss as process events;
   they have no Window raw-event fan-out. Native input keeps raw-before-typed order.
-- `trusscliDist/` — the packaging logic of `trusscli dist` (#1272), compiled in
-  from `tools/src/Dist.cpp`: `dist.json` keys, warnings for unknown and
+- `trusscliDist/` — the packaging logic of `trusscli pack` (#1272), compiled in
+  from `tools/trusscli/src/Dist.cpp`: `pack.json` keys, warnings for unknown and
   later-phase keys, version and file-name rules, `exclude` globs, the PE /
   ELF / Mach-O header reader (on this test's own executable), license
   collection with its gaps reported, and a package written from a fake

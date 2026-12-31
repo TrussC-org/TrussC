@@ -6,7 +6,7 @@ namespace tc = trussc;
 
 namespace tcx::midi {
 struct MidiInTestAccess {
-    static auto& queue(MidiIn& input) { return *input.polling_; }
+    static auto& queue(tcx::midi::MidiIn& input) { return *input.polling_; }
 };
 }
 namespace {
@@ -18,7 +18,7 @@ void require(bool condition, const char* label) {
 void testInputStorage() {
     tc::getMainThreadId();
     const auto mainThread = std::this_thread::get_id();
-    MidiIn input;
+    tcx::midi::MidiIn input;
     auto& queue = MidiInTestAccess::queue(input);
     require(input.getBufferSize() == 1024 && !input.hasNewMessage(), "default count, lazy empty queue");
     size_t warnings = 0;
@@ -34,17 +34,17 @@ void testInputStorage() {
     const std::string portName(2 * 1024 * 1024, 'p');
     require(input.openVirtualPort(portName), "open input with copied port metadata");
     auto callback = libremidi::test::inputCallback;
-    MidiMessage example({0x90, 60, 100});
+    tcx::midi::Message example({0x90, 60, 100});
     example.portName = portName;
     queue.enqueue(example);
     const size_t charge = queue.retainedBytes();
-    MidiMessage sample;
+    tcx::midi::Message sample;
     require(input.getNextMessage(sample) && sample.portName == portName && sample.bytes == example.bytes &&
             input.getDroppedMessageCount() == 0, "measure retained copy for storage boundary");
     require(charge > portName.size(), "port-name allocation charged");
     const size_t keep = queue.storageLimit / charge;
     size_t delivered = 0;
-    auto listener = input.onMessage.listen([&](MidiMessage&) { ++delivered; });
+    auto listener = input.onMessage.listen([&](tcx::midi::Message&) { ++delivered; });
     std::thread producer([&] {
         for (size_t i = 0; i < keep + 5; ++i)
             callback(libremidi::message{{0x90, static_cast<unsigned char>(i), 100}, 0});
@@ -56,7 +56,7 @@ void testInputStorage() {
             "exact storage eviction, events preserved, one warning without polling");
     input.closePort();
     require(input.openPort(0), "reopen preserves queue counter and first-loss gate");
-    MidiMessage out;
+    tcx::midi::Message out;
     require(input.getNextMessage(out) && out.bytes[1] == 5 && out.portName == portName,
             "oldest whole messages evicted; metadata survives close/reopen");
     input.setBufferSize(0);

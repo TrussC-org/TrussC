@@ -1,5 +1,5 @@
 // =============================================================================
-// videoRecAdvancedExample - the full recording toolbox
+// videoRecAdvancedExample - Compare recordings of green and white rotating boxes from the window or an Fbo with ScreenRecorder and VideoWriter.
 // =============================================================================
 // Shows every way to record, and makes the screen/Fbo distinction visible:
 //

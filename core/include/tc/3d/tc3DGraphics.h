@@ -78,7 +78,9 @@ inline void clearMaterial() {
 // ---------------------------------------------------------------------------
 
 // Begin a shadow depth pass from the given light's point of view.
-// The light must already be in the activeLights list (via addLight).
+// The light must be registered (via addLight), enabled, and shadow-enabled.
+// An enabled registered light without enableShadow() warns once per frame.
+// Otherwise no pass starts; shadowDraw()/endShadowPass() are no-ops.
 // Between begin/end, call shadowDraw() for each shadow-casting mesh.
 // Can be called for up to 4 different lights per frame
 // (internal::maxShadowLights) — each pass renders into its own layer of a
@@ -108,16 +110,20 @@ inline void shadowDraw(const Mesh& mesh) {
 // Camera position (for specular / PBR view vector)
 // ---------------------------------------------------------------------------
 
-inline void setCameraPosition(const Vec3& pos) {
+inline void setCameraPos(const Vec3& pos) {
     internal::currentTarget().camera.cameraPosition = pos;
 }
 
-inline void setCameraPosition(float x, float y, float z) {
+inline void setCameraPos(float x, float y, float z) {
     internal::currentTarget().camera.cameraPosition = Vec3(x, y, z);
 }
 
-inline const Vec3& getCameraPosition() {
+inline const Vec3& getCameraPos() {
     return internal::currentTarget().camera.cameraPosition;
 }
+
+[[deprecated("Use setCameraPos() instead. Will be removed in v1.0.0")]] inline void setCameraPosition(const Vec3& pos) { setCameraPos(pos); }
+[[deprecated("Use setCameraPos() instead. Will be removed in v1.0.0")]] inline void setCameraPosition(float x, float y, float z) { setCameraPos(x, y, z); }
+[[deprecated("Use getCameraPos() instead. Will be removed in v1.0.0")]] inline const Vec3& getCameraPosition() { return getCameraPos(); }
 
 } // namespace trussc

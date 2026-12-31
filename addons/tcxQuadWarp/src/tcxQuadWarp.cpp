@@ -146,6 +146,8 @@ void QuadWarp::draw() {
 
 void QuadWarp::drawUI() {
     tc::pushStyle();
+    // Editing handles and their bitmap labels stay readable in any app blend mode.
+    tc::setBlendMode(tc::BlendMode::Alpha);
     
     // Draw outline
     tc::setColor(uiColor_);
@@ -304,7 +306,7 @@ void QuadWarp::save(const std::string& path) {
     }
     json["quadwarp"]["dst"] = dstArr;
 
-    if (!tc::saveJson(json, path)) {
+    if (!tc::saveJsonFile(path, json)) {
         tc::logError("QuadWarp") << "Cannot save to " << path;
         return;
     }
@@ -317,10 +319,16 @@ bool QuadWarp::load(const std::string& path) {
         return false;
     };
 
+    // Settings are optional on first run. Keep diagnostics for existing files.
+    std::error_code ec;
+    const bool exists = tc::fs::exists(tc::getDataPath(path), ec);
+    if (ec) return fail("cannot inspect settings file");
+    if (!exists) return false;
+
     try {
         const tc::Json json = tc::loadJson(path);
         if (!json.is_object()) {
-            return fail("expected a JSON object (file missing, unreadable or invalid)");
+            return fail("expected a JSON object (file unreadable or invalid)");
         }
         const auto q = json.find("quadwarp");
         if (q == json.end() || !q->is_object()) {

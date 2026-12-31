@@ -17,16 +17,16 @@
 
 namespace tcx::midi {
 
-using namespace tc;
+using namespace trussc;
 
-struct MidiMessage {
+struct Message {
     std::vector<unsigned char> bytes;  // raw MIDI bytes
     double deltatime = 0.0;            // seconds since the previous event (input)
     std::string portName;              // device the message came from (input only)
     int portNum = -1;                  // port number it came from (-1 if virtual)
 
-    MidiMessage() = default;
-    MidiMessage(std::vector<unsigned char> b, double t = 0.0)
+    Message() = default;
+    Message(std::vector<unsigned char> b, double t = 0.0)
         : bytes(std::move(b)), deltatime(t) {}
 
     bool empty() const { return bytes.empty(); }
@@ -38,11 +38,11 @@ struct MidiMessage {
 
     // High nibble for channel messages, full status byte for system messages
     // (so clock / start / stop / SPP / MTC are distinguishable, not all Sysex).
-    MidiStatus getStatus() const {
-        if (bytes.empty()) return MidiStatus::Unknown;
+    Status getStatus() const {
+        if (bytes.empty()) return Status::Unknown;
         uint8_t s = bytes[0];
-        if (s >= 0xF0) return static_cast<MidiStatus>(s);   // exact system status
-        return static_cast<MidiStatus>(s & 0xF0);            // channel message
+        if (s >= 0xF0) return static_cast<Status>(s);   // exact system status
+        return static_cast<Status>(s & 0xF0);            // channel message
     }
 
     // 1-16 for channel messages, 0 for system messages.
@@ -55,27 +55,27 @@ struct MidiMessage {
 
     bool isNoteOn() const {
         // A NoteOn with velocity 0 is conventionally a NoteOff.
-        return getStatus() == MidiStatus::NoteOn && getVelocity() > 0;
+        return getStatus() == Status::NoteOn && getVelocity() > 0;
     }
     bool isNoteOff() const {
-        if (getStatus() == MidiStatus::NoteOff) return true;
-        return getStatus() == MidiStatus::NoteOn && getVelocity() == 0;
+        if (getStatus() == Status::NoteOff) return true;
+        return getStatus() == Status::NoteOn && getVelocity() == 0;
     }
-    bool isControlChange()  const { return getStatus() == MidiStatus::ControlChange; }
-    bool isProgramChange()  const { return getStatus() == MidiStatus::ProgramChange; }
-    bool isPitchBend()      const { return getStatus() == MidiStatus::PitchBend; }
-    bool isAftertouch()     const { return getStatus() == MidiStatus::Aftertouch; }
-    bool isPolyAftertouch() const { return getStatus() == MidiStatus::PolyAftertouch; }
-    bool isSysex()          const { return getStatus() == MidiStatus::Sysex; }
+    bool isControlChange()  const { return getStatus() == Status::ControlChange; }
+    bool isProgramChange()  const { return getStatus() == Status::ProgramChange; }
+    bool isPitchBend()      const { return getStatus() == Status::PitchBend; }
+    bool isAftertouch()     const { return getStatus() == Status::Aftertouch; }
+    bool isPolyAftertouch() const { return getStatus() == Status::PolyAftertouch; }
+    bool isSysex()          const { return getStatus() == Status::Sysex; }
 
     // System real-time / common messages
-    bool isClock()         const { return getStatus() == MidiStatus::TimeClock; }
-    bool isStart()         const { return getStatus() == MidiStatus::Start; }
-    bool isContinue()      const { return getStatus() == MidiStatus::Continue; }
-    bool isStop()          const { return getStatus() == MidiStatus::Stop; }
-    bool isActiveSensing() const { return getStatus() == MidiStatus::ActiveSensing; }
-    bool isSongPosition()  const { return getStatus() == MidiStatus::SongPosPointer; }
-    bool isTimeCode()      const { return getStatus() == MidiStatus::TimeCode; }
+    bool isClock()         const { return getStatus() == Status::TimeClock; }
+    bool isStart()         const { return getStatus() == Status::Start; }
+    bool isContinue()      const { return getStatus() == Status::Continue; }
+    bool isStop()          const { return getStatus() == Status::Stop; }
+    bool isActiveSensing() const { return getStatus() == Status::ActiveSensing; }
+    bool isSongPosition()  const { return getStatus() == Status::SongPosPointer; }
+    bool isTimeCode()      const { return getStatus() == Status::TimeCode; }
 
     // -------------------------------------------------------------------------
     // Data accessors (meaning depends on the message type)
@@ -93,8 +93,8 @@ struct MidiMessage {
     // Generic 2nd data byte: CC value, channel pressure, etc. (0-127).
     // For ProgramChange this is the program number (1st data byte).
     int getValue() const {
-        if (getStatus() == MidiStatus::ProgramChange ||
-            getStatus() == MidiStatus::Aftertouch) {
+        if (getStatus() == Status::ProgramChange ||
+            getStatus() == Status::Aftertouch) {
             return byteAt(1);
         }
         return byteAt(2);
@@ -119,22 +119,22 @@ struct MidiMessage {
         std::string out = midi::toString(getStatus());
         if (getChannel() > 0) out += " ch" + std::to_string(getChannel());
         switch (getStatus()) {
-            case MidiStatus::NoteOn:
-            case MidiStatus::NoteOff:
+            case Status::NoteOn:
+            case Status::NoteOff:
                 out += " note=" + std::to_string(getPitch()) +
                        " vel=" + std::to_string(getVelocity());
                 break;
-            case MidiStatus::ControlChange:
+            case Status::ControlChange:
                 out += " cc=" + std::to_string(getControl()) +
                        " val=" + std::to_string(getValue());
                 break;
-            case MidiStatus::ProgramChange:
+            case Status::ProgramChange:
                 out += " prog=" + std::to_string(getValue());
                 break;
-            case MidiStatus::PitchBend:
+            case Status::PitchBend:
                 out += " bend=" + std::to_string(getPitchBend());
                 break;
-            case MidiStatus::Sysex:
+            case Status::Sysex:
                 out += " (" + std::to_string(bytes.size()) + " bytes)";
                 break;
             default:
@@ -144,7 +144,7 @@ struct MidiMessage {
     }
 
     // Name of a status byte (e.g. for logging). Matches ofxMidi's static helper.
-    static std::string getStatusString(MidiStatus status) {
+    static std::string getStatusString(Status status) {
         return midi::toString(status);
     }
 
@@ -154,4 +154,11 @@ private:
 
 }  // namespace tcx::midi
 
-namespace tcx { using midi::MidiMessage; } // deprecated: remove at v1.0.0
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using MidiMessage [[deprecated("Use tcx::midi::Message. Will be removed in v1.0.0")]] = tcx::midi::Message; }
+
+namespace tcx::midi {
+using MidiMessage [[deprecated("Use tcx::midi::Message. Will be removed in v1.0.0")]] = Message;
+}

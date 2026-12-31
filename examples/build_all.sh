@@ -42,11 +42,11 @@ PLATFORM=$(detect_platform)
 find_pg() {
     local PG_BIN=""
     if [ "$PLATFORM" == "macos" ]; then
-        PG_BIN="$ROOT_DIR/tools/bin/trusscli.app/Contents/MacOS/trusscli"
+        PG_BIN="$ROOT_DIR/tools/trusscli/bin/TrussC Hub.app/Contents/MacOS/TrussC Hub"
     elif [ "$PLATFORM" == "windows" ]; then
-        PG_BIN="$ROOT_DIR/tools/bin/trusscli.exe"
+        PG_BIN="$ROOT_DIR/tools/trusscli/bin/trusscli.exe"
     else
-        PG_BIN="$ROOT_DIR/tools/bin/trusscli"
+        PG_BIN="$ROOT_DIR/tools/trusscli/bin/trusscli"
     fi
 
     if [ ! -f "$PG_BIN" ]; then
@@ -157,15 +157,15 @@ for EXAMPLE_DIR in $EXAMPLE_DIRS; do
         echo "[$CURRENT/$TOTAL] Updating: $EXAMPLE_NAME"
     fi
 
-    PG_ARGS="--update \"$EXAMPLE_DIR\" --tc-root \"$ROOT_DIR\""
+    PG_ARGS=(update -p "$EXAMPLE_DIR" --tc-root "$ROOT_DIR")
     if [ "$WEB_BUILD" = true ]; then
-        PG_ARGS="$PG_ARGS --web"
+        PG_ARGS+=(--web)
     fi
     
     if [ "$VERBOSE" = true ]; then
-        eval "$PG_BIN $PG_ARGS"
+        "$PG_BIN" "${PG_ARGS[@]}"
     else
-        OUTPUT=$(eval "$PG_BIN $PG_ARGS" 2>&1)
+        OUTPUT=$("$PG_BIN" "${PG_ARGS[@]}" 2>&1)
         RET=$?
         if [ $RET -ne 0 ]; then
             echo -e "${RED}Update failed for $EXAMPLE_NAME${NC}"
@@ -191,20 +191,11 @@ project(TrussC_All_Examples)
 # Set TRUSSC_DIR relative to examples/
 set(TRUSSC_DIR "\${CMAKE_CURRENT_SOURCE_DIR}/../core")
 
-# Add TrussC first (shared build)
-if(EMSCRIPTEN)
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-web")
-elseif(APPLE)
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-macos")
-elseif(WIN32)
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-windows")
-else()
-    set(_TC_BUILD_DIR "\${TRUSSC_DIR}/build-linux")
+# Configure/import the independent shared core once for this batch.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
-
-if(NOT TARGET TrussC)
-    add_subdirectory(\${TRUSSC_DIR} \${_TC_BUILD_DIR})
-endif()
+include("\${TRUSSC_DIR}/cmake/tc_core_setup.cmake")
 
 EOF
 

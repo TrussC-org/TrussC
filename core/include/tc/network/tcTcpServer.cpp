@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "tc/network/tcTcpServer.h"
+#include "tc/utils/tcThreadName.h"
 #ifndef _WIN32
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -552,6 +553,7 @@ bool TcpServer::State::isRunning() const {
 // Accept thread
 // =============================================================================
 void TcpServer::State::acceptThreadFunc() {
+    trussc::setCurrentThreadName("tcp-accept");
     tlAcceptThreadOf = this;
 
     // Each kind of failure has its own throttle, so one that persists does not
@@ -818,6 +820,7 @@ void TcpServer::State::joinClientThreads() {
 // Client receive thread
 // =============================================================================
 void TcpServer::State::clientThreadFunc(int clientId) {
+    trussc::setCurrentThreadName("tcp-read");
     tlClientThreadOf = this;
 
     // However this thread ends, it hands its id to the accept loop, which joins
@@ -1298,6 +1301,7 @@ void TcpServer::State::completeSend(int clientId, const std::shared_ptr<internal
 // teardown — so a caller counting completions never has to wonder which.
 // =============================================================================
 void TcpServer::State::writerThreadFunc(int clientId, std::shared_ptr<internal::TcpSendChannel> ch) {
+    trussc::setCurrentThreadName("tcp-write");
     tlClientThreadOf = this;
 
     // Like the receive thread: however this thread ends, it hands its id to

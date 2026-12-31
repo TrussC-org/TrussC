@@ -39,7 +39,7 @@ void bufferGrowRegression() {
         if (event.level >= LogLevel::Error) ++errors;
     });
     Fbo target; target.allocate(128,128);
-    auto render = [&](ImGuiManager& manager, int primitives, float thickness = 1.0f) {
+    auto render = [&](tcx::imgui::Manager& manager, int primitives, float thickness = 1.0f) {
         bufferCallbacks = 0;
         target.begin(0,0,0,0);
         { auto scope = manager.scoped(); check("growth frame accepted", bool(scope)); bufferUi(primitives, thickness); }
@@ -54,35 +54,35 @@ void bufferGrowRegression() {
         }
         check("last draw list's marker is visible in GPU readback", foregroundVisible);
     };
-    ImGuiManager first, second;
+    tcx::imgui::Manager first, second;
     first.setupOffscreen(); second.setupOffscreen(0);
     render(first, 3);
     check("first >65536-vertex frame grows once with actionable counts", notices == 1 &&
         lastNotice.find("had 65536") != std::string::npos &&
-        lastNotice.find("Call imguiSetup(<vertices>) to start larger.") != std::string::npos);
+        lastNotice.find("Call tcx::imgui::setup(<vertices>) to start larger.") != std::string::npos);
     render(first, 3); render(first, 9);
     check("repeated and larger growth emit no second Notice", notices == 1);
     render(second, 3);
     check("another context keeps its own default capacity and Notice", notices == 2 && lastNotice.find("had 65536") != std::string::npos);
-    ImGuiManager configured; configured.setupOffscreen(200000);
+    tcx::imgui::Manager configured; configured.setupOffscreen(200000);
     render(configured, 3);
     check("explicit initial capacity avoids the first allocation", notices == 2);
     render(configured, 9);
     check("explicit initial capacity is honored", notices == 3 && lastNotice.find("had 200000") != std::string::npos);
-    ImGuiManager negative; negative.setupOffscreen(-1);
+    tcx::imgui::Manager negative; negative.setupOffscreen(-1);
     render(negative, 3);
     check("negative initial capacity uses the default", notices == 4 && lastNotice.find("had 65536") != std::string::npos);
-    imguiSetup(200000);
-    render(ImGuiManager::instance(), 3);
-    check("imguiSetup(int) configures the window manager", notices == 4);
-    render(ImGuiManager::instance(), 9);
+    tcx::imgui::setup(200000);
+    render(tcx::imgui::Manager::instance(), 3);
+    check("tcx::imgui::setup(int) configures the window manager", notices == 4);
+    render(tcx::imgui::Manager::instance(), 9);
     check("window setup honors the requested capacity", notices == 5 && lastNotice.find("had 200000") != std::string::npos);
-    imguiShutdown();
-    imguiSetup(-1);
-    render(ImGuiManager::instance(), 3);
+    tcx::imgui::shutdown();
+    tcx::imgui::setup(-1);
+    render(tcx::imgui::Manager::instance(), 3);
     check("window setup below one uses the default", notices == 6 && lastNotice.find("had 65536") != std::string::npos);
-    imguiShutdown();
-    ImGuiManager indexHeavy; indexHeavy.setupOffscreen();
+    tcx::imgui::shutdown();
+    tcx::imgui::Manager indexHeavy; indexHeavy.setupOffscreen();
     render(indexHeavy, 1, 1.5f);
     check("index demand alone grows buffers", notices == 7 && lastNotice.find("had 65536") != std::string::npos);
     check("large frames emit no errors", errors == 0);

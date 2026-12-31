@@ -1,5 +1,6 @@
 #pragma once
 #include <optional>
+#include "tcAtexitState.h"
 #include "tcWindowGeometryState.h"
 #include "tcAppConstruction.h"
 #include "tcFilesOpened.h"
@@ -68,6 +69,8 @@ struct WindowNativeOperations {
     bool (*closeRecorded)(sapp_tc_window, void*) = nullptr;
     bool (*sendEvent)(sapp_tc_window, void*, sapp_event*) = nullptr;
     void (*bringToFront)(Window&) = nullptr;
+    // Optional native client pixels for control replies only, independent of drawing metadata.
+    bool (*readClientSize)(sapp_tc_window, void*, int&, int&) = nullptr;
 };
 struct WindowBinding {
     sapp_tc_window handle{};
@@ -83,6 +86,7 @@ struct WindowBinding {
     // Last focus state reported by the OS for this window (see Window::isFocused()).
     bool focused = false;
     uint64_t visibilityRevision = 0;
+    uint64_t imeCompositionRevision = 0;
     WindowGeometryState geometry;
     bool geometryInitialized = false;
 };
@@ -185,7 +189,7 @@ void nativeWindowBringToFront(Window&);
 const WindowNativeOperations& productionWindowOperations();
 bool bindWindow(Window& window, sapp_tc_window handle, const WindowNativeOperations& operations, void* user);
 bool bindNativeWindow(uint32_t id, void* window) noexcept;
-#if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3))
+#if defined(__linux__) && !defined(__ANDROID__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
 void nativeWindowSetClass(uint32_t id);
 #endif
 bool refreshWindowMetadata(Window& window);

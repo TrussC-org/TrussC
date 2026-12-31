@@ -13,6 +13,7 @@
 #include <array>
 #include <algorithm>
 #include <limits>
+#include <type_traits>
 #include "../../earcut/earcut.hpp"
 
 namespace trussc {
@@ -189,7 +190,7 @@ public:
         Vec3 p0 = vertices_.back();
 
         if (resolution < 0) {
-            const auto& ctx = getDefaultContext();
+            const auto& ctx = ::trussc::internal::getDefaultContext();
             if (ctx.getCurveMode() == CurveStyle::Mode::Tolerance) {
                 std::vector<Vec3> tmp;
                 tessellateCubicBezier(p0, cp1, cp2, to,
@@ -225,7 +226,7 @@ public:
         Vec3 p0 = vertices_.back();
 
         if (resolution < 0) {
-            const auto& ctx = getDefaultContext();
+            const auto& ctx = ::trussc::internal::getDefaultContext();
             if (ctx.getCurveMode() == CurveStyle::Mode::Tolerance) {
                 std::vector<Vec3> tmp;
                 tessellateQuadBezier(p0, cp, to,
@@ -276,7 +277,7 @@ public:
         }
 
         if (resolution < 0) {
-            const auto& ctx = getDefaultContext();
+            const auto& ctx = ::trussc::internal::getDefaultContext();
             if (ctx.getCurveMode() == CurveStyle::Mode::Tolerance) {
                 // Convert Catmull-Rom (uniform) segment to its cubic-Bezier
                 // equivalent (B1 = p1 + (p2-p0)/6, B2 = p2 - (p3-p1)/6) and
@@ -312,7 +313,7 @@ public:
     }
 
     // Elliptical arc (radians)
-    void arc(const Vec3& center, float radiusX, float radiusY,
+    void ellipseArc(const Vec3& center, float radiusX, float radiusY,
              float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) {
 
         float diff = angleEnd - angleBegin;
@@ -333,46 +334,40 @@ public:
         }
     }
 
-    void arc(float x, float y, float radiusX, float radiusY,
+    void ellipseArc(float x, float y, float radiusX, float radiusY,
              float angleBegin, float angleEnd, int circleResolution = 20) {
-        arc(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArc(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
-    void arc(const Vec2& center, float radiusX, float radiusY,
+    void ellipseArc(const Vec2& center, float radiusX, float radiusY,
              float angleBegin, float angleEnd, int circleResolution = 20) {
-        arc(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArc(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
     // Degree companions for every elliptical overload.
-    void arcDeg(const Vec3& center, float radiusX, float radiusY,
+    void ellipseArcDeg(const Vec3& center, float radiusX, float radiusY,
                 float angleBegin, float angleEnd, bool clockwise = true, int circleResolution = 20) {
-        arc(center, radiusX, radiusY, deg2rad(angleBegin), deg2rad(angleEnd), clockwise, circleResolution);
+        ellipseArc(center, radiusX, radiusY, deg2rad(angleBegin), deg2rad(angleEnd), clockwise, circleResolution);
     }
 
-    void arcDeg(float x, float y, float radiusX, float radiusY,
+    void ellipseArcDeg(float x, float y, float radiusX, float radiusY,
                 float angleBegin, float angleEnd, int circleResolution = 20) {
-        arcDeg(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArcDeg(Vec3{x, y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
-    void arcDeg(const Vec2& center, float radiusX, float radiusY,
+    void ellipseArcDeg(const Vec2& center, float radiusX, float radiusY,
                 float angleBegin, float angleEnd, int circleResolution = 20) {
-        arcDeg(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
+        ellipseArcDeg(Vec3{center.x, center.y, 0}, radiusX, radiusY, angleBegin, angleEnd, true, circleResolution);
     }
 
-    // -----------------------------------------------------------------------
     // Circular arc — radians, tolerance-aware (uses current CurveStyle).
-    //
-    // Disambiguated from the elliptical overloads above by parameter count:
-    // these take a single `radius` instead of `radiusX, radiusY`. Angles
-    // are in radians, like the elliptical overloads.
-    // -----------------------------------------------------------------------
     void arc(const Vec3& center, float radius,
              float angleBegin, float angleEnd, bool clockwise = true) {
         if (radius <= 0.0f) return;
         float diff = angleEnd - angleBegin;
         if (!clockwise) diff = -diff;
         if (diff == 0.0f) return;
-        int segments = getDefaultContext().decideArcSegments(radius, std::abs(diff));
+        int segments = ::trussc::internal::getDefaultContext().decideArcSegments(radius, std::abs(diff));
         for (int i = 0; i <= segments; i++) {
             float t = (float)i / (float)segments;
             float a = angleBegin + diff * t;
@@ -383,14 +378,24 @@ public:
             });
         }
     }
+    // Reject old elliptical arc calls; use ellipseArc for ellipses.
+    template <typename T, std::enable_if_t<!std::is_same_v<T, bool>, int> = 0>
+    void arc(const Vec3&, float, float, float, T) = delete;
+
     void arc(float x, float y, float radius,
              float angleBegin, float angleEnd, bool clockwise = true) {
         arc(Vec3{x, y, 0}, radius, angleBegin, angleEnd, clockwise);
     }
+    template <typename T, std::enable_if_t<!std::is_same_v<T, bool>, int> = 0>
+    void arc(float, float, float, float, float, T) = delete;
+
     void arc(const Vec2& center, float radius,
              float angleBegin, float angleEnd, bool clockwise = true) {
         arc(Vec3{center.x, center.y, 0}, radius, angleBegin, angleEnd, clockwise);
     }
+
+    template <typename T, std::enable_if_t<!std::is_same_v<T, bool>, int> = 0>
+    void arc(const Vec2&, float, float, float, T) = delete;
 
     // Close/Open path — operates on the current (last) subpath.
     void close()                  { subpathClosed_.back() = true; }
@@ -418,7 +423,7 @@ public:
     // strip). Fill is convex-only; for concave / holed shapes call drawFill().
     void draw() const {
         if (vertices_.empty()) return;
-        auto& ctx = getDefaultContext();
+        auto& ctx = ::trussc::internal::getDefaultContext();
         Color col = ctx.getColor();
 
         for (size_t si = 0; si < subpathStarts_.size(); ++si) {

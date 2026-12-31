@@ -4,7 +4,7 @@
 // tcDirection.h - Generic direction/position enum
 // =============================================================================
 // Used for text alignment, layout specification, etc.
-// Type-safe with enum class, yet can be written concisely like tc::Left
+// Type-safe with enum class, yet can be written concisely like trussc::Left
 
 #include "../utils/tcReflect.h"
 
@@ -21,7 +21,7 @@ enum class Direction {
 };
 TC_ENUM_LABELS(Direction, "Left", "Center", "Right", "Top", "Bottom", "Baseline")
 
-// Expand to namespace (can be written concisely like tc::Left)
+// Expand to namespace (can be written concisely like trussc::Left)
 inline constexpr Direction Left = Direction::Left;
 inline constexpr Direction Center = Direction::Center;
 inline constexpr Direction Right = Direction::Right;

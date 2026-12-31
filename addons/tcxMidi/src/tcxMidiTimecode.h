@@ -10,8 +10,8 @@
 // either quarter-frame messages (0xF1, 8 of them = 2 frames) or a full-frame
 // SysEx. getFrame() returns the latest hh:mm:ss:ff.
 //
-//   MidiTimecode mtc;
-//   midiIn.onMessage.listen([&](MidiMessage& m){
+//   Timecode mtc;
+//   midiIn.onMessage.listen([&](Message& m){
 //       if (mtc.update(m)) { auto f = mtc.getFrame(); ... }
 //   });
 //
@@ -28,26 +28,26 @@
 
 namespace tcx::midi {
 
-using namespace tc;
+using namespace trussc;
 
-class MidiTimecode;  // fwd for frame helpers
+class Timecode;  // fwd for frame helpers
 
 // One SMPTE timecode frame.
-struct MidiTimecodeFrame {
+struct TimecodeFrame {
     int hours = 0;    // 0-23
     int minutes = 0;  // 0-59
     int seconds = 0;  // 0-59
     int frames = 0;   // 0-29 (depending on rate)
     unsigned char rate = 0x0;  // 0x0:24, 0x1:25, 0x2:29.97, 0x3:30
 
-    double getFps() const;             // defined after MidiTimecode
+    double getFps() const;             // defined after Timecode
     std::string toString() const;
     double toSeconds() const;
     void fromSeconds(double s);
     void fromSeconds(double s, unsigned char r);
 };
 
-class MidiTimecode {
+class Timecode {
 public:
     enum Framerate : unsigned char {
         FRAMERATE_24 = 0x0,
@@ -56,10 +56,10 @@ public:
         FRAMERATE_30 = 0x3,
     };
 
-    MidiTimecode() = default;
+    Timecode() = default;
 
     // Returns true when a complete frame has been decoded.
-    bool update(const MidiMessage& m) {
+    bool update(const Message& m) {
         if (m.bytes.empty()) return false;
         unsigned char status = m.bytes[0];
         if (status == 0xF1) return decodeQuarterFrame(m.bytes);
@@ -68,11 +68,11 @@ public:
     }
 
     void reset() {
-        frame = MidiTimecodeFrame();
+        frame = TimecodeFrame();
         quarterFrame = QuarterFrame();
     }
 
-    MidiTimecodeFrame getFrame() const { return frame; }
+    TimecodeFrame getFrame() const { return frame; }
 
     // -------------------------------------------------------------------------
     // Rate helpers
@@ -115,7 +115,7 @@ private:
     struct QuarterFrame {
         enum Direction { UNKNOWN, FORWARDS, BACKWARDS };
         Direction direction = UNKNOWN;
-        MidiTimecodeFrame frame;
+        TimecodeFrame frame;
         unsigned int count = 0;
         bool receivedFirst = false;
         bool receivedLast = false;
@@ -218,18 +218,18 @@ private:
                (message[9] == 0xF7);    // end of sysex
     }
 
-    MidiTimecodeFrame frame;
+    TimecodeFrame frame;
     QuarterFrame quarterFrame;
 };
 
 // ---------------------------------------------------------------------------
-// MidiTimecodeFrame methods (need MidiTimecode's static helpers)
+// TimecodeFrame methods (need Timecode's static helpers)
 // ---------------------------------------------------------------------------
-inline double MidiTimecodeFrame::getFps() const {
-    return MidiTimecode::rateToFps(rate);
+inline double TimecodeFrame::getFps() const {
+    return Timecode::rateToFps(rate);
 }
 
-inline std::string MidiTimecodeFrame::toString() const {
+inline std::string TimecodeFrame::toString() const {
     std::stringstream s;
     s << std::setw(2) << std::setfill('0') << hours << ":"
       << std::setw(2) << std::setfill('0') << minutes << ":"
@@ -238,28 +238,39 @@ inline std::string MidiTimecodeFrame::toString() const {
     return s.str();
 }
 
-inline double MidiTimecodeFrame::toSeconds() const {
+inline double TimecodeFrame::toSeconds() const {
     double t = (double)hours * 3600.0;
     t += (double)minutes * 60.0;
     t += (double)seconds;
-    t += (double)MidiTimecode::framesToMs(frames, rate) / 1000.0;
+    t += (double)Timecode::framesToMs(frames, rate) / 1000.0;
     return t;
 }
 
-inline void MidiTimecodeFrame::fromSeconds(double s) { fromSeconds(s, 0x0); }
+inline void TimecodeFrame::fromSeconds(double s) { fromSeconds(s, 0x0); }
 
-inline void MidiTimecodeFrame::fromSeconds(double s, unsigned char r) {
+inline void TimecodeFrame::fromSeconds(double s, unsigned char r) {
     seconds = (int)s % 60;
     minutes = (int)((s - seconds) * 0.016666667) % 60;
     hours = (int)(s * 0.00027777778) % 60;
     double ms = (int)(std::floor((s - std::floor(s)) * 1000.0) + 0.5);
-    frames = MidiTimecode::msToFrames((int)ms, r);
+    frames = Timecode::msToFrames((int)ms, r);
     rate = r;
 }
 
 }  // namespace tcx::midi
 
-namespace tcx { // deprecated: remove at v1.0.0
-    using midi::MidiTimecodeFrame;
-    using midi::MidiTimecode;
+
+
+
+
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using MidiTimecodeFrame [[deprecated("Use tcx::midi::TimecodeFrame. Will be removed in v1.0.0")]] = tcx::midi::TimecodeFrame; }
+namespace tcx { using MidiTimecode [[deprecated("Use tcx::midi::Timecode. Will be removed in v1.0.0")]] = tcx::midi::Timecode; }
+
+namespace tcx::midi {
+using MidiTimecode [[deprecated("Use tcx::midi::Timecode. Will be removed in v1.0.0")]] = Timecode;
+}
+
+namespace tcx::midi {
+using MidiTimecodeFrame [[deprecated("Use tcx::midi::TimecodeFrame. Will be removed in v1.0.0")]] = TimecodeFrame;
 }

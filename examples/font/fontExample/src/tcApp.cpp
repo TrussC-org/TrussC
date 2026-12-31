@@ -1,167 +1,76 @@
 // =============================================================================
-// fontExample - Compare font sizes, alignment, and line spacing.
+// fontExample - Draw text with a TrueType font.
 //
-// Loads platform font paths and draws horizontal and vertical alignment guides.
+// Left:  the same font at three sizes, and the box that getBBox() reports.
+// Right: how the position you pass to drawString() relates to the text
+//        (horizontal and vertical alignment), and line height.
+// The red lines and dots mark the positions passed to drawString().
 // =============================================================================
 
 #include "tcApp.h"
-#include "TrussC.h"
 
 void tcApp::setup() {
-    setFps(VSYNC);
-
-    // Use TC_FONT_SANS - automatically uses correct font per platform
-    font.load(TC_FONT_SANS, 24);
-    fontSmall.load(TC_FONT_SANS, 14);
-    fontLarge.load(TC_FONT_SANS, 48);
-
-    logNotice("tcApp") << "Font loaded: size=" << font.getSize()
-                         << ", glyphs=" << font.getLoadedGlyphCount()
-                         << ", memory=" << font.getMemoryUsage() << " bytes";
+    // TC_FONT_SANS is a sans-serif font that exists on every platform
+    small.load(TC_FONT_SANS, 14);
+    medium.load(TC_FONT_SANS, 24);
+    large.load(TC_FONT_SANS, 48);
 }
 
 void tcApp::draw() {
-    clear(colors::white);
+    clear(0.07f, 0.08f, 0.10f);
 
-    float w = getWidth();
-    float h = getHeight();
+    const float left = 60, right = 520;
+    const string lines = "Line 1\nLine 2\nLine 3";
 
-    // =========================================================================
-    // TTF Alignment demo
-    // =========================================================================
-    setColor(0.16f);
+    // ---- Guides: the positions passed to drawString() ----
+    setColor(0.95f, 0.42f, 0.40f);
+    drawLine(right + 190, 114, right + 190, 210);        // x for the horizontal alignment
+    drawLine(right, 300, right + 380, 300);              // y for the vertical alignment
 
-    // Horizontal alignment (top of screen)
-    // Use setTextAlign + pushStyle/popStyle for style management
-    float y = 60;
-    float centerX = w / 2;
+    // The box getBBox() reports, placed at the text position
+    Rect box = large.getBBox("Bounding box");
+    noFill();
+    drawRect(left + box.x, 400 + box.y, box.width, box.height);
+    fill();
 
-    // Draw reference line
-    setColor(0.78f);
-    drawLine(centerX, 30, centerX, 130);
-    drawLine(50, y, w - 50, y);
+    // ---- Labels ----
+    setColor(0.55f);
+    drawBitmapString("48 px", left, 92);
+    drawBitmapString("24 px", left, 196);
+    drawBitmapString("14 px", left, 266);
+    drawBitmapString("getBBox()", left, 366);
+    drawBitmapString("Left, Center, Right", right, 92);
+    drawBitmapString("Top, Center, Bottom, Baseline", right, 256);
+    drawBitmapString("0.8 em", right, 366);
+    drawBitmapString("default", right + 130, 366);
+    drawBitmapString("1.5 em", right + 260, 366);
 
-    pushStyle();
-    setColor(0.16f);
+    // ---- Text ----
+    setColor(0.9f);
 
-    setTextAlign(Left, Top);
-    font.drawString("Left", centerX, y);
+    // Sizes
+    large.drawString("Hello, TrussC!", left, 112);
+    medium.drawString("The quick brown fox jumps", left, 216);
+    small.drawString("The quick brown fox jumps over the lazy dog.", left, 286);
+    large.drawString("Bounding box", left, 400);
 
-    setTextAlign(Center, Top);
-    font.drawString("Center", centerX, y + 30);
+    // Horizontal alignment: which side of the text sits on x
+    medium.drawString("Left", right + 190, 118, Left, Top);
+    medium.drawString("Center", right + 190, 148, Center, Top);
+    medium.drawString("Right", right + 190, 178, Right, Top);
 
-    setTextAlign(Right, Top);
-    font.drawString("Right", centerX, y + 60);
+    // Vertical alignment: which part of the text sits on y
+    medium.drawString("Top", right, 300, Left, Top);
+    medium.drawString("Center", right + 70, 300, Left, Center);
+    medium.drawString("Bottom", right + 170, 300, Left, Bottom);
+    medium.drawString("Baseline", right + 275, 300, Left, Baseline);
 
-    popStyle();
-
-    // Vertical alignment
-    float x = 120;
-    y = 160;
-
-    // Draw reference line (extended)
-    setColor(0.78f);
-    drawLine(50, y, w - 50, y);
-    drawLine(x, y - 30, x, y + 30);
-
-    setColor(0.16f);
-    font.drawString("Top", x, y, Left, Top);
-    font.drawString("Center", x + 80, y, Left, Center);
-    font.drawString("Bottom", x + 180, y, Left, Bottom);
-    font.drawString("Baseline", x + 290, y, Left, Baseline);
-
-    // =========================================================================
-    // setLineHeight demo (multiline text)
-    // =========================================================================
-    y = 220;
-    std::string multiLine = "Line 1\nLine 2\nLine 3";
-
-    // Default line height
-    setColor(0.4f);
-    drawBitmapString("Default (1.0em):", 50, y - 20);
-    setColor(0.16f);
-    font.resetLineHeight();
-    font.drawString(multiLine, 50, y);
-
-    // em unit (narrower)
-    setColor(0.4f);
-    drawBitmapString("0.8em:", 220, y - 20);
-    setColor(0.16f);
-    font.setLineHeightEm(0.8);
-    font.drawString(multiLine, 220, y);
-
-    // em unit (wider)
-    setColor(0.4f);
-    drawBitmapString("1.5em:", 350, y - 20);
-    setColor(0.16f);
-    font.setLineHeightEm(1.5);
-    font.drawString(multiLine, 350, y);
-
-    // Pixel specified
-    setColor(0.4f);
-    drawBitmapString("50px:", 500, y - 20);
-    setColor(0.16f);
-    font.setLineHeight(50);
-    font.drawString(multiLine, 500, y);
-
-    font.resetLineHeight();
-
-    // =========================================================================
-    // Center point marker + Center,Center
-    // =========================================================================
-    float cx = w / 2;
-    float cy = 360;
-
-    // Cross marker
-    setColor(colors::red);
-    drawLine(cx - 20, cy, cx + 20, cy);
-    drawLine(cx, cy - 20, cx, cy + 20);
-    drawCircle(cx, cy, 5);
-
-    // Center text with Center,Center
-    setColor(0.16f);
-    fontLarge.drawString("Centered!", cx, cy, Center, Center);
-
-    // =========================================================================
-    // BitmapFont + setTextAlign / pushStyle demo
-    // =========================================================================
-    y = 430;
-
-    setColor(0.78f);
-    drawLine(centerX, y - 10, centerX, y + 60);
-
-    // Use setTextAlign() to set default alignment
-    // Use pushStyle/popStyle to save/restore styles
-    pushStyle();
-    setColor(0.3f);
-
-    setTextAlign(Left, Top);
-    drawBitmapString("BitmapFont Left", centerX, y);
-
-    setTextAlign(Center, Top);
-    drawBitmapString("BitmapFont Center", centerX, y + 18);
-
-    setTextAlign(Right, Top);
-    drawBitmapString("BitmapFont Right", centerX, y + 36);
-
-    popStyle();  // Restores color and alignment
-
-    // getBBox demo
-    y = 530;
-    std::string boxText = "BoundingBox";
-    Rect bbox = font.getBBox(boxText);
-
-    // Draw position
-    float bx = 100, by = y;
-    setColor(colors::lightBlue);
-    drawRect(bx + bbox.x, by + bbox.y, bbox.width, bbox.height);
-    setColor(0.16f);
-    font.drawString(boxText, bx, by);
-
-    // Info display
-    setColor(0.4f);
-    std::string info = "Glyphs: " + std::to_string(font.getLoadedGlyphCount());
-    info += " | Memory: " + std::to_string(Font::getTotalCacheMemoryUsage() / 1024) + " KB";
-    info += " | FPS: " + std::to_string((int)getFrameRate());
-    drawBitmapString(info, 10, h - 20);
+    // Line height
+    medium.setLineHeightEm(0.8f);
+    medium.drawString(lines, right, 388);
+    medium.resetLineHeight();
+    medium.drawString(lines, right + 130, 388);
+    medium.setLineHeightEm(1.5f);
+    medium.drawString(lines, right + 260, 388);
+    medium.resetLineHeight();
 }

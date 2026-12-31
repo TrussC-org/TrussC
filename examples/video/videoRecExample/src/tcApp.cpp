@@ -1,5 +1,5 @@
 // =============================================================================
-// videoRecExample - the simplest possible screen recording
+// videoRecExample - Watch a rotating wireframe box and toggle window recording with startRecording() and stopRecording().
 // =============================================================================
 // This is the empty template, plus one thing: a key that toggles recording.
 // startRecording() / stopRecording() are free functions that record the whole
@@ -46,5 +46,5 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

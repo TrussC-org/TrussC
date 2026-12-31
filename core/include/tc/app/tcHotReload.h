@@ -15,7 +15,7 @@
 //   // main.cpp — use TC_RUN_APP instead of runApp<>()
 //   #include "tcApp.h"
 //   int main() {
-//       tc::WindowSettings settings;
+//       trussc::WindowSettings settings;
 //       return TC_RUN_APP(tcApp, settings);
 //   }
 //
@@ -93,7 +93,7 @@ namespace trussc {
 // The standard way to start a TrussC app. Use this in main.cpp:
 //
 //   int main() {
-//       tc::WindowSettings settings;
+//       trussc::WindowSettings settings;
 //       settings.setSize(960, 600);
 //       return TC_RUN_APP(tcApp, settings);
 //   }
@@ -101,12 +101,12 @@ namespace trussc {
 // This macro automatically selects between two modes:
 //
 //   1. NORMAL MODE (default)
-//      Expands to tc::runApp<AppClass>(settings) — the traditional single-
+//      Expands to trussc::runApp<AppClass>(settings) — the traditional single-
 //      binary build. All code is statically linked into one executable.
 //      Identical behavior to calling runApp<>() directly.
 //
 //   2. HOT RELOAD MODE (when TC_HOT_RELOAD is in a source file)
-//      Expands to tc::runHotReloadApp(settings) — the app's user code
+//      Expands to trussc::runHotReloadApp(settings) — the app's user code
 //      (everything except main.cpp) is built as a shared library (Guest).
 //      The Host executable monitors src/ for file changes and automatically
 //      rebuilds + reloads the Guest without restarting the app.

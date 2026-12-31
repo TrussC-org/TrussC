@@ -4,7 +4,7 @@
 
 通常の Node で構成した、小さな入力録画・再生ツールバーです。App に `Toolbar` を追加すると、そのウィンドウのマウス、キーボード、タッチ、ファイルドロップの入力を録画できます。再生は記録した時刻に入力を注入し、シーンマークで待機します。既存の単一ウィンドウの JSONL バージョン 1 と互換性があり、ImGui は不要です。
 
-このアドオンは `Window::injectInput` を使っています。独自の入力注入ツールを作りたい場合は、`Player.h` を読んでください。
+このアドオンは `Window::injectInput` を使っています。独自の入力注入ツールを作りたい場合は、`tcxInputReplay/Player.h` を読んでください。
 
 サンプルでは、水色のマウスの軌跡とオレンジ色のクリック点が時間とともに消えていくため、再生中の入力を目で確認できます。
 
@@ -27,15 +27,23 @@ void tcApp::setup() {
     // replay->setRecordKey(KEY_F8);
     addChild(replay);
 }
-void tcApp::mousePressed(Vec2 pos, int button) {
+void tcApp::mousePressed(const MouseEventArgs& e) {
     if (replay->isPointerOver()) return;   // the click is for the toolbar
-    dots.push_back(pos);
+    dots.push_back(e.pos);
 }
 ```
 
-ツールバーは親の上部中央に一度だけ配置されます。移動には通常の Node API を使えます。録画中は Record が赤い Stop に、再生中は Play が青い Stop に変わります。Open または `.jsonl` ファイルのドロップで録画を選択でき、ファイル名にポインターを重ねるとフルパスが表示されます。ツールバーの Stop（リング録画の書き出しを含みます）を押すと、すぐに OS の保存ダイアログが開きます。保存すると、データディレクトリの `input-replay` フォルダーにある一時ファイルを選択したパスへ移動します。別ボリュームへの移動では、コピーしてから一時ファイルを削除します。キャンセルすると一時ファイルを削除します。保存に失敗した場合だけ Save が表示され、再試行できます。コードから `stopRecording()` や `flush()` を呼んでもダイアログは開きません。
+ツールバーは親の上部中央に一度だけ配置されます。移動には通常の Node API を使えます。録画中は Record が赤い Stop に、再生中は Play が青い Stop に変わります。Open または `.jsonl` ファイルのドロップで録画を選択でき、ファイル名にポインターを重ねるとフルパスが表示されます。ネイティブではツールバーの Stop（リング録画の書き出しを含みます）を押すと、すぐに OS の保存ダイアログが開きます。保存すると、データディレクトリの `input-replay` フォルダーにある一時ファイルを選択したパスへ移動します。別ボリュームへの移動では、コピーしてから一時ファイルを削除します。キャンセルすると一時ファイルを削除します。保存に失敗した場合だけ Save が表示され、再試行できます。コードから `stopRecording()` や `flush()` を呼んでもダイアログは開きません。
 
-保存ダイアログは、名前の末尾に `.jsonl` がない場合、既存ファイルの上書きを確認する前に `.jsonl` を付けます。拡張子の大文字と小文字は区別しません。
+ネイティブでは、保存ダイアログは、名前の末尾に `.jsonl` がない場合、既存ファイルの上書きを確認する前に `.jsonl` を付けます。拡張子の大文字と小文字は区別しません。
+
+Web のツールバーの Stop は `saveFileDialogAsync` を使う。Chromium は保存ピッカー、Firefox と Safari はダウンロードになる。メモリー内の元ファイルは Play 用に残す。キャンセルや失敗でも Save の再試行用に残す。Web の拡張子フィルター API はない。Open はファイルをメモリーに読み込む。ブラウザーの選択画面には入力イベントが必要になる。コードで書いた録画を保存する場合はキーハンドラーから呼ぶ。
+
+```cpp
+void tcApp::keyPressed(int) {
+    saveFileDialogAsync("Save recording", "", "session.jsonl", [](const FileDialogResult&) {});
+}
+```
 
 ## ファイルまたはリングに入力を録画する
 
@@ -53,7 +61,7 @@ replay->startRecording(inputreplay::RecordingMode::Ring, chrono::seconds(30));
 replay->flush("last-30-seconds.jsonl");
 ```
 
-[example-ringRecording](example-ringRecording) は、素早いドラッグでボールが壁をすり抜けるバグを捉え、自動で保存し、再生時に再現します。
+[example-ringRecording](example-ringRecording) は、素早いドラッグでボールが壁をすり抜けるバグを捉え、自動で保存し、再生時に再現します。 Web では捕捉した録画をブラウザーで保存する。R を押してから Open → Play で保存したファイルを再生する。
 
 `isRecording()` は両モードの録画状態を返します。`getRecordedCount()` はヘッダー、マーク、終了レコードを除く入力数を返し、リングでは保持中の入力だけを数えます。各 Toolbar は自身のウィンドウだけを録画し、ツールバーへのクリックも含めます。注入された入力は録画しません。
 
@@ -77,3 +85,9 @@ replay->registerMcpTools();
 ```
 
 Control レベルのツールは `tcx_inputreplay_start_recording`（任意の `path`、省略時はリングで任意の `durationMs`）、`tcx_inputreplay_stop_recording`、`tcx_inputreplay_play`（`path` と任意の `scale`）、`tcx_inputreplay_stop_playback`、`tcx_inputreplay_flush`（`path`）の5つです。最後に明示的に登録したインスタンスが操作対象になります。それ以外の録画・再生処理はアドオンのグローバル状態を使いません。
+
+`Recorder::start(path)` と ring の `flush(path)` は相対パスを data フォルダ内で解決し、絶対パスの保存先は変えず、core の出力パス helper で親フォルダを作成します。拒否されたパスはファイルを開く前に Error を記録し `false` を返します。Toolbar の既定フォルダは `getDataPath("input-replay")` のままです。macOS / iOS の app bundle 内への書き込みは拒否されるため、録画には user data フォルダを指定してください:
+
+```cpp
+void tcApp::setup() { tcx::inputreplay::Recorder rec(*getWindow()); rec.start(tc::getUserDataPath("session.jsonl")); }
+```

@@ -15,6 +15,8 @@ private:
     // Screenshot save path
     std::filesystem::path savePath;
     int screenshotCount = 0;
+    int requestedCount = 0;
+    EventListener screenshotListener;
 
     // Screen drawing content (for demo)
     float time = 0.0f;

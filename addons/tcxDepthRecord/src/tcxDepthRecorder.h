@@ -1,10 +1,10 @@
 #pragma once
 
 // =============================================================================
-// tcxDepthRecorder.h - record any DepthCamera to a .tcdc file
+// tcxDepthRecorder.h - record any tcx::depthcamera::Camera to a .tcdc file
 // =============================================================================
 //
-//   DepthRecorder rec;
+//   Recorder rec;
 //   rec.start("clip.tcdc");                 // default: depth + color
 //   rec.start("clip.tcdc", REC_DEPTH);      // depth only
 //   ...
@@ -30,7 +30,7 @@
 
 namespace tcx::depthrecord {
 
-using namespace tc;
+using namespace trussc;
 
 // Which official streams to record (bitmask). Default REC_ALL.
 enum RecordStream : std::uint32_t {
@@ -39,18 +39,16 @@ enum RecordStream : std::uint32_t {
     REC_ALL   = REC_DEPTH | REC_COLOR,
 };
 
-class DepthRecorder {
+class Recorder {
 public:
+    virtual ~Recorder() { stop(); }
+
     bool start(const std::string& path,
                std::uint32_t streams = REC_ALL,
                DepthCodecId depthCodec = DepthCodecId::HiloLZ4,
                ColorCodecId colorCodec = ColorCodecId::LZ4) {
-        // getDataPath passes absolute paths through unchanged
-        std::filesystem::path rp = getDataPath(path);
-        if (rp.has_parent_path()) {
-            std::error_code ec;
-            std::filesystem::create_directories(rp.parent_path(), ec);
-        }
+        std::filesystem::path rp;
+        if (!internal::prepareOutputPath(path, rp, "tcxDepthRecord")) return false;
         file_.open(rp, std::ios::binary | std::ios::trunc);
         if (!file_) {
             logError("tcxDepthRecord") << "DepthRecorder: cannot open " << rp;
@@ -66,9 +64,9 @@ public:
         return true;
     }
 
-    void record(const DepthCamera& cam) {
+    void record(const tcx::depthcamera::Camera& cam) {
         if (!file_.is_open()) return;
-        const DepthFrame& f = cam.currentFrame();
+        const tcx::depthcamera::Frame& f = cam.currentFrame();
 
         if (!headerWritten_) {
             TcdcHeader h = tcd_detail::makeHeader(f, depthCodec_, colorCodec_,
@@ -117,7 +115,7 @@ public:
 
 protected:
     // Override to append custom TLV blocks per frame (call writeBlock()).
-    virtual void writeExtraBlocks(const DepthCamera& /*cam*/) {}
+    virtual void writeExtraBlocks(const tcx::depthcamera::Camera& /*cam*/) {}
 
     // Write one custom block and record its type in the manifest.
     void writeBlock(std::uint8_t type, const void* data, std::uint32_t len) {
@@ -148,11 +146,13 @@ private:
 
 } // namespace tcx::depthrecord
 
-// Backward compatibility: silent flat-`tcx::` aliases (DEPRECATED).
-namespace tcx { // deprecated: remove at v1.0.0
-    using depthrecord::RecordStream;
-    using depthrecord::REC_DEPTH;
-    using depthrecord::REC_COLOR;
-    using depthrecord::REC_ALL;
-    using depthrecord::DepthRecorder;
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using RecordStream [[deprecated("Use tcx::depthrecord::RecordStream. Will be removed in v1.0.0")]] = tcx::depthrecord::RecordStream; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::REC_DEPTH. Will be removed in v1.0.0")]] inline constexpr auto REC_DEPTH = tcx::depthrecord::REC_DEPTH; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::REC_COLOR. Will be removed in v1.0.0")]] inline constexpr auto REC_COLOR = tcx::depthrecord::REC_COLOR; }
+namespace tcx { [[deprecated("Use tcx::depthrecord::REC_ALL. Will be removed in v1.0.0")]] inline constexpr auto REC_ALL = tcx::depthrecord::REC_ALL; }
+namespace tcx { using DepthRecorder [[deprecated("Use tcx::depthrecord::Recorder. Will be removed in v1.0.0")]] = tcx::depthrecord::Recorder; }
+
+namespace tcx::depthrecord {
+using DepthRecorder [[deprecated("Use tcx::depthrecord::Recorder. Will be removed in v1.0.0")]] = Recorder;
 }

@@ -1,5 +1,11 @@
 # tcxDepthCamera
 
+Public C++ names live in `tcx::depthcamera`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::depthcamera::Frame frame; }
+```
+
 A **unified interface** for depth / point-cloud cameras in TrussC — Orbbec,
 Kinect, Xtion, RealSense, LiDAR, and so on.
 
@@ -8,8 +14,8 @@ Kinect, Xtion, RealSense, LiDAR, and so on.
 > on it before then.
 
 The thing you actually use a depth camera for is its **depth frame**. So that is
-the center of this addon: a canonical, device-independent `DepthFrame` that the
-`DepthCamera` base owns and hands you. Once you can touch that frame, everything
+the center of this addon: a canonical, device-independent `tcx::depthcamera::Frame` that the
+`tcx::depthcamera::Camera` base owns and hands you. Once you can touch that frame, everything
 else — deprojection, point clouds, color mapping, threading, (later) recording —
 is the part you wanted abstracted away, and the base does it for you.
 
@@ -17,13 +23,13 @@ is the part you wanted abstracted away, and the base does it for you.
 #include <tcxDepthCamera.h>
 using namespace tcx;
 
-shared_ptr<DepthCamera> cam = make_shared<Orbbec>(serial);   // from tcxOrbbec
+shared_ptr<tcx::depthcamera::Camera> cam = make_shared<Orbbec>(serial);   // from tcxOrbbec
 cam->setThreaded(true);
 cam->setup();
 // ...
 cam->update();
 if (cam->isFrameNew()) {
-    const DepthFrame& f = cam->currentFrame();   // the raw frame, if you want it
+    const tcx::depthcamera::Frame& f = cam->currentFrame();   // the raw frame, if you want it
     Mesh cloud = cam->toMesh({.colors = true});  // ...or the convenience layer
     cloud.draw();
 }
@@ -31,23 +37,27 @@ if (cam->isFrameNew()) {
 
 Swap `Orbbec` for any other backend and the rest of your code is unchanged.
 
-## The canonical `DepthFrame`
+## The canonical `tcx::depthcamera::Frame`
 
 Every backend, whatever its underlying tech, produces the same frame:
 
+| Member | Meaning |
+| --- | --- |
+| `w`, `h` | Depth dimensions |
+| `depthScale` | Meters per depth unit; `0.001` represents millimeters |
+| `depth` | `vector<uint16_t>`, with `w*h` samples and zero for invalid depth |
+| `world` | Optional `vector<Vec3>` of world coordinates in meters |
+| `color` | Optional native-resolution RGBA `Pixels` |
+| `colorIntrinsics` | Color camera `tcx::depthcamera::Intrinsics` |
+| `depthToColor` | `Mat4` from depth-camera space to color-camera space |
+| `ir` | Optional active-brightness `Pixels` |
+| `intrinsics` | Depth camera `tcx::depthcamera::Intrinsics` |
+| `timestamp` | Capture time in seconds |
+
 ```cpp
-struct DepthFrame {
-    int   w, h;
-    float depthScale;            // meters per depth unit (RGBD: 0.001 = mm)
-    vector<uint16_t> depth;      // w*h, 0 = invalid
-    vector<Vec3>     world;      // optional precomputed world (m); empty -> deproject
-    Pixels color;                // optional RGBA, NATIVE full resolution
-    DepthIntrinsics colorIntrinsics;   // color camera intrinsics
-    Mat4 depthToColor;                 // depth-cam space -> color-cam space
-    Pixels ir;                   // optional active brightness
-    DepthIntrinsics intrinsics;
-    double timestamp;
-};
+void tcApp::setup() {
+    tcx::depthcamera::Frame frame; frame.depthScale = 0.001f; logNotice() << frame.depthScale;
+}
 ```
 
 - **Depth is `uint16` + `depthScale`.** RGBD cameras are natively uint16 mm
@@ -71,15 +81,15 @@ struct DepthFrame {
 ## Architecture
 
 ```
-DepthCamera (concrete base)
-  ├─ owns a triple-buffered DepthFrame
+tcx::depthcamera::Camera (concrete base)
+  ├─ owns a triple-buffered tcx::depthcamera::Frame
   ├─ setup / update / close / isFrameNew / isColorFrameNew / setThreaded
   ├─ getDistanceAt / getWorldCoordinateAt / getColorPixels / getColorAt
   ├─ currentFrame()        <- the raw canonical frame
-  └─ toMesh(DepthMeshOptions)
+  └─ toMesh(tcx::depthcamera::MeshOptions)
 
 Backend implements only:
-  bool openDevice();  void closeDevice();  StreamFreshness captureInto(DepthFrame&);
+  bool openDevice();  void closeDevice();  StreamFreshness captureInto(tcx::depthcamera::Frame&);
 
 Capability interfaces (optional, device-specific, composed via inheritance):
   IStereoRaw       raw left/right IR pair + baseline
@@ -103,7 +113,7 @@ I/O or per-pixel reads. `setThreaded(false)` captures inline. Call before `setup
   per-pixel virtual dispatch), keeps backends tiny, and makes recording trivial.
 - **Units: float meters** at the API surface (`getDistanceAt` /
   `getWorldCoordinateAt`), uint16 + scale in storage.
-- **Capabilities don't inherit `DepthCamera`** → composed via multiple
+- **Capabilities don't inherit `tcx::depthcamera::Camera`** → composed via multiple
   inheritance with no diamond. Discover with `as<>()` / `is<>()`.
 - **Sensor kind (`getSensorType()`) is informational**, never a branch for "which
   data exists" — use `hasColor()` / `as<Cap>()` for that.
@@ -123,13 +133,13 @@ Mesh d = cam->toMesh({.colors = true, .step = 2});   // decimated
 aligned. `texCoords`/`colors` need `hasColor()`. Override `toMesh()` in a backend
 for a bulk / GPU path if needed.
 
-## No hardware? `SyntheticDepthCamera`
+## No hardware? `tcx::depthcamera::SyntheticCamera`
 
-Ships a software-only `DepthCamera` that fills the frame with an animated scene
+Ships a software-only `tcx::depthcamera::Camera` that fills the frame with an animated scene
 (a rippling wall + bobbing sphere) and a depth-keyed color image — no device:
 
 ```cpp
-auto cam = make_shared<SyntheticDepthCamera>(640, 480);
+auto cam = make_shared<tcx::depthcamera::SyntheticCamera>(640, 480);
 cam->setup();
 cam->update();
 cam->toMesh({.colors = true}).draw();
@@ -141,21 +151,21 @@ point-cloud demos on camera-less machines, and as a reference backend. See
 
 ## Implementing a backend
 
-A backend depends on `tcxDepthCamera`, inherits `DepthCamera`, and fills the
+A backend depends on `tcxDepthCamera`, inherits `tcx::depthcamera::Camera`, and fills the
 frame. That's it — no getters to write:
 
 ```cpp
-class Orbbec : public DepthCamera {
+class Orbbec : public tcx::depthcamera::Camera {
 public:
     ~Orbbec() override { close(); }
 protected:
     bool openDevice() override;   // open the SDK device
     void closeDevice() override;
-    StreamFreshness captureInto(DepthFrame& f) override {
+    StreamFreshness captureInto(tcx::depthcamera::Frame& f) override {
         // f.w/h, f.depthScale, f.depth (mm), f.color (registered), f.intrinsics, f.timestamp
         // return which streams refreshed
     }
-    DepthSensorType getSensorType() const override { return DepthSensorType::Stereo; }
+    tcx::depthcamera::SensorType getSensorType() const override { return tcx::depthcamera::SensorType::Stereo; }
 };
 ```
 
@@ -163,8 +173,8 @@ Each backend destructor must call `close()` before its members are destroyed.
 It stops and joins the grabber before calling `closeDevice()`. The base
 destructor only provides a fallback stop/join and logs an error if the worker
 is still running; it runs too late to protect backend members.
-This rule also applies to subclasses of `PlaybackDepthCamera` and
-`SyntheticDepthCamera` that add state used during capture.
+This rule also applies to subclasses of `tcx::depthrecord::PlaybackCamera` and
+`tcx::depthcamera::SyntheticCamera` that add state used during capture.
 
 `setup()` closes the previous session before opening a new one, so
 `closeDevice()` must be safe when nothing is open and on repeated calls.
@@ -181,7 +191,7 @@ calls it never fires the event. Apps reconnect by calling `setup()` again.
 Add capability interfaces for device-specific extras:
 
 ```cpp
-class Gemini : public DepthCamera, public IStereoRaw { ... };
+class Gemini : public tcx::depthcamera::Camera, public IStereoRaw { ... };
 ```
 
 **Produce a complete frame:** if a stream did not refresh this tick (e.g. color
@@ -197,8 +207,8 @@ if (auto* s = as<IStereoRaw>(*cam)) {
     auto& left = s->getLeftInfrared();
     float b    = s->getBaseline();
 }
-if (isStereoCam(*cam)) { ... }
-if (isToF(*cam))       { ... }
+if (tcx::depthcamera::isStereoCam(*cam)) { ... }
+if (tcx::depthcamera::isToF(*cam))       { ... }
 ```
 
 `as<>()` / `is<>()` accept a reference, raw pointer, or `shared_ptr`. (Common
@@ -207,14 +217,14 @@ streams — color, IR — are not capabilities; use `hasColor()` / `hasInfrared(
 ## Roadmap
 
 - **Virtual source family.** Because the frame is the contract, the source is
-  swappable. `SyntheticDepthCamera` is the first non-hardware source; the same
-  shape gives **playback** (a recording replayed *as* a `DepthCamera` — its
+  swappable. `tcx::depthcamera::SyntheticCamera` is the first non-hardware source; the same
+  shape gives **playback** (a recording replayed *as* a `tcx::depthcamera::Camera` — its
   `captureInto` deserializes frames) and **network** (a remote camera received as
-  one), plus the sink side — a recorder/sender that consumes any `DepthCamera`
+  one), plus the sink side — a recorder/sender that consumes any `tcx::depthcamera::Camera`
   via `currentFrame()`. Since the base already owns a serialization-ready
-  `DepthFrame`, the recorder is camera-agnostic; the win over vendor recorders is
+  `tcx::depthcamera::Frame`, the recorder is camera-agnostic; the win over vendor recorders is
   our own codec (RVL / zstd for depth, jpeg/h264 for color) and storing only
-  depth+color+intrinsics. Needs a serialized `DepthFrame` format; deferred until
+  depth+color+intrinsics. Needs a serialized `tcx::depthcamera::Frame` format; deferred until
   live capture is proven.
 - **Device registry / factory.** Once there are ≥2 backends, a
   `DepthCameraRegistry` (backends self-register an enumerator + factory) for
@@ -224,5 +234,5 @@ streams — color, IR — are not capabilities; use `hasColor()` / `hasInfrared(
 
 ## License
 
-MIT. Interface-only (plus the hardware-free `SyntheticDepthCamera`); bundles no
+MIT. Interface-only (plus the hardware-free `tcx::depthcamera::SyntheticCamera`); bundles no
 third-party code. See `LICENSES.md`.

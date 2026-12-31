@@ -14,6 +14,6 @@ public:
     void keyPressed(int key) override;
 
 private:
-    QuadWarp warper_;
+    tcx::quadwarp::QuadWarp warper_;
     Fbo testFbo;
 };

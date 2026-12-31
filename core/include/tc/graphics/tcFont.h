@@ -39,7 +39,7 @@
 #endif
 
 // sokol headers
-#include "sokol/sokol_app_tc.h"
+#include "tc/app/backend/tc_app.h"
 #include "sokol/sokol_gfx.h"
 #include "sokol/util/sokol_gl_tc.h"
 
@@ -62,16 +62,18 @@
 // ---------------------------------------------------------------------------
 // System font paths - use these for cross-platform font loading
 // ---------------------------------------------------------------------------
-// Names are resolved at load time via tc::systemFontPath (CoreText / DirectWrite
+// Names are resolved at load time via trussc::systemFontPath (CoreText / DirectWrite
 // / fontconfig per platform). Web keeps URLs since browsers don't expose system
 // fonts — Font::load handles URL inputs directly via bounded streaming fetch.
 #ifdef __EMSCRIPTEN__
-    // Web: Use Google Fonts via jsDelivr CDN (async load)
-    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@latest/latin-400-normal.ttf"
-    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@latest/latin-400-normal.ttf"
-    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@latest/latin-400-normal.ttf"
-    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@latest/japanese-400-normal.ttf"
-    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@latest/japanese-400-normal.ttf"
+    // Web: Noto fonts via jsDelivr CDN (async load). Versions are pinned: the
+    // URL is fetched at run time, so "@latest" changes published apps without a
+    // rebuild (6.0.0 dropped ASCII from the japanese files).
+    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@5.3.2/japanese-400-normal.ttf"
+    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@5.3.2/japanese-400-normal.ttf"
 #elif defined(_WIN32)
     // Windows — resolved via DirectWrite
     #define TC_FONT_SANS     "Segoe UI"
@@ -1314,9 +1316,9 @@ class Font {
             return candidate && !cached ? candidate->preparedResourceBytes() : 0;
         }
         void discardPayload() noexcept override {
-            // std::exit can run on a worker. Cached atlases may own GPU
-            // handles, so leave their uncharged references in the mailbox
-            // for main-thread retirement (or process termination).
+            // Cancellation can discard payloads on a worker. Cached atlases may
+            // own GPU handles, so leave their uncharged references in the
+            // mailbox for main-thread retirement.
             if (!cached || isMainThread()) candidate.reset();
         }
 #ifdef __EMSCRIPTEN__
@@ -1356,7 +1358,7 @@ public:
     //   - A URL (Emscripten only, async load)
     //   - A filesystem path
     //   - A system font name (PostScript or family name) — resolved via
-    //     the OS font lookup (as tc::systemFontPath) when the path doesn't
+    //     the OS font lookup (as trussc::systemFontPath) when the path doesn't
     //     exist on disk. Lets users write `font.load("HiraginoSans-W3", 24)`
     //     cross-platform. The name opens the face the OS resolves it to,
     //     including a later face of a font collection (.ttc).
@@ -1394,8 +1396,8 @@ public:
     int getOversampling() const { return oversample_; }
 
     // Round each baseline to a whole pixel at draw time. With the default
-    // Direction::Top the baseline lands at y + ascent, and a fractional ascent
-    // drags every glyph bitmap on the line off the pixel grid -- the horizontal
+    // Direction::Top the baseline lands at y + halfLeading + ascent. A
+    // fractional offset drags every glyph bitmap on the line off the pixel grid -- the horizontal
     // strokes then smear no matter how good the atlas is. Snapping the baseline
     // is what lets the atlas's own alignment reach the screen.
     //
@@ -1567,6 +1569,7 @@ private:
         alignH_ = other.alignH_;
         alignV_ = other.alignV_;
         lineHeight_ = other.lineHeight_;
+        lineHeightEm_ = other.lineHeightEm_;
         writingMode_ = other.writingMode_;
         tcyDigitMax_ = other.tcyDigitMax_;
         tcyDigitInMode_ = other.tcyDigitInMode_;
@@ -1696,15 +1699,17 @@ public:
     // -------------------------------------------------------------------------
     void setLineHeight(float pixels) {
         lineHeight_ = pixels;
+        lineHeightEm_ = 0;
     }
 
     // Set in em units (1.0 = font's default line height, 1.5 = 1.5x)
     void setLineHeightEm(float multiplier) {
-        lineHeight_ = getDefaultLineHeight() * multiplier;
+        lineHeight_ = 0;
+        lineHeightEm_ = multiplier;
     }
 
     void resetLineHeight() {
-        lineHeight_ = 0;  // 0 = use font's default line height
+        lineHeight_ = lineHeightEm_ = 0;  // Use font's default line height
     }
 
     // -------------------------------------------------------------------------
@@ -1712,8 +1717,8 @@ public:
     // Uses alignment set by global setTextAlign()
     // -------------------------------------------------------------------------
     virtual void drawString(const std::string& text, float x, float y) const {
-        Direction h = getDefaultContext().getTextAlignH();
-        Direction v = getDefaultContext().getTextAlignV();
+        Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
+        Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         const std::string wrapped = wrapTextIfEnabled(text);
         if (writingMode_ == WritingMode::VerticalRL) {
             drawStringVerticalInternal(wrapped, x, y, h, v);
@@ -1803,8 +1808,8 @@ public:
     }
 
     Path getStringPath(const std::string& text, float x, float y) const {
-        Direction h = getDefaultContext().getTextAlignH();
-        Direction v = getDefaultContext().getTextAlignV();
+        Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
+        Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         return getStringPath(text, x, y, h, v);
     }
 
@@ -1899,8 +1904,8 @@ public:
     // Convenience overload using current alignment settings.
     void forEachGlyph(const std::string& text, float x, float y,
                       const GlyphVisitor& visitor) const {
-        Direction h = getDefaultContext().getTextAlignH();
-        Direction v = getDefaultContext().getTextAlignV();
+        Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
+        Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         forEachGlyph(text, x, y, h, v, visitor);
     }
 
@@ -1964,22 +1969,13 @@ protected:
             }
         };
 
-        float offsetY = 0;
         const float lineH = getLineHeight();
-        float totalTextH = lineH * lineWidths.size();
-        float ascent = getAscent();
-        switch (v) {
-            case Direction::Top:      offsetY = 0; break;
-            case Direction::Baseline: offsetY = -ascent; break;
-            case Direction::Center:   offsetY = -totalTextH / 2; break;
-            case Direction::Bottom:   offsetY = -totalTextH; break;
-            default: break;
-        }
+        const float baselineOffset = firstBaselineOffset(lineH * lineWidths.size(), v);
 
         // Baseline of line n. Accumulated from the anchor, then snapped once --
         // see fitY() for why stepping by a snapped line height is wrong.
         auto baselineOf = [&](int lineIdx) -> float {
-            return y + fitY(offsetY + ascent + lineH * (float)lineIdx, matrix);
+            return y + fitY(baselineOffset + lineH * (float)lineIdx, matrix);
         };
 
         int currentLine = 0;
@@ -2116,6 +2112,20 @@ protected:
     void forEachGlyphVertical(const std::string& text, float x, float y,
                               Direction h, Direction v,
                               const GlyphVisitor& visitor, const Mat4* matrix = nullptr) const {
+        layoutVertical(text, x, y, h, v, visitor, matrix, nullptr);
+    }
+
+private:
+    Rect verticalMetrics(const std::string& text) const {
+        Rect bounds(0, 0, 0, 0);
+        layoutVertical(wrapTextIfEnabled(text), 0, 0, Direction::Right, Direction::Top,
+                       {}, nullptr, &bounds);
+        return bounds;
+    }
+
+    void layoutVertical(const std::string& text, float x, float y,
+                        Direction h, Direction v, const GlyphVisitor& visitor,
+                        const Mat4* matrix, Rect* bounds) const {
         if (!atlasManager_ || text.empty()) return;
 
         const float s   = 1.0f / dpiScale_;
@@ -2204,6 +2214,14 @@ protected:
             colHeights.push_back(ch);
         }
         const size_t numCols = colHeights.size();
+        if (bounds) {
+            // Logical column boxes include the full pitch, just as horizontal
+            // line boxes include the full line height, rather than ink bounds.
+            const float width = (float)numCols * colSpacing;
+            const float height = *std::max_element(colHeights.begin(), colHeights.end());
+            *bounds = Rect(-width, 0, width, height);
+            return;
+        }
 
         // -------- Horizontal alignment of column block --------
         // Columns are placed right→left; column 0 has its right edge at colX0
@@ -2220,6 +2238,9 @@ protected:
             default:                colX0 = x; break;
         }
 
+        // Vertical text uses em cells along a column, not horizontal line
+        // boxes: getLineHeight() spaces columns across x. Horizontal hhea
+        // lineGap/half-leading therefore does not alter these cell anchors.
         auto colYStart = [&](size_t i) -> float {
             const float ch = (i < colHeights.size()) ? colHeights[i] : 0.f;
             switch (v) {
@@ -2346,6 +2367,7 @@ protected:
         }
     }
 
+protected:
     void drawStringVerticalInternal(const std::string& text, float x, float y,
                                     Direction h, Direction v) const {
         if (!atlasManager_ || text.empty()) return;
@@ -2693,6 +2715,7 @@ public:
     // Metrics (virtual - customizable in subclass)
     // -------------------------------------------------------------------------
     virtual float getWidth(const std::string& text) const {
+        if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text).width;
         if (!atlasManager_) return 0;
 
         const std::string src = wrapTextIfEnabled(text);
@@ -2724,9 +2747,11 @@ public:
     }
 
     // Kept for backward compatibility
+    [[deprecated("Use getWidth() instead. Will be removed in v1.0.0")]]
     float stringWidth(const std::string& text) const { return getWidth(text); }
 
     virtual float getHeight(const std::string& text) const {
+        if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text).height;
         if (!atlasManager_) return 0;
 
         const std::string src = wrapTextIfEnabled(text);
@@ -2737,14 +2762,15 @@ public:
         return getLineHeight() * lines;
     }
 
-    // Get text bounding box (top-left origin)
+    // Logical text box; vertical columns extend left of a Right/Top anchor.
     virtual Rect getBBox(const std::string& text) const {
+        if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text);
         return Rect(0, 0, getWidth(text), getHeight(text));
     }
 
     virtual float getLineHeight() const {
         if (lineHeight_ > 0) return lineHeight_;
-        return atlasManager_ ? atlasManager_->getLineHeight() / dpiScale_ : 0;
+        return getDefaultLineHeight() * (lineHeightEm_ > 0 ? lineHeightEm_ : 1.f);
     }
 
     // Get font's default line height (unaffected by setLineHeight)
@@ -2777,7 +2803,7 @@ protected:
     // concentration it wins back at 1:1. So grid fit stands down off 1:1.
     bool gridFitLands() const {
         if (!gridFit_) return false;
-        return std::fabs(getDefaultContext().getScale() * internal::targetPixelScale() - 1.0f) < 0.01f;
+        return std::fabs(::trussc::internal::getDefaultContext().getScale() * internal::targetPixelScale() - 1.0f) < 0.01f;
     }
 
     bool gridFitLands(const Mat4& matrix) const {
@@ -2790,8 +2816,8 @@ protected:
 
     // Snap a baseline offset to the pixel grid.
     //
-    // Callers must pass the offset ACCUMULATED from the anchor (ascent +
-    // n * lineHeight), not a per-line delta, and must round once. Rounding the
+    // Callers must pass the offset ACCUMULATED from the anchor (first baseline
+    // offset + n * lineHeight), not a per-line delta, and must round once. Rounding the
     // line height instead and stepping by it would compound: at lineHeight
     // 11.66 the block would run 0, 12, 24, 36 and end a whole pixel below where
     // the text is supposed to be. Accumulating first gives 0, 12, 23, 35 --
@@ -2821,18 +2847,9 @@ protected:
             default: break;
         }
 
-        // Vertical offset
-        float ascent = getAscent();
-        float descent = getDescent();
-        float totalHeight = ascent - descent;
-
-        switch (v) {
-            case Direction::Top:      offsetY = 0; break;
-            case Direction::Baseline: offsetY = -ascent; break;
-            case Direction::Center:   offsetY = -totalHeight / 2; break;
-            case Direction::Bottom:   offsetY = -totalHeight; break;
-            default: break;
-        }
+        // Offset of the glyph metric box's top; subclasses add ascent to
+        // obtain the first baseline, as in the horizontal draw path.
+        offsetY = firstBaselineOffset(getHeight(text), v) - getAscent();
 
         return Vec2(offsetX, offsetY);
     }
@@ -2840,7 +2857,8 @@ protected:
     // Settings (protected - accessible to subclasses)
     Direction alignH_ = Direction::Left;
     Direction alignV_ = Direction::Top;
-    float lineHeight_ = 0;  // 0 = use font's default line height
+    float lineHeight_ = 0;    // Positive logical-pixel override
+    float lineHeightEm_ = 0;  // Positive multiplier of current default line height
 
     // Vertical writing settings (default = horizontal, no behavior change)
     WritingMode writingMode_         = WritingMode::Horizontal;
@@ -2900,6 +2918,18 @@ public:
     }
 
 private:
+    // CSS half-leading: distribute the space outside ascent/descent equally
+    // above and below each horizontal line's metric box. Baseline alignment
+    // continues to anchor the first baseline directly.
+    float firstBaselineOffset(float blockHeight, Direction v) const {
+        if (v == Direction::Baseline) return 0;
+        const float halfLeading = (getLineHeight() - (getAscent() - getDescent())) / 2;
+        float baseline = halfLeading + getAscent();
+        if (v == Direction::Center) baseline -= blockHeight / 2;
+        if (v == Direction::Bottom) baseline -= blockHeight;
+        return baseline;
+    }
+
     friend class GlyphBatch;
     std::shared_ptr<internal::FontAtlasManager> atlasManager_;
     internal::FontCacheKey cacheKey_;

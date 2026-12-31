@@ -42,7 +42,7 @@ public:
         type_ = LightType::Directional;
         direction_ = Vec3(0, -1, 0);  // From top to bottom
         position_ = Vec3(0, 0, 0);
-        ambient_ = Color(0.2f, 0.2f, 0.2f, 1.0f);
+        ambient_ = Color(0, 0, 0, 1.0f);
         diffuse_ = Color(1.0f, 1.0f, 1.0f, 1.0f);
         specular_ = Color(1.0f, 1.0f, 1.0f, 1.0f);
         intensity_ = 1.0f;
@@ -129,7 +129,9 @@ public:
     // The PBR shader currently has one projector slot: only the first
     // registered Spot light with a texture projects it; further ones light as
     // plain spot lights, with a one-time warning.
-    void setProjectionTexture(const Texture* tex) { projectionTexture_ = tex; }
+    // Captures an allocated texture's width/height as the projector aspect.
+    // Null or unallocated textures leave the aspect unchanged.
+    void setProjectionTexture(const Texture* tex);
     const Texture* getProjectionTexture() const { return projectionTexture_; }
     bool hasProjectionTexture() const { return projectionTexture_ != nullptr; }
 
@@ -141,7 +143,8 @@ public:
     float getLensShiftY() const { return lensShiftY_; }
 
     // Aspect ratio of the projected image (width/height). Defaults to 16/9.
-    // Overridden automatically from the texture dimensions if set.
+    // The last call to this setter or setProjectionTexture() wins. Later
+    // texture resizing is not tracked; attach it again to refresh the aspect.
     void setProjectorAspect(float a) { projectorAspect_ = a; }
     float getProjectorAspect() const { return projectorAspect_; }
 
@@ -263,7 +266,8 @@ public:
 
     LightType getType() const { return type_; }
     const Vec3& getDirection() const { return direction_; }
-    const Vec3& getPosition() const { return position_; }
+    const Vec3& getPos() const { return position_; }
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] const Vec3& getPosition() const { return getPos(); }
 
     // === Color settings ===
 

@@ -2709,8 +2709,13 @@ static void testReplacedModOwner() {
     box2d::CircleBody partner;
     partner.setup(world, 110, 100, 10);
     partner.setSensor(true);
-    node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10));
+    auto* original = node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10));
     frames.update(world);
+    check("replace-mod: exclusive duplicate is refused without releasing the original",
+          !node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10)) &&
+          node->getMod<box2d::RigidBody2D>() == original && original->getBody() && world.getBodyCount() == 2);
+    node->removeMod<box2d::RigidBody2D>();
+    check("replace-mod: removal releases the original body", world.getBodyCount() == 1);
     auto* rb = node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10));
     check("replace-mod: only replacement and partner bodies remain", world.getBodyCount() == 2);
     world.clear();  // previously called a virtual method on the freed Mod
@@ -2754,7 +2759,7 @@ static void testReentrantShapeSetup(const string& label, Setup setup) {
     check(label + ": World teardown after owner destruction is safe", world.getBodyCount() == 0);
 }
 
-// An exclusive replacement is installed before the old Mod's destructor runs.
+// Explicit removal queues the old Mod's Exit before a fresh Mod is attached.
 // No listener may mutate that new Mod until addMod() has finished its setup.
 static void testReplacementListenerMutation(bool replaceAgain) {
     for (int layer = 0; layer < 2; ++layer) {
@@ -2782,18 +2787,25 @@ static void testReplacementListenerMutation(bool replaceAgain) {
             if (++calls != 1) return;
             auto* installed = node->getMod<box2d::RigidBody2D>();
             initialized = returned && installed && installed->getBody();
+            node->removeMod<box2d::RigidBody2D>();
             if (replaceAgain) node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10));
-            else node->removeMod<box2d::RigidBody2D>();
         };
         EventListener listener;
         if (layer == 0) listener = world.getCollisionManager()->contactEnded.listen(
             [&](box2d::WorldContact&) { mutate(); });
         else listener = partnerMod->onCollisionExit.listen([&](box2d::Contact2D&) { mutate(); });
+        auto* original = node->getMod<box2d::RigidBody2D>();
+        auto* refused = node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10));
+        frames.update(world, 0);
+        check("replacement listener: duplicate refusal preserves body and queues no Exit",
+              !refused && node->getMod<box2d::RigidBody2D>() == original &&
+              original->getBody() && world.getBodyCount() == 2 && calls == 0);
+        node->removeMod<box2d::RigidBody2D>();
         auto* installed = node->addMod<box2d::RigidBody2D>(world, box2d::Shape2D::circle(10));
         returned = true;
         string label = string(replaceAgain ? "replace-replace" : "replace-remove") + " layer " + to_string(layer);
         check(label + ": replacement setup returns before any listener",
-              calls == 0 && installed == node->getMod<box2d::RigidBody2D>() && installed->getBody() && world.getBodyCount() == 2);
+              calls == 0 && installed && installed == node->getMod<box2d::RigidBody2D>() && installed->getBody() && world.getBodyCount() == 2);
         // Flush without a new step canceling the old pair's pending Exit.
         frames.update(world, 0);
         check(label + ": deferred listener sees initialized replacement", calls == 1 && initialized);
@@ -3603,6 +3615,11 @@ static void testRouterGates() {
                 world = std::construct_at(reinterpret_cast<box2d::World*>(storage));
             }
             world->setup(0, 0); world->setAutoUpdate(false);
+            check("router epoch/address: reset invalidates attached exclusive Mods",
+                  !na->getMod<box2d::RigidBody2D>()->getBody() &&
+                  !nb->getMod<box2d::RigidBody2D>()->getBody());
+            na->removeMod<box2d::RigidBody2D>();
+            nb->removeMod<box2d::RigidBody2D>();
             auto* freshA = na->addMod<box2d::RigidBody2D>(*world, box2d::Shape2D::circle(10));
             nb->addMod<box2d::RigidBody2D>(*world, box2d::Shape2D::circle(10)); freshA->setTrigger();
             freshListener = freshA->onTriggerStay.listen([&](box2d::Contact2D&) { ++fresh; });

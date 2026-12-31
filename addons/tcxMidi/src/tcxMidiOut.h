@@ -3,9 +3,9 @@
 // =============================================================================
 // tcxMidiOut.h - MIDI output port (libremidi backend)
 // =============================================================================
-// Channel numbers are 1-16 to match MidiMessage::getChannel().
+// Channel numbers are 1-16 to match Message::getChannel().
 //
-//   MidiOut out;
+//   midi::MidiOut out;
 //   out.openPort(0);                 // or out.openPort("Launchpad")
 //   out.sendNoteOn(1, 60, 100);      // channel 1, middle C, velocity 100
 //
@@ -38,7 +38,7 @@
 
 namespace tcx::midi {
 
-using namespace tc;
+using namespace trussc;
 
 class MidiOut {
 public:
@@ -58,8 +58,8 @@ public:
     // Enumeration
     // -------------------------------------------------------------------------
     // Open by name for stable selection; indices shift when ports appear or disappear.
-    static std::vector<MidiDeviceInfo> listDevices() {
-        std::vector<MidiDeviceInfo> devices;
+    static std::vector<DeviceInfo> listDevices() {
+        std::vector<DeviceInfo> devices;
         libremidi::observer obs{internal::midiObserverConfiguration(),
                                libremidi::observer_configuration_for(platformMidiApi())};
         auto ports = obs.get_output_ports();
@@ -220,7 +220,7 @@ public:
     }
 
     // Send a pre-built MidiMessage.
-    bool send(const MidiMessage& msg) { return sendBytes(msg.bytes); }
+    bool send(const Message& msg) { return sendBytes(msg.bytes); }
 
 private:
     static unsigned char chanBits(int channel) {
@@ -330,4 +330,5 @@ private:
 
 }  // namespace tcx::midi
 
-namespace tcx { using midi::MidiOut; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using MidiOut [[deprecated("Use tcx::midi::MidiOut. Will be removed in v1.0.0")]] = tcx::midi::MidiOut; }

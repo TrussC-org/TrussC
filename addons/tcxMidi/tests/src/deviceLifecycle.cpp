@@ -1,4 +1,4 @@
-// Device lifecycle (#415) for MidiIn and MidiOut, driven through the libremidi
+// Device lifecycle (#415) for tcx::midi::MidiIn and tcx::midi::MidiOut, driven through the libremidi
 // double: the "OS" removes a port (test::unplugged + the observer's removal
 // callback, fired from a worker thread as a backend would). Synchronous, no sleeps.
 namespace trussc {}
@@ -20,14 +20,14 @@ void check(bool ok, const std::string& label) {
 }
 
 template <class Dev> struct Kind;
-template <> struct Kind<MidiIn> {
+template <> struct Kind<tcx::midi::MidiIn> {
     static constexpr const char* name = "MidiIn";
     static constexpr const char* tag = "[tcxMidiIn]";
     static constexpr const char* hardware = "test input";
     static constexpr const char* software = "virtual source";
     static void remove(const std::string& port) { libremidi::test::removeInput(port); }
 };
-template <> struct Kind<MidiOut> {
+template <> struct Kind<tcx::midi::MidiOut> {
     static constexpr const char* name = "MidiOut";
     static constexpr const char* tag = "[tcxMidiOut]";
     static constexpr const char* hardware = "test output";
@@ -215,8 +215,8 @@ template <class Dev> void lifecycle() {
 int testDeviceLifecycle() {
     tc::getMainThreadId();
 #if !defined(__EMSCRIPTEN__)
-    lifecycle<MidiIn>();
-    lifecycle<MidiOut>();
+    lifecycle<tcx::midi::MidiIn>();
+    lifecycle<tcx::midi::MidiOut>();
 #endif
     std::printf("device lifecycle: %d checks, %d failures\n", checks, failures);
     return failures;

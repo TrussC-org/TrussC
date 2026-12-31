@@ -41,14 +41,14 @@ inline bool readHapSection(const uint8_t* data, size_t size, HapSection& section
     return true;
 }
 
-inline HapFormat hapSectionFormat(uint8_t type) {
+inline Format hapSectionFormat(uint8_t type) {
     switch (type & 0x0f) {
-        case 0xb: return HapFormat::DXT1;
-        case 0xe: return HapFormat::DXT5;
-        case 0xf: return HapFormat::YCoCgDXT5;
-        case 0xc: return HapFormat::BC7;
-        case 0x1: return HapFormat::RGTC1;
-        default: return HapFormat::Unknown;
+        case 0xb: return Format::DXT1;
+        case 0xe: return Format::DXT5;
+        case 0xf: return Format::YCoCgDXT5;
+        case 0xc: return Format::BC7;
+        case 0x1: return Format::RGTC1;
+        default: return Format::Unknown;
     }
 }
 
@@ -68,7 +68,7 @@ inline bool hapChunkOutputSize(const uint8_t* data, size_t size, uint8_t compres
 inline bool validateHapTexture(const HapSection& texture, uint32_t width, uint32_t height,
                                bool checkDimensions) {
     const auto format = hapSectionFormat(texture.type);
-    if (format == HapFormat::Unknown) return false;
+    if (format == Format::Unknown) return false;
     const size_t expected = checkDimensions ? calculateTextureSize(width, height, format) :
                                             std::numeric_limits<unsigned long>::max();
     if (expected == 0) return false;
@@ -126,7 +126,7 @@ inline bool validateHapTexture(const HapSection& texture, uint32_t width, uint32
 
 // Validate every texture before the reference decoder forms any chunk pointers.
 inline bool validateHapFrame(const uint8_t* data, size_t size, uint32_t width, uint32_t height,
-                             HapFormat& firstFormat, bool checkDimensions = true) {
+                             Format& firstFormat, bool checkDimensions = true) {
     // Bound (abi): Frame bytes must fit hap.c's uint32_t lengths; Overflow rejects the frame and is counted.
     if (!data || size > std::numeric_limits<uint32_t>::max()) return false;
     HapSection frame;

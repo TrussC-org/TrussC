@@ -57,9 +57,9 @@ std::string loadTextFile(const fs::path& path) {
     }
 }
 
-std::vector<std::string> listDirectory(const fs::path& path) {
+std::vector<fs::path> listDirectory(const fs::path& path) {
     try {
-        std::vector<std::string> result;
+        std::vector<fs::path> result;
         const auto fullPath = getDataPath(path);
         std::error_code ec;
         const auto status = fs::status(fullPath, ec);
@@ -72,18 +72,7 @@ std::vector<std::string> listDirectory(const fs::path& path) {
         for (; !ec && it != end; it.increment(ec)) {
             // Keep only the names required by the return value; no snapshot of
             // directory_entry objects or file metadata is retained.
-            std::string name;
-            try {
-                name = pathToUtf8(it->path().filename());
-            } catch (const std::bad_alloc&) {
-                throw;
-            } catch (const std::length_error&) {
-                throw;
-            } catch (const std::exception& e) {
-                fileLog(LogLevel::Warning, "listDirectory: skipped an entry in ", &path, e.what());
-                continue;
-            }
-            result.push_back(std::move(name));
+            result.push_back(it->path().filename());
         }
         if (!ec) return result;
         fileLog(LogLevel::Error, "Failed to list directory: ", &fullPath, ec.message().c_str());

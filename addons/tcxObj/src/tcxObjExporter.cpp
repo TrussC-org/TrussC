@@ -11,7 +11,7 @@ namespace tcx::obj {
 // Check if entry needs a material
 // =============================================================================
 
-bool ObjExporter::needsMaterial(const ObjExportEntry& entry) const {
+bool Exporter::needsMaterial(const ExportEntry& entry) const {
     if (entry.texture) return true;
     if (vertexColorMode_ == VertexColorMode::BakeTexture &&
         entry.mesh->hasColors() && entry.mesh->hasTexCoords()) {
@@ -24,7 +24,7 @@ bool ObjExporter::needsMaterial(const ObjExportEntry& entry) const {
 // Save
 // =============================================================================
 
-SaveResult ObjExporter::save(const fs::path& path) const {
+SaveResult Exporter::save(const fs::path& path) const {
     constexpr const char* module = "ObjExporter";
     if (entries_.empty()) {
         return internal::reportSaveFailure(SaveResult::fail(SaveError::WriteFailed,
@@ -112,7 +112,7 @@ SaveResult ObjExporter::save(const fs::path& path) const {
 // Write geometry for one mesh
 // =============================================================================
 
-void ObjExporter::writeMeshGeometry(ostream& file, const ObjExportEntry& entry,
+void Exporter::writeMeshGeometry(ostream& file, const ExportEntry& entry,
                                      int& vertexOffset, int& normalOffset,
                                      int& texCoordOffset) const {
     const Mesh& mesh = *entry.mesh;
@@ -227,11 +227,11 @@ void ObjExporter::writeMeshGeometry(ostream& file, const ObjExportEntry& entry,
 // Save texture (with optional resize)
 // =============================================================================
 
-SaveResult ObjExporter::saveTexture(const Image& image, const fs::path& path) const {
+SaveResult Exporter::saveTexture(const Image& image, const fs::path& path) const {
     return savePixels(image.getPixels(), path);
 }
 
-SaveResult ObjExporter::savePixels(const Pixels& pixels, const fs::path& path) const {
+SaveResult Exporter::savePixels(const Pixels& pixels, const fs::path& path) const {
     if (pixels.isAllocated() && maxTextureSize_ > 0 &&
         (pixels.getWidth() > maxTextureSize_ || pixels.getHeight() > maxTextureSize_)) {
         Pixels resized = resizePixels(pixels, maxTextureSize_);
@@ -245,7 +245,7 @@ SaveResult ObjExporter::savePixels(const Pixels& pixels, const fs::path& path) c
 // Bake vertex colors into a texture
 // =============================================================================
 
-Pixels ObjExporter::bakeVertexColors(const Mesh& mesh, int texSize) const {
+Pixels Exporter::bakeVertexColors(const Mesh& mesh, int texSize) const {
     Pixels tex;
     tex.allocate(texSize, texSize, 4);  // RGBA
 
@@ -334,7 +334,7 @@ Pixels ObjExporter::bakeVertexColors(const Mesh& mesh, int texSize) const {
 // Resize pixels (bilinear interpolation)
 // =============================================================================
 
-Pixels ObjExporter::resizePixels(const Pixels& src, int maxSize) {
+Pixels Exporter::resizePixels(const Pixels& src, int maxSize) {
     int srcW = src.getWidth();
     int srcH = src.getHeight();
     int channels = src.getChannels();

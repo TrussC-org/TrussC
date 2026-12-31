@@ -17,10 +17,10 @@ void checkClosedPosition(Window& window) {
     int warnings = 0;
     auto listener = getLogger().onLog.listen([&](LogEventArgs& event) {
         if (event.level == LogLevel::Warning &&
-            event.message == "[Platform] Window::getPosition() requires an open window; returning (-1, -1)") ++warnings;
+            event.message == "[Platform] Window::getPos() requires an open window; returning (-1, -1)") ++warnings;
     });
     for (int call = 1; call <= 2; ++call) {
-        const auto position = window.getPosition();
+        const auto position = window.getPos();
         check("closed position keeps sentinel", position.x == -1 && position.y == -1);
         check("closed position warns on every call", warnings == call);
     }

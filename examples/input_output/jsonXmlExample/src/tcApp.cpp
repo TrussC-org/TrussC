@@ -1,5 +1,5 @@
 // =============================================================================
-// jsonXmlExample - Read and write structured JSON and XML data.
+// jsonXmlExample - View JSON and XML serialization results and values read from structured data.
 //
 // Shows serialization and access to values in both formats.
 // =============================================================================
@@ -70,7 +70,7 @@ void tcApp::testJson() {
 
     // Save to file
     string path = "/tmp/trussc_test.json";
-    if (saveJson(j, path)) {
+    if (saveJsonFile(path, j)) {
         addMessage("Saved to: " + path);
     }
 

@@ -32,7 +32,7 @@ namespace tcx::hap {
 // -----------------------------------------------------------------------------
 // HAP texture format mapping to sokol BC formats
 // -----------------------------------------------------------------------------
-enum class HapFormat {
+enum class Format {
     Unknown = 0,
     DXT1,       // HAP - BC1
     DXT5,       // HAP Alpha - BC3
@@ -42,32 +42,32 @@ enum class HapFormat {
 };
 
 // Convert HAP texture format to our enum
-inline HapFormat hapTextureFormatToEnum(unsigned int hapFormat) {
+inline Format hapTextureFormatToEnum(unsigned int hapFormat) {
     switch (hapFormat) {
         case HapTextureFormat_RGB_DXT1:
-            return HapFormat::DXT1;
+            return Format::DXT1;
         case HapTextureFormat_RGBA_DXT5:
-            return HapFormat::DXT5;
+            return Format::DXT5;
         case HapTextureFormat_YCoCg_DXT5:
-            return HapFormat::YCoCgDXT5;
+            return Format::YCoCgDXT5;
         case HapTextureFormat_RGBA_BPTC_UNORM:
-            return HapFormat::BC7;
+            return Format::BC7;
         case HapTextureFormat_A_RGTC1:
-            return HapFormat::RGTC1;
+            return Format::RGTC1;
         default:
-            return HapFormat::Unknown;
+            return Format::Unknown;
     }
 }
 
 // Get bytes per block for format
-inline size_t getBytesPerBlock(HapFormat format) {
+inline size_t getBytesPerBlock(Format format) {
     switch (format) {
-        case HapFormat::DXT1:
-        case HapFormat::RGTC1:
+        case Format::DXT1:
+        case Format::RGTC1:
             return 8;  // BC1, BC4: 8 bytes per 4x4 block
-        case HapFormat::DXT5:
-        case HapFormat::YCoCgDXT5:
-        case HapFormat::BC7:
+        case Format::DXT5:
+        case Format::YCoCgDXT5:
+        case Format::BC7:
             return 16; // BC3, BC7: 16 bytes per 4x4 block
         default:
             return 0;
@@ -75,7 +75,7 @@ inline size_t getBytesPerBlock(HapFormat format) {
 }
 
 // Calculate texture data size
-inline size_t calculateTextureSize(uint32_t width, uint32_t height, HapFormat format) {
+inline size_t calculateTextureSize(uint32_t width, uint32_t height, Format format) {
     if (!detail::movDimensions(width, height)) return 0;
     // DXT textures are 4x4 block compressed
     const size_t blockSize = getBytesPerBlock(format);
@@ -97,23 +97,23 @@ namespace tcx::hap {
 // -----------------------------------------------------------------------------
 // Decoded frame result
 // -----------------------------------------------------------------------------
-struct HapDecodedFrame {
+struct DecodedFrame {
     std::vector<uint8_t> data;
-    HapFormat format = HapFormat::Unknown;
+    Format format = Format::Unknown;
     uint32_t width = 0;
     uint32_t height = 0;
 
     bool isValid() const {
-        return format != HapFormat::Unknown && !data.empty();
+        return format != Format::Unknown && !data.empty();
     }
 };
 
 // -----------------------------------------------------------------------------
 // HAP Decoder
 // -----------------------------------------------------------------------------
-class HapDecoder {
+class Decoder {
 public:
-    HapDecoder() = default;
+    Decoder() = default;
 
     // Get last decoded chunk count (for debugging, -1 = no count available)
     int getLastChunkCount() const { return lastChunkCount_; }
@@ -124,7 +124,7 @@ public:
     // Output: DXT/BC compressed texture data
     bool decode(const uint8_t* frameData, size_t frameSize,
                 uint32_t width, uint32_t height,
-                HapDecodedFrame& result) {
+                DecodedFrame& result) {
 
         result = {};
         lastChunkCount_ = -1;
@@ -174,15 +174,15 @@ public:
     bool decodeToBuffer(const uint8_t* frameData, size_t frameSize,
                         uint32_t width, uint32_t height,
                         uint8_t* outputBuffer, size_t outputBufferSize,
-                        HapFormat& outFormat) {
+                        Format& outFormat) {
 
         lastChunkCount_ = -1;
         lastErrorCode_ = HapResult_Bad_Arguments;
-        outFormat = HapFormat::Unknown;
+        outFormat = Format::Unknown;
         if (!outputBuffer) return false;
         if (!detail::movDimensions(width, height) ||
             !detail::validateHapFrame(frameData, frameSize, width, height, outFormat)) {
-            outFormat = HapFormat::Unknown;
+            outFormat = Format::Unknown;
             return invalidFrame(width, height, frameSize);
         }
 
@@ -208,7 +208,7 @@ public:
         lastErrorCode_ = hapResult == HapResult_No_Error && bytesUsed != requiredSize ?
                          HapResult_Bad_Frame : hapResult;
         if (lastErrorCode_ != HapResult_No_Error) {
-            outFormat = HapFormat::Unknown;
+            outFormat = Format::Unknown;
             return lastErrorCode_ == HapResult_Bad_Frame ? invalidFrame(width, height, frameSize) : false;
         }
         // HAP decodes simple single-chunk frames without invoking the callback.
@@ -217,7 +217,7 @@ public:
     }
 
 private:
-    friend class HapPlayer;
+    friend class Player;
     unsigned int lastErrorCode_ = 0;
     mutable int lastChunkCount_ = -1;  // -1 = no count available
     // Copies preserve the diagnostic state; later warnings are independent.
@@ -238,7 +238,7 @@ private:
     static void hapDecodeCallback(HapDecodeWorkFunction work, void* p, unsigned int count, void* info) {
         // Store chunk count (always, even for count=0 or 1)
         if (info) {
-            auto* decoder = static_cast<HapDecoder*>(info);
+            auto* decoder = static_cast<Decoder*>(info);
             decoder->lastChunkCount_ = static_cast<int>(count);
         }
 
@@ -288,21 +288,33 @@ private:
 
 // Check if data looks like a HAP frame
 inline bool isHapFrame(const uint8_t* data, size_t size) {
-    HapFormat format = HapFormat::Unknown;
+    Format format = Format::Unknown;
     return detail::validateHapFrame(data, size, 0, 0, format, false);
 }
 
 // Get HAP format from frame data
-inline HapFormat getHapFrameFormat(const uint8_t* data, size_t size) {
+inline Format getHapFrameFormat(const uint8_t* data, size_t size) {
     // Discovery only reads the texture header; decode validates its tables/data.
     detail::HapSection texture;
-    if (!data || !detail::readHapSection(data, size, texture)) return HapFormat::Unknown;
+    if (!data || !detail::readHapSection(data, size, texture)) return Format::Unknown;
     if (texture.type == 0xd) {
         detail::HapSection first;
-        if (!detail::readHapSection(texture.data, texture.size, first)) return HapFormat::Unknown;
+        if (!detail::readHapSection(texture.data, texture.size, first)) return Format::Unknown;
         texture = first;
     }
     return detail::hapSectionFormat(texture.type);
 }
 
 } // namespace tcx::hap
+
+namespace tcx::hap {
+using HapDecoder [[deprecated("Use tcx::hap::Decoder. Will be removed in v1.0.0")]] = Decoder;
+}
+
+namespace tcx::hap {
+using HapDecodedFrame [[deprecated("Use tcx::hap::DecodedFrame. Will be removed in v1.0.0")]] = DecodedFrame;
+}
+
+namespace tcx::hap {
+using HapFormat [[deprecated("Use tcx::hap::Format. Will be removed in v1.0.0")]] = Format;
+}

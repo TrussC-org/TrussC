@@ -70,8 +70,8 @@ public:
     void setUi(Ui ui) { ui_ = std::move(ui); }
 
     // Whether the app runs imgui in a window frame (checked at the start of
-    // each frame). Null: every frame. Emulates `if (showGui) { imguiBegin();
-    // ... imguiEnd(); }`.
+    // each frame). Null: every frame. Emulates `if (showGui) { tcx::imgui::begin();
+    // ... tcx::imgui::end(); }`.
     void setImGuiWhen(std::function<bool()> when) { imguiWhen_ = std::move(when); }
 
     // Whether the window renders a frame at all (checked at the start of each
@@ -80,8 +80,8 @@ public:
     // still runs Runtime maintenance work after it.
     void setRenderWhen(std::function<bool()> when) { renderWhen_ = std::move(when); }
 
-    // One window frame, as tcxImGui runs it: imguiBegin() ... imguiEnd() +
-    // render; or, in a frame where the app runs no imgui, what ImGuiManager's
+    // One window frame, as tcxImGui runs it: tcx::imgui::begin() ... tcx::imgui::end() +
+    // render; or, in a frame where the app runs no imgui, what tcx::imgui::Manager's
     // render listener does then.
     void frame() {
         if (renderWhen_ && !renderWhen_()) return;
@@ -192,7 +192,7 @@ inline nlohmann::json callTool(ImGuiHarness& h, const std::string& name, const n
         for (int i = 0; i < maxFrames; i++) {
             if (beforeFrame) beforeFrame(i);
             h.frame();
-            // The main window's afterFrame: ImGuiManager's overdue listener
+            // The main window's afterFrame: tcx::imgui::Manager's overdue listener
             // (BeforeApp), then the core's drain
             tcx::imgui::detail::settleOverdueValues(h.context());
             tc::mcp::internal::drainDeferredResponses();

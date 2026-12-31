@@ -1,0 +1,1 @@
+Thread and async timers reject starts safely without pthreads, under Node.

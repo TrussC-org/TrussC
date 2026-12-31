@@ -6,7 +6,7 @@
 namespace {
 void eventDrivenRegression() {
     const auto savedLoop = internal::mainLoop();
-    ImGuiManager ui;
+    tcx::imgui::Manager ui;
     ui.setup();
     auto* ctx = ImGui::GetCurrentContext();
     ImGui::GetIO().IniFilename = nullptr;

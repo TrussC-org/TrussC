@@ -7,16 +7,16 @@
 // Usage:
 //   vector<complex<float>> data(1024);
 //   // ... set samples to data ...
-//   tc::fft(data);                    // FFT
-//   tc::ifft(data);                   // Inverse FFT
+//   trussc::fft(data);                    // FFT
+//   trussc::ifft(data);                   // Inverse FFT
 //
 //   // For real signals
 //   vector<float> signal(1024);
-//   auto spectrum = tc::fftReal(signal);
-//   auto magnitudes = tc::fftMagnitude(spectrum);
+//   auto spectrum = trussc::fftReal(signal);
+//   auto magnitudes = trussc::fftMagnitude(spectrum);
 //
 //   // Window function
-//   tc::applyWindow(signal, tc::WindowType::Hanning);
+//   trussc::applyWindow(signal, trussc::WindowType::Hanning);
 // =============================================================================
 
 #include <vector>

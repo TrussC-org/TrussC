@@ -18,7 +18,11 @@ OUT.mkdir(parents=True, exist_ok=True)
 os.environ['TMPDIR'] = str(OUT)
 assert shutil.disk_usage('/').free >= 15 * 1024**3, 'STOP: disk under 15 GiB'
 INCLUDE = Path(os.environ.get('TC_READERS_INCLUDE', ROOT / 'core/include'))
-entry = next(e for e in json.loads((BUILD / 'compile_commands.json').read_text(encoding='utf-8'))
+import sys
+sys.path.insert(0, str(ROOT / '.github/scripts'))
+from compile_commands import load_compile_commands, load_link_libraries, probe_build
+BUILD = probe_build(BUILD)
+entry = next(e for e in load_compile_commands(BUILD)
              if e['file'].endswith('tcWindowRuntime.cpp'))
 args = shlex.split(entry['command'])
 compiler = args.pop(0)
@@ -37,8 +41,7 @@ for arg in args:
 flags = ['-I' + str(INCLUDE), '-I' + str(INCLUDE / 'tc/app'), *flags,
          '-I' + str(ROOT / 'core/platform/linux'),
          '-O1', '-g', '-fsanitize=thread', '-fno-omit-frame-pointer', '-fno-pie']
-link = shlex.split((BUILD / 'CMakeFiles/allCoreTests.dir/link.txt').read_text(encoding='utf-8'))
-libs = link[next(i for i, arg in enumerate(link) if arg.endswith('libTrussC.a')):]
+libs = load_link_libraries(BUILD)
 paths = [INCLUDE / 'tc/app/tcWindowRuntime.cpp',
          Path(os.environ.get('TC_READERS_PLATFORM', ROOT / 'core/platform/linux/tcPlatform_linux.cpp')),
          Path(__file__).with_name('pre-window-readers.cpp')]

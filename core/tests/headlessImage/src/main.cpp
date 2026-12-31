@@ -125,6 +125,102 @@ void roundTrip(bool mipmaps) {
     fs::remove_all(dir);
 }
 
+// #1839: a successful reload alone cannot distinguish TGA from disguised PNG.
+void tgaRoundTrip() {
+    const auto suffix = chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = fs::temp_directory_path() / ("tc_tgaSave_" + to_string(suffix));
+    fs::create_directories(dir);
+    for (int channels = 1; channels <= 4; ++channels) {
+        Image image;
+        image.allocate(3, 2, channels);
+        auto& pixels = image.getPixels();
+        // Different rows, color components and alpha values expose orientation,
+        // channel swapping and alpha loss. Also include a repeated pixel for RLE.
+        for (size_t i = 0; i < pixels.getTotalBytes(); ++i)
+            pixels.getData()[i] = static_cast<unsigned char>(i * 37);
+        std::memcpy(pixels.getData() + channels, pixels.getData(), channels);
+        unsigned char expected[24];
+        for (int i = 0; i < 6; ++i) {
+            const auto* source = pixels.getData() + i * channels;
+            expected[i * 4] = source[0];
+            expected[i * 4 + 1] = source[channels <= 2 ? 0 : 1];
+            expected[i * 4 + 2] = source[channels <= 2 ? 0 : 2];
+            expected[i * 4 + 3] = channels == 2 ? source[1] : channels == 4 ? source[3] : 255;
+        }
+        for (const auto* name : {"pixels.tga", "pixels.TGA", "pixels.TgA", "image.tga"}) {
+            const auto path = dir / name;
+            const bool saved = std::string(name) == "image.tga" ?
+                image.save(path).ok() : pixels.save(path).ok();
+            ifstream file(path, ios::binary);
+            unsigned char header[18] = {};
+            file.read(reinterpret_cast<char*>(header), sizeof(header));
+            const int components = channels <= 2 ? 1 : 3;
+            const bool alpha = channels == 2 || channels == 4;
+            check("TGA header describes the requested image", saved && file.gcount() == 18 &&
+                  header[0] == 0 && header[1] == 0 &&
+                  (header[2] == (components == 1 ? 3 : 2) ||
+                   header[2] == (components == 1 ? 11 : 10)) &&
+                  header[12] == 3 && header[13] == 0 &&
+                  header[14] == 2 && header[15] == 0 &&
+                  header[16] == (components + int(alpha)) * 8 &&
+                  (header[17] & 15) == (alpha ? 8 : 0));
+            Pixels loaded;
+            check("TGA round trip preserves colors, alpha and row order",
+                  loaded.load(path) && loaded.getWidth() == 3 && loaded.getHeight() == 2 &&
+                  loaded.getChannels() == 4 && loaded.getTotalBytes() == sizeof(expected) &&
+                  std::memcmp(loaded.getData(), expected, sizeof(expected)) == 0);
+            check("TGA save retains filename and removes temporary",
+                  fs::exists(path) && !fs::exists(fs::path(path).concat(".tmp")));
+        }
+    }
+    fs::remove_all(dir);
+}
+
+void tgaDimensionBounds() {
+    const auto suffix = chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = fs::temp_directory_path() / ("tc_tgaBounds_" + to_string(suffix));
+    fs::create_directories(dir);
+    for (bool heightAxis : {false, true}) {
+        for (int extent : {65535, 65536, 65537}) {
+            const int width = heightAxis ? 1 : extent;
+            const int height = heightAxis ? extent : 1;
+            Pixels pixels;
+            pixels.allocate(width, height, 1);
+            check("TGA boundary source is allocated", pixels.isAllocated());
+            if (!pixels.isAllocated()) continue;
+            std::memset(pixels.getData(), 37, pixels.getTotalBytes());
+            const auto path = dir / "boundary.TgA";
+            const string original = "existing destination";
+            {
+                ofstream file(path, ios::binary);
+                file << original;
+            }
+            const auto result = pixels.save(path);
+            ifstream file(path, ios::binary);
+            const vector<unsigned char> bytes((istreambuf_iterator<char>(file)), {});
+            file.close();
+            if (extent == 65535) {
+                check("TGA maximum axis encodes its exact dimensions",
+                      result.ok() && bytes.size() >= 18 &&
+                      (bytes[12] | (int(bytes[13]) << 8)) == width &&
+                      (bytes[14] | (int(bytes[15]) << 8)) == height);
+            } else {
+                check("TGA unrepresentable axis returns WriteFailed",
+                      !result.ok() && result.error == SaveError::WriteFailed);
+                check("TGA dimension rejection preserves the destination",
+                      string(bytes.begin(), bytes.end()) == original);
+                fs::remove(path);
+                check("TGA dimension rejection creates no destination",
+                      !pixels.save(path).ok() && !fs::exists(path));
+            }
+            check("TGA boundary save leaves no extra files",
+                  std::distance(fs::directory_iterator(dir), fs::directory_iterator{}) ==
+                  (extent == 65535 ? 1 : 0));
+        }
+    }
+    fs::remove_all(dir);
+}
+
 class HeadlessImageApp : public App {
 public:
     void setup() override {
@@ -145,6 +241,8 @@ TC_CORE_TEST_MAIN() {
     checkTexturePaths();
     roundTrip(false);
     roundTrip(true);
+    tgaRoundTrip();
+    tgaDimensionBounds();
     runHeadlessApp<HeadlessImageApp>();
     std::printf("%d failure(s)\n", failures);
     return failures ? 1 : 0;

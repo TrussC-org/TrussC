@@ -1,3 +1,7 @@
+// =============================================================================
+// example-basic - Drag falling circles and watch the ground contact count with Box2D 3 RigidBody2D.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

@@ -73,12 +73,12 @@ bool runPendingSeek(int iteration, const fs::path& path) {
         const bool atEnd = waitFor([&] {
             return internal::streamSeekStateForTests(sound).decoderAtEnd || !sound.isPlaying();
         });
-        ready = atEnd && sound.isPlaying() && sound.getPosition() < 0.2f;
+        ready = atEnd && sound.isPlaying() && sound.getCurrentTime() < 0.2f;
     }
     if (!ready) return fail(iteration, "decoder must be at end while the voice plays", sound);
 
     internal::setStreamFaultForTests(internal::StreamFaultForTests::Stalls);
-    sound.setPosition(0.0f);
+    sound.setCurrentTime(0.0f);
     const uint64_t started = g_frames.load();
     // Let callbacks cover more than the old 0.3 s file, as the single check
     // does. The condition counts processed audio, not elapsed sleep time.

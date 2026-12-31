@@ -39,7 +39,7 @@ void tcxLuaGenShard_12(const std::shared_ptr<sol::state>& lua);
 void tcxLuaGenShard_13(const std::shared_ptr<sol::state>& lua);
 void tcxLuaGenShard_14(const std::shared_ptr<sol::state>& lua);
 void tcxLuaGenShard_15(const std::shared_ptr<sol::state>& lua);
-void tcxLua::setGeneratedTypeBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setGeneratedTypeBindings(const std::shared_ptr<sol::state>& lua) {
     tcxLuaGenShard_00(lua);
     tcxLuaGenShard_01(lua);
     tcxLuaGenShard_02(lua);

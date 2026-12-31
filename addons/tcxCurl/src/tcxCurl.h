@@ -4,9 +4,9 @@
 // tcxCurl - HTTP client for TrussC
 // =============================================================================
 // Native: libcurl (macOS/Linux/Windows), Android: java.net.HttpURLConnection
-// via JNI, WASM: Emscripten Fetch API (TODO).
+// via JNI, Web: JavaScript fetch with Asyncify.
 //
-// The public API (HttpClient / HttpResponse) is the same on every backend so
+// The public API (curl::HttpClient / curl::HttpResponse) is the same on every backend so
 // consumers like tcxOpenStreetMap don't need any #ifdef. On Android there is
 // no system libcurl in the NDK, so we go through the JVM's HTTP client; the
 // JNI plumbing lives in HttpClient_android.cpp and we declare (not inline-
@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <chrono>
 #include <climits>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include "tcHttpResponseBounds.h"
 #include "tc/utils/tcAnnotations.h"
@@ -372,7 +373,63 @@ namespace detail {
     }
 } // namespace detail
 
-// HTTP client
+#ifdef TCX_HTTP_CURL
+namespace detail {
+    // Each in-flight request owns one handle; only idle handles are shared.
+    // Copies of a client copy settings, never connections.
+    class CurlHandlePool {
+        std::mutex mutex_;
+        std::vector<CURL*> idle_;
+        void clear() {
+            for (auto* handle : idle_) curl_easy_cleanup(handle);
+            idle_.clear();
+        }
+    public:
+        CurlHandlePool() = default;
+        CurlHandlePool(const CurlHandlePool&) {}
+        CurlHandlePool& operator=(const CurlHandlePool&) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            clear();
+            return *this;
+        }
+        ~CurlHandlePool() { clear(); }
+
+        class Lease {
+            CurlHandlePool& pool_;
+        public:
+            CURL* const handle;
+            explicit Lease(CurlHandlePool& pool) : pool_(pool), handle(pool.take()) {}
+            Lease(const Lease&) = delete;
+            Lease& operator=(const Lease&) = delete;
+            ~Lease() { if (handle) pool_.put(handle); }
+        };
+    private:
+        CURL* take() {
+            std::lock_guard<std::mutex> lock(mutex_);
+            CURL* handle = nullptr;
+            if (idle_.empty()) handle = curl_easy_init();
+            else { handle = idle_.back(); idle_.pop_back(); }
+            // Reset options while retaining curl's connection/DNS/TLS caches.
+            if (handle) curl_easy_reset(handle);
+            return handle;
+        }
+        void put(CURL* handle) noexcept {
+            // Drop pointers to request-local callbacks, headers and body now.
+            curl_easy_reset(handle);
+            try {
+                std::lock_guard<std::mutex> lock(mutex_);
+                idle_.push_back(handle);
+            } catch (...) {
+                curl_easy_cleanup(handle);
+            }
+        }
+    };
+} // namespace detail
+#endif
+
+// HTTP client. On desktop, requests through the same client reuse idle
+// connections (at most five per internal handle, for up to 118 seconds);
+// destroying the client closes them.
 class HttpClient {
 public:
     HttpClient() {
@@ -391,7 +448,7 @@ public:
     // ASCII whitespace is ignored. Values must not contain CR, LF or NUL.
     // An invalid header fails the request before anything is sent: statusCode 0,
     // empty body and response.error set. Names and values share one Warning per
-    // client on the first invalid-header request. The Web stub sends nothing.
+    // client on the first invalid-header request, including on Web.
     void addHeader(const std::string& key, const std::string& value) {
         // Overwrite if key already exists
         for (auto& h : headers_) {
@@ -421,8 +478,9 @@ public:
     void setTimeout(long seconds) { timeoutSeconds_ = seconds; }
 
     // Redirects are followed by default on every backend (v0.8 change); false
-    // returns the 3xx itself. The Web backend is still a stub.
-    // Follow at most 5 redirects, to http/https only, with no https->http downgrade.
+    // returns the 3xx itself on native; Web rejects this unsupported option.
+    // Native: at most 5 redirects, to http/https only, with no https->http downgrade.
+    // Web uses browser redirect and credential policies.
     // On a different origin (scheme, host, port, IPv6 zone), omit Authorization,
     // Proxy-Authorization, X-Api-Key, Api-Key, X-Auth-Token and Cookie for the
     // remaining hops of this request.
@@ -430,7 +488,7 @@ public:
 
     // Per-client response limit, default 64 MiB (67,108,864 bytes), for the whole
     // request including redirect hops and upload replies. Applies to decoded
-    // bytes and independently to wire bytes. No effect on the Web stub.
+    // bytes and independently to wire bytes on native. Web bounds the final decoded body.
     // Bound: a server controls response size. Exceeding the limit fails the whole
     // response: statusCode 0, empty body, error set; one first-loss Warning shared
     // across clients. Zero is ignored, preserving the limit, with a once Warning.
@@ -543,6 +601,8 @@ private:
     }
 
 #ifdef TCX_HTTP_CURL
+    detail::CurlHandlePool handles_;
+
     // TLS options shared by request() and uploadFile(). Returns false, with
     // response.error set, when a TLS option cannot be applied.
     bool applyTlsOptions(CURL* curl, HttpResponse& response) const {
@@ -666,9 +726,15 @@ private:
         // curl decodes incrementally, so the write callback bounds expanded
         // bytes, independently of the wire-byte progress callback.
         if (curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "") != CURLE_OK) return false;
-        // Each easy handle is destroyed after the request: DNS results, TLS
-        // state and failed/redirected transfer storage cannot collect in a cache.
-        if (curl_easy_setopt(curl, CURLOPT_DNS_CACHE_TIMEOUT, 0L) != CURLE_OK) return false;
+        // Bound cached connections per handle; reset retains these caches.
+        // DNS entries use curl's default 60-second lifetime.
+        if (curl_easy_setopt(curl, CURLOPT_MAXCONNECTS, 5L) != CURLE_OK) return false;
+#if LIBCURL_VERSION_NUM >= 0x074100 // CURLOPT_MAXAGE_CONN: curl 7.65.0
+        if (curl_easy_setopt(curl, CURLOPT_MAXAGE_CONN, 118L) != CURLE_OK) return false;
+#else
+        // Older supported curl headers have no idle-age bound: close after use.
+        if (curl_easy_setopt(curl, CURLOPT_FORBID_REUSE, 1L) != CURLE_OK) return false;
+#endif
         return true;
     }
     static void finishResponse(CURL* curl, CURLcode result,
@@ -900,7 +966,8 @@ inline HttpResponse HttpClient::request(const std::string& method, const std::st
 
     std::vector<std::pair<std::string, std::string>> requestHeaders;
     if (!prepareHeaders(requestHeaders, response, body.empty() ? nullptr : &contentType)) return response;
-    CURL* curl = curl_easy_init();
+    detail::CurlHandlePool::Lease lease(handles_);
+    CURL* curl = lease.handle;
     if (!curl) {
         response.error = "Failed to initialize curl";
         return response;
@@ -913,7 +980,6 @@ inline HttpResponse HttpClient::request(const std::string& method, const std::st
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     if (!configureResponse(curl, responseBody)) {
         response.error = "HTTP response bounds are unsupported by this libcurl";
-        curl_easy_cleanup(curl);
         return response;
     }
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeoutSeconds_);
@@ -924,7 +990,6 @@ inline HttpResponse HttpClient::request(const std::string& method, const std::st
     // "SSL/TLS connection timeout". CURLOPT_TIMEOUT already bounds the whole
     // operation, so the connect phase stays bounded without breaking renegotiation.
     if (!applyTlsOptions(curl, response)) {
-        curl_easy_cleanup(curl);
         return response;
     }
     curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE, 1L);
@@ -933,7 +998,6 @@ inline HttpResponse HttpClient::request(const std::string& method, const std::st
 
     performHops(curl, responseBody, response, url, method, body, contentType, nullptr, timeoutSeconds_, requestHeaders);
 
-    curl_easy_cleanup(curl);
     return response;
 }
 
@@ -943,7 +1007,8 @@ inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::s
 
     std::vector<std::pair<std::string, std::string>> requestHeaders;
     if (!prepareHeaders(requestHeaders, response)) return response;
-    CURL* curl = curl_easy_init();
+    detail::CurlHandlePool::Lease lease(handles_);
+    CURL* curl = lease.handle;
     if (!curl) {
         response.error = "Failed to initialize curl";
         return response;
@@ -956,12 +1021,10 @@ inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::s
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     if (!configureResponse(curl, responseBody)) {
         response.error = "HTTP response bounds are unsupported by this libcurl";
-        curl_easy_cleanup(curl);
         return response;
     }
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 600L);  // 10 min for large RAW files
     if (!applyTlsOptions(curl, response)) {
-        curl_easy_cleanup(curl);
         return response;
     }
     curl_easy_setopt(curl, CURLOPT_TCP_KEEPALIVE, 1L);
@@ -970,25 +1033,12 @@ inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::s
 
     performHops(curl, responseBody, response, url, "POST", "", "", &filePath, 600L, requestHeaders);
 
-    curl_easy_cleanup(curl);
     return response;
 }
 
 #elif defined(TCX_HTTP_EMSCRIPTEN)
 
-// TODO: Emscripten Fetch API implementation
-inline HttpResponse HttpClient::request(const std::string& method, const std::string& path,
-                                        const std::string& body, const std::string& contentType) {
-    HttpResponse response;
-    response.error = "Emscripten HTTP not yet implemented";
-    return response;
-}
-
-inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::string& filePath) {
-    HttpResponse response;
-    response.error = "Emscripten upload not yet implemented";
-    return response;
-}
+// Implementations live in src/tcxCurl_web.cpp (JavaScript fetch + Asyncify).
 
 #elif defined(TCX_HTTP_ANDROID)
 
@@ -1000,11 +1050,6 @@ inline HttpResponse HttpClient::uploadFile(const std::string& path, const std::s
 
 } // namespace tcx::curl
 
-// -----------------------------------------------------------------------------
-// Backward compatibility. The canonical namespace is now `tcx::curl`. These
-// silent aliases keep older code compiling under flat `tcx::HttpClient`.
-// DEPRECATED — removed in v1.0.0. (No [[deprecated]] attribute: under the usual
-// `using namespace tc;` it would warn on idiomatic unqualified use too. See
-// README for migration.)
-// -----------------------------------------------------------------------------
-namespace tcx { using curl::HttpResponse; using curl::HttpClient; } // deprecated: remove at v1.0.0
+// Compatibility names are removed in v1.0.0.
+namespace tcx { using HttpResponse [[deprecated("Use tcx::curl::HttpResponse. Will be removed in v1.0.0")]] = tcx::curl::HttpResponse; }
+namespace tcx { using HttpClient [[deprecated("Use tcx::curl::HttpClient. Will be removed in v1.0.0")]] = tcx::curl::HttpClient; }

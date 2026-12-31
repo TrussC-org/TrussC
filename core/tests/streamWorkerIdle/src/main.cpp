@@ -334,7 +334,7 @@ TC_CORE_TEST_MAIN() {
             g_switchNs.store(0);
             g_switchLevel.store(high ? 0.5f : 0.1f);
             const int64_t t0 = nowNs();
-            s.setPosition(high ? 2.0f : 0.2f);
+            s.setCurrentTime(high ? 2.0f : 0.2f);
             // Up to 2 s by the clock (sleep_for can oversleep, so a count of
             // sleeps would not bound the wait); returns as soon as it is heard.
             const auto waitEnd = chrono::steady_clock::now() + chrono::milliseconds(2000);

@@ -53,7 +53,8 @@ inline std::string hotReloadCMakeCommand(const std::filesystem::path& cachePath)
 #else
         auto* opened = std::fopen(cachePath.c_str(), "rb");
 #endif
-        std::unique_ptr<FILE, decltype(&std::fclose)> file(opened, &std::fclose);
+        auto closeFile = [](FILE* handle) { std::fclose(handle); };
+        std::unique_ptr<FILE, decltype(closeFile)> file(opened, closeFile);
         if (!file) return {};
         class FileBuffer : public std::streambuf {
         public:

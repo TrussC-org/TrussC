@@ -10,7 +10,7 @@ several times on screen (about 4× on a Retina display), so text looks soft. A
 larger Fbo, sized for the on-screen quad, gives crisper text but a smaller UI
 in Fbo units, so widget sizes need to grow with it.
 
-`tcApp::screenToFbo(screen, fboPx)` uses `QuadWarp::screenToSource()` for the
+`tcApp::screenToFbo(screen, fboPx)` uses `tcx::quadwarp::QuadWarp::screenToSource()` for the
 inverse warp, then checks the Fbo bounds. The helper rejects invalid or folded
 quads and non-finite results or non-positive homogeneous coordinates.
 Keep the quad convex when editing its handles so rendering and input stay valid.
@@ -34,7 +34,7 @@ press. The source stays released until a new `Down`.
 Build from the repository root using the usual generated project files:
 
 ```sh
-tools/bin/trusscli update -p addons/tcxImGui/example-quadWarp --tc-root .
+tools/trusscli/bin/trusscli update -p addons/tcxImGui/example-quadWarp --tc-root .
 cmake -S addons/tcxImGui/example-quadWarp -B addons/tcxImGui/example-quadWarp/build-linux -G "Unix Makefiles"
 cmake --build addons/tcxImGui/example-quadWarp/build-linux
 addons/tcxImGui/example-quadWarp/bin/example-quadWarp

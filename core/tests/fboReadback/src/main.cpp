@@ -35,41 +35,36 @@ public:
         screenPath_ = filesystem::temp_directory_path() / "fbo-readback-screen.png";
         filesystem::remove(path_);
         filesystem::remove(screenPath_);
-    }
-
-    // A window that starts occluded (for example a closed MacBook lid with a
-    // dummy display) gets a first tick that commits setup work without a draw,
-    // and its first drawn frame may not be captured (#1288).
-    void update() override {
-        if (frames_ == 0 && isWindowOccluded()) startedOccluded_ = true;
-    }
-
-    void draw() override {
-        if (completed) return; // exitApp() is a no-op on iOS; draw keeps running
-        if (frames_ == 0) baseCommits_ = commits;
-        if (frames_ > 0) {
-            check("exactly one commit since previous draw", commits - baseCommits_ == frames_);
-        }
-        if (frames_ > 1 || (frames_ == 1 && !startedOccluded_)) {
+        screenshotListener_ = onScreenshotSave().listen([this](ScreenshotSaveEventArgs& e) {
+            check("frame screenshot write succeeds", bool(e.result));
+            const int frame = saves_++;
+            waiting_ = false;
             Image screen;
-            check("previous frame screenshot loads", static_cast<bool>(screen.load(screenPath_)));
+            check("previous frame screenshot loads", static_cast<bool>(screen.load(e.path)));
             if (screen.isAllocated()) {
                 const Color red = screen.getPixels().getColor(32, 32);
                 const Color secondRed = screen.getPixels().getColor(96, 32);
                 const Color green = screen.getPixels().getColor(160, 32);
                 // The previous frame's blit covers this probe (see blitFrame()).
-                if (!blitFrame(frames_ - 1))
+                if (!blitFrame(frame))
                     check("2D before no-pass readback remains visible", red.r > 0.9f && red.g < 0.1f && red.b < 0.1f);
                 check("2D before open-pass readback remains visible",
                       secondRed.r > 0.9f && secondRed.g < 0.1f && secondRed.b < 0.1f);
                 check("2D after readback remains visible", green.r < 0.1f && green.g > 0.9f && green.b < 0.1f);
             }
-        }
-        if (frames_ == 4) {
-            completed = true;
-            exitApp();
-            return;
-        }
+
+            filesystem::remove(e.path);
+            if (saves_ == 4) { completed = true; exitApp(); }
+        });
+    }
+
+    void draw() override {
+        if (completed) return; // exitApp() is a no-op on iOS; draw keeps running
+        if (draws_++ && previousRendered_) check("exactly one commit since previous rendered draw", commits == previousCommits_ + 1);
+        previousCommits_ = commits;
+        previousRendered_ = !waiting_ && frames_ != 4;
+        if (waiting_ || frames_ == 4) return;
+        baseCommits_ = commits - frames_;
         clear(0.1f);
         setColor(1, 0, 0);
         drawRect(8, 8, 48, 48);
@@ -115,7 +110,8 @@ public:
         check("readbacks never commit the frame", commits - baseCommits_ == frames_);
         setColor(0, 1, 0);
         drawCircle(160, 32, 20);
-        check("screen capture queued for after present", saveScreenshot(screenPath_));
+        check("screen capture queued for after present", saveScreenshot(filesystem::path(screenPath_).concat("." + to_string(frames_) + ".png")));
+        waiting_ = true;
         ++frames_;
     }
 
@@ -126,6 +122,9 @@ public:
     }
 
 private:
+    EventListener screenshotListener_;
+    int saves_ = 0, draws_ = 0, previousCommits_ = 0;
+    bool waiting_ = false, previousRendered_ = false;
     void checkAllocationFailure() {
         // Setup has no open screen pass yet. Start one so probe.begin() flushes
         // queued probe.draw() calls before the pool tests drain published textures.
@@ -368,7 +367,6 @@ private:
     filesystem::path path_, screenPath_;
     int frames_ = 0;
     int baseCommits_ = 0;
-    bool startedOccluded_ = false;
     bool expectRed_ = false;
 };
 } // namespace

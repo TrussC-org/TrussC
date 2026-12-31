@@ -155,7 +155,6 @@ public:
 
         // First pass: calculate total size and apply cross-axis Fill
         float totalMainSize = 0;
-        float maxCrossSize = 0;
         int activeCount = 0;
 
         for (const auto& child : children) {
@@ -170,20 +169,53 @@ public:
                     rectChild->setWidth(availableWidth);
                 }
                 totalMainSize += rectChild->getHeight();
-                maxCrossSize = std::max(maxCrossSize, rectChild->getWidth());
             } else {
                 // HStack: cross = height, main = width
                 if (crossAxis_ == AxisMode::Fill) {
                     rectChild->setHeight(availableHeight);
                 }
                 totalMainSize += rectChild->getWidth();
-                maxCrossSize = std::max(maxCrossSize, rectChild->getHeight());
             }
         }
 
         // Add spacing to total
         if (activeCount > 1) {
             totalMainSize += spacing_ * (activeCount - 1);
+        }
+
+        // Main-axis Fill ignores existing child sizes, just like cross-axis Fill.
+        double remainingMainSize = 0;
+        float mainShare = 0;
+        if (mainAxis_ == AxisMode::Fill && activeCount > 0) {
+            remainingMainSize = (direction_ == LayoutDirection::Vertical
+                ? availableHeight : availableWidth) - spacing_ * (activeCount - 1);
+            mainShare = remainingMainSize / activeCount;
+        }
+
+        // Apply Fill before measuring cross-axis Content: size hooks may
+        // change the cross size when the main size is assigned.
+        int remainingCount = activeCount;
+        float maxCrossSize = 0;
+
+        for (const auto& child : children) {
+            auto* rectChild = dynamic_cast<RectNode*>(child.get());
+            if (!rectChild || !child->isActive()) continue;
+
+            if (mainAxis_ == AxisMode::Fill) {
+                // The last participating child takes the rounding remainder.
+                float mainSize = remainingCount == 1 ? static_cast<float>(remainingMainSize) : mainShare;
+                if (direction_ == LayoutDirection::Vertical) {
+                    rectChild->setHeight(mainSize);
+                } else {
+                    rectChild->setWidth(mainSize);
+                }
+                // Keep the remainder in double to avoid drift with many children.
+                remainingMainSize -= static_cast<double>(mainSize);
+                --remainingCount;
+            }
+
+            maxCrossSize = std::max(maxCrossSize, direction_ == LayoutDirection::Vertical
+                ? rectChild->getWidth() : rectChild->getHeight());
         }
 
         // Apply Content mode to parent (resize parent to fit children)
@@ -203,14 +235,21 @@ public:
             }
         }
 
-        // Second pass: position children
+        // Position children after all sizing is complete.
         float x = paddingLeft_;
         float y = paddingTop_;
-
+        double fillPosition = direction_ == LayoutDirection::Vertical ? paddingTop_ : paddingLeft_;
         for (const auto& child : children) {
             auto* rectChild = dynamic_cast<RectNode*>(child.get());
             if (!rectChild || !child->isActive()) continue;
 
+            if (mainAxis_ == AxisMode::Fill) {
+                // Accumulate positions with the same precision as the remainder.
+                if (direction_ == LayoutDirection::Vertical) y = static_cast<float>(fillPosition);
+                else x = static_cast<float>(fillPosition);
+                fillPosition += static_cast<double>(direction_ == LayoutDirection::Vertical
+                    ? rectChild->getHeight() : rectChild->getWidth()) + spacing_;
+            }
             child->setPos(x, y);
 
             if (direction_ == LayoutDirection::Vertical) {

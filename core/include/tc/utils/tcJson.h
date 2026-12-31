@@ -9,6 +9,7 @@
 #include "impl/tcDocumentInput.h"
 #include "impl/tcImportError.h"
 #include <string>
+#include <type_traits>
 #include "nlohmann/json.hpp"
 #include "tcLog.h"
 #include "tcLoadResult.h"
@@ -121,7 +122,7 @@ TC_LUA_SKIP inline LoadResult loadJson(const fs::path& path, Json& out) {
 // parent folder is created. A path inside the app bundle is refused (use
 // getUserDataPath()).
 // ---------------------------------------------------------------------------
-inline SaveResult saveJson(const Json& j, const fs::path& path, int indent = 2) {
+inline SaveResult saveJsonFile(const fs::path& path, const Json& j, int indent = 2) {
     std::string text;
     try {
         text = (indent >= 0) ? j.dump(indent) : j.dump();
@@ -133,6 +134,17 @@ inline SaveResult saveJson(const Json& j, const fs::path& path, int indent = 2) 
     auto prepared = internal::prepareOutputPath(path, fullPath, "Json");
     if (!prepared) return prepared;
     return internal::atomicWrite(fullPath, text.data(), text.size(), "Json");
+}
+
+// Json implicitly converts to fs::path; reject JSON in the path position.
+// Constrain the guard so string literals and std::string paths stay unambiguous.
+template<typename T, std::enable_if_t<std::is_same_v<std::decay_t<T>, Json>, int> = 0>
+TC_LUA_SKIP SaveResult saveJsonFile(const T&, const Json&, int = 2) = delete;
+
+// Compatibility entry point until v1.0.0; use the path-first API above.
+[[deprecated("Use saveJsonFile(path, j, indent) instead. Will be removed in v1.0.0")]]
+inline SaveResult saveJson(const Json& j, const fs::path& path, int indent = 2) {
+    return saveJsonFile(path, j, indent);
 }
 
 // ---------------------------------------------------------------------------

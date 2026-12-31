@@ -2,7 +2,7 @@
 
 #include <TrussC.h>
 #include <mutex>
-#include "tcWebSocketClient.h"
+#include "tcxWebSocket.h"
 
 using namespace std;
 using namespace tc;
@@ -15,7 +15,7 @@ public:
     void keyPressed(int key) override;
 
 private:
-    WebSocketClient ws_;
+    tcx::websocket::Client ws_;
     std::vector<std::string> messages_;
     std::vector<std::string> pendingMessages_;
     std::mutex messageMutex_;

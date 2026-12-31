@@ -157,6 +157,7 @@ protected:
     // -------------------------------------------------------------------------
 
     bool onMouseScroll(const ScrollEventArgs& e) override {
+        RectNode::onMouseScroll(e);  // Fire public events and legacy hooks first.
         bool canScroll = false;
 
         if (verticalScroll_ && maxScrollY_ > 0) {

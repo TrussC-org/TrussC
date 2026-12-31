@@ -56,7 +56,7 @@ void appendPaddedString(std::vector<uint8_t>& out, const std::string& str) {
 // =============================================================================
 // toBytes - Serialize message to byte array
 // =============================================================================
-std::vector<uint8_t> OscMessage::toBytes() const {
+std::vector<uint8_t> Message::toBytes() const {
     std::vector<uint8_t> result;
 
     // Address (null-terminated + padding)
@@ -94,18 +94,18 @@ std::vector<uint8_t> OscMessage::toBytes() const {
                 appendBe64(result, doubleToUint64(std::get<double>(arg)));
                 break;
             case 't':
-                appendBe64(result, std::get<OscTimetag>(arg).value);
+                appendBe64(result, std::get<Timetag>(arg).value);
                 break;
             case 'c':
                 appendBe32(result, static_cast<uint8_t>(std::get<char>(arg)));
                 break;
             case 'r': {
-                const OscRgba& c = std::get<OscRgba>(arg);
+                const Rgba& c = std::get<Rgba>(arg);
                 result.insert(result.end(), { c.r, c.g, c.b, c.a });
                 break;
             }
             case 'm': {
-                const OscMidi& m = std::get<OscMidi>(arg);
+                const Midi& m = std::get<Midi>(arg);
                 result.insert(result.end(), { m.port, m.status, m.data1, m.data2 });
                 break;
             }
@@ -120,15 +120,15 @@ std::vector<uint8_t> OscMessage::toBytes() const {
 // =============================================================================
 // fromBytes - Parse message from byte array (robust implementation)
 // =============================================================================
-OscMessage OscMessage::fromBytes(const uint8_t* data, size_t size, bool& ok) {
+Message Message::fromBytes(const uint8_t* data, size_t size, bool& ok) {
     bool paddingMissing = false;
     return fromBytes(data, size, ok, paddingMissing);
 }
 
-OscMessage OscMessage::fromBytes(const uint8_t* data, size_t size, bool& ok, bool& paddingMissing) {
+Message Message::fromBytes(const uint8_t* data, size_t size, bool& ok, bool& paddingMissing) {
     ok = false;
     paddingMissing = false;
-    OscMessage msg;
+    Message msg;
 
     PacketPreflight preflight;
     if (!preflight.scan(data, size)) return msg;
@@ -194,13 +194,13 @@ OscMessage OscMessage::fromBytes(const uint8_t* data, size_t size, bool& ok, boo
             case 'r':
                 // Bound (security): untrusted argument data must stay within the received packet. Overflow rejects the whole packet; the receiver counts rejected datagrams.
                 if (4 > size - pos) return msg;
-                msg.storeArg<OscRgba>(index, OscRgba{ data[pos], data[pos + 1], data[pos + 2], data[pos + 3] });
+                msg.storeArg<Rgba>(index, Rgba{ data[pos], data[pos + 1], data[pos + 2], data[pos + 3] });
                 pos += 4;
                 break;
             case 'm':
                 // Bound (security): untrusted argument data must stay within the received packet. Overflow rejects the whole packet; the receiver counts rejected datagrams.
                 if (4 > size - pos) return msg;
-                msg.storeArg<OscMidi>(index, OscMidi{ data[pos], data[pos + 1], data[pos + 2], data[pos + 3] });
+                msg.storeArg<Midi>(index, Midi{ data[pos], data[pos + 1], data[pos + 2], data[pos + 3] });
                 pos += 4;
                 break;
             case 'h':
@@ -218,7 +218,7 @@ OscMessage OscMessage::fromBytes(const uint8_t* data, size_t size, bool& ok, boo
             case 't':
                 // Bound (security): untrusted argument data must stay within the received packet. Overflow rejects the whole packet; the receiver counts rejected datagrams.
                 if (8 > size - pos) return msg;
-                msg.storeArg<OscTimetag>(index, OscTimetag{ readBe64(data + pos) });
+                msg.storeArg<Timetag>(index, Timetag{ readBe64(data + pos) });
                 pos += 8;
                 break;
             case 's':
@@ -268,7 +268,7 @@ OscMessage OscMessage::fromBytes(const uint8_t* data, size_t size, bool& ok, boo
 // =============================================================================
 // toString - Debug string
 // =============================================================================
-std::string OscMessage::toString() const {
+std::string Message::toString() const {
     std::ostringstream oss;
     oss << address_;
 
@@ -291,15 +291,15 @@ std::string OscMessage::toString() const {
             case 'b': oss << "b:[" << std::get<std::vector<uint8_t>>(arg).size() << " bytes]"; break;
             case 'h': oss << "h:" << std::get<int64_t>(arg); break;
             case 'd': oss << "d:" << std::get<double>(arg); break;
-            case 't': oss << "t:" << std::get<OscTimetag>(arg).value; break;
+            case 't': oss << "t:" << std::get<Timetag>(arg).value; break;
             case 'c': oss << "c:'" << std::get<char>(arg) << "'"; break;
             case 'r': {
-                const OscRgba& c = std::get<OscRgba>(arg);
+                const Rgba& c = std::get<Rgba>(arg);
                 oss << "r:" << int(c.r) << "," << int(c.g) << "," << int(c.b) << "," << int(c.a);
                 break;
             }
             case 'm': {
-                const OscMidi& m = std::get<OscMidi>(arg);
+                const Midi& m = std::get<Midi>(arg);
                 oss << "m:" << int(m.port) << "," << int(m.status) << "," << int(m.data1) << "," << int(m.data2);
                 break;
             }

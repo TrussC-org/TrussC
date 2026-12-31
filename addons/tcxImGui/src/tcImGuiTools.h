@@ -189,7 +189,7 @@ bool valueToBytes(const WidgetValue& w, const nlohmann::json& v,
 // than one frame per 2 s, or it stopped rendering) is settled as applied on
 // its read-back at the widget's return, from Runtime maintenance
 // (settleOverdueValues()), as for a widget not drawn again. Both come before
-// tc::mcp's timeout for a deferred reply that is never produced
+// trussc::mcp's timeout for a deferred reply that is never produced
 // (kTargetedDeferralTimeout, 5 s), whose generic error would hide that the
 // value was written. So a window that renders more often than once every 2 s
 // gets its value written and checked in time.
@@ -197,7 +197,7 @@ bool valueToBytes(const WidgetValue& w, const nlohmann::json& v,
 inline constexpr std::chrono::seconds kValueCheckDeadline{4};
 static_assert(kPendingValueLifetime < kValueCheckDeadline,
               "a written value must get time for its check frame");
-static_assert(kValueCheckDeadline + std::chrono::seconds{1} <= tc::mcp::internal::kTargetedDeferralTimeout,
+static_assert(kValueCheckDeadline + std::chrono::seconds{1} <= trussc::mcp::internal::kTargetedDeferralTimeout,
               "the check must be settled before the deferred reply's timeout");
 
 // The refusal of a RadioButton(int*) given a value other than its own: in
@@ -224,7 +224,7 @@ void registerImGuiTools();
 // -----------------------------------------------------------------------------
 // Backward compatibility: tcxImGui's integration helpers historically lived in
 // `trussc::imgui_tools`. Canonical is now `tcx::imgui`. DEPRECATED — removed in v1.0.0.
-// (No [[deprecated]]: under `using namespace tc;` it would warn on idiomatic use.)
+// (No [[deprecated]]: under `using namespace trussc;` it would warn on idiomatic use.)
 // -----------------------------------------------------------------------------
 namespace trussc { namespace imgui_tools { // deprecated: remove at v1.0.0
 using tcx::imgui::registerImGuiTools;   // one per public symbol

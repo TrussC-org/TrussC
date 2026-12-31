@@ -1,3 +1,7 @@
+// =============================================================================
+// example-quadWarp - Drag quad corners to warp a checkerboard Fbo and a circle with QuadWarp.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

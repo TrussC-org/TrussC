@@ -144,7 +144,7 @@ const ofOnlyEntries = [
     // Network — TcpClient/TcpServer/UdpSocket are real types now (see types section);
     // only the OSC addon mapping remains here.
     { category: "network", name: "Network", name_ja: "ネットワーク", name_ko: "네트워크", order: 20, entries: [
-        { of: "ofxOsc", tc: "OscReceiver / OscSender", notes: "tcxOsc addon", notes_ja: "tcxOsc アドオン", notes_ko: "tcxOsc 애드온" },
+        { of: "ofxOsc", tc: "tcx::osc::Receiver / tcx::osc::Sender", notes: "tcxOsc addon", notes_ja: "tcxOsc アドオン", notes_ko: "tcxOsc 애드온" },
     ]},
     // Log
     { category: "log", name: "Log", name_ja: "ログ", name_ko: "로그", order: 21, entries: [

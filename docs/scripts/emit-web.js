@@ -256,7 +256,7 @@ function buildExamplesMap() {
             for (const it of (cat.items || [])) exLookup.set(it.name, { group, web: it.webSupported !== false });
     } catch (e) {
         console.log(`  Warning: examples.json unreadable (${e.message}); skipping example links`);
-        return {};
+        return Object.create(null);
     }
     const funcs = new Set(), types = new Set(), excluded = new Set();
     for (const e of Object.values(REF).filter(x => !x.hidden)) {
@@ -267,12 +267,13 @@ function buildExamplesMap() {
     }
     for (const n of excluded) funcs.delete(n);
 
-    let rev = { index: {} };
+    let rev = { index: Object.create(null) };
     try { rev = buildReverseIndex({ funcs, types, excluded }); }
     catch (e) { console.log(`  Warning: example scan failed (${e.message}); manual links only`); }
 
     const resolve = (symName, manual) => {
-        const names = (Array.isArray(manual) && manual.length) ? manual : (rev.index[symName] || []).map(e => e.name);
+        const names = (Array.isArray(manual) && manual.length) ? manual
+            : (Object.hasOwn(rev.index, symName) ? rev.index[symName] : []).map(e => e.name);
         const out = [];
         for (const n of names.slice(0, EXAMPLE_CAP)) {
             const info = exLookup.get(n);
@@ -281,7 +282,7 @@ function buildExamplesMap() {
         return out;
     };
     const manual = EXTRAS.examples_manual || {};
-    const map = {};
+    const map = Object.create(null);
     for (const name of funcs) {
         const ex = resolve(name, manual[name]);
         if (ex.length) map[name] = ex;
@@ -370,7 +371,7 @@ function build(examplesMap) {
                 const dep = mergeDeprecated(refId, ym);
                 if (dep) entry.deprecated = dep;
                 attachNotes(entry, sym, ym);
-                if (examplesMap[sym.name]) entry.examples = examplesMap[sym.name];
+                if (Object.hasOwn(examplesMap, sym.name)) entry.examples = examplesMap[sym.name];
                 attachPlatforms(entry, sym, ym);
                 functions.push(entry);
             }

@@ -28,7 +28,9 @@ class Node;
 //
 // Exclusive Mods:
 //   Override isExclusive() to return true to prevent multiple instances
-//   of the same Mod type on a single Node.
+//   of the same Mod type on a single Node. A duplicate addMod<T>() returns
+//   nullptr with a warning and keeps the existing instance. Non-exclusive
+//   types still use one slot per exact C++ type; adding again replaces it.
 // =============================================================================
 
 class Mod {
@@ -98,7 +100,8 @@ protected:
     // Screen-space picking only — NOT physics collision (physics colliders are
     // a separate concept in the tcxPhysics addon). Override to define a hit
     // shape in the node's LOCAL space. Checked together with Node::hitTest;
-    // if the node's own test OR any mod's returns true, the node is the hit.
+    // when the owner enables events. If the node's own test OR any mod's
+    // returns true, the node is the hit.
     virtual bool hitTest(const Ray& localRay, float& outDistance) {
         (void)localRay; (void)outDistance; return false;
     }
@@ -116,7 +119,8 @@ protected:
     // -------------------------------------------------------------------------
 
     // Override to restrict which Node types this Mod can attach to
-    // Return false to reject attachment
+    // Called before the owner is set or setup() runs. Return false to reject
+    // attachment: addMod<T>() warns and returns nullptr, leaving mods unchanged.
     virtual bool canAttachTo(Node* node) {
         (void)node;
         return true;

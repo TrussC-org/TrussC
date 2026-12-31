@@ -1,3 +1,7 @@
+// =============================================================================
+// example-webSocket - Send WebSocket messages and view connection status and incoming replies.
+// =============================================================================
+
 #include "tcApp.h"
 #include <mutex>
 
@@ -13,7 +17,7 @@ void tcApp::setup() {
         ws_.send("Hello from TrussC!");
     });
 
-    onMessage_ = ws_.onMessage.listen([this](WebSocketEventArgs& e) {
+    onMessage_ = ws_.onMessage.listen([this](tcx::websocket::EventArgs& e) {
         lock_guard<mutex> lock(messageMutex_);
         pendingMessages_.push_back(">> " + e.message);
     });

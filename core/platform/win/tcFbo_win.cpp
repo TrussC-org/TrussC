@@ -6,6 +6,7 @@
 #include "../tcFboConversion.h"
 
 #if defined(_WIN32)
+#if !defined(SOKOL_VULKAN)
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -227,4 +228,7 @@ bool Fbo::readPixelsFloatPlatform(float* pixels) const {
 
 } // namespace trussc
 
+#else
+#include "../vulkan/tcFboReadback.h"
+#endif
 #endif // _WIN32

@@ -1,5 +1,5 @@
 // =============================================================================
-// customEaseExample - Custom easing curves via Tween::ease(EaseFunction)
+// customEaseExample - Edit easing curves and watch balls move along tracks with Tween::ease(EaseFunction).
 //
 // Three ways to feed a custom curve into a Tween:
 // - FreehandCurveNode: draw the curve directly with the mouse (LUT)

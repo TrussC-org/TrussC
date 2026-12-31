@@ -218,6 +218,7 @@ TC_CORE_TEST_MAIN() {
         {"s1.png", 0}, {"s2.PNG", 0}, {"s3.PnG", 0},
         {"s4.jpg", 1}, {"s5.JPG", 1}, {"s6.Jpg", 1}, {"s7.jPeG", 1}, {"s8.Jpeg", 1},
         {"s9.bmp", 2}, {"s10.BMP", 2}, {"s11.Bmp", 2},
+        {"fallback.unknown", 0}, {"no_extension", 0},
     };
     for (auto& c : saves) {
         const fs::path p = dir / c.name;

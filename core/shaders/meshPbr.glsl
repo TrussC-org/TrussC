@@ -6,10 +6,10 @@
 // Up to 8 directional or point lights. No IBL, no normal mapping, no shadows.
 //
 // Used by LightingMode::GpuPbr via the internal PbrPipeline singleton.
-// Vertex layout: pos(float3) + normal(float3) + texcoord0(float2) = 32 bytes.
+// Vertex layout: pos(3) + normal(3) + uv(2) + tangent(4) + color(4) = 64 bytes.
 // =============================================================================
 
-@vs vs_pbr
+@block pbr_vertex
 layout(binding=0) uniform vs_params {
     mat4 model;
     mat4 viewProj;
@@ -20,12 +20,18 @@ in vec3 position;
 in vec3 normal;
 in vec2 texcoord0;
 in vec4 tangent;
+#ifdef TC_PBR_VERTEX_COLOR
+in vec4 color0;
+#endif
 
 out vec3 v_worldPos;
 out vec3 v_worldNormal;
 out vec3 v_worldTangent;
 out float v_bitangentSign;
 out vec2 v_uv;
+#ifdef TC_PBR_VERTEX_COLOR
+out vec4 v_color;
+#endif
 
 void main() {
     vec4 wp = model * vec4(position, 1.0);
@@ -36,11 +42,23 @@ void main() {
     v_worldTangent = normalize((model * vec4(tangent.xyz, 0.0)).xyz);
     v_bitangentSign = tangent.w;
     v_uv = texcoord0;
+#ifdef TC_PBR_VERTEX_COLOR
+    v_color = color0;
+#endif
     gl_Position = viewProj * wp;
 }
 @end
 
-@fs fs_pbr
+@vs vs_pbr
+#define TC_PBR_VERTEX_COLOR
+@include_block pbr_vertex
+@end
+
+@vs vs_pbr_no_color
+@include_block pbr_vertex
+@end
+
+@block pbr_fragment
 #define MAX_LIGHTS 8
 #define MAX_SHADOW_LIGHTS 4
 #define PI 3.14159265359
@@ -54,19 +72,25 @@ void main() {
 //   lightColorIntensity[i]: rgb=light color, a=intensity scalar
 //   lightAttenuation[i]:    x=constant, y=linear, z=quadratic, w=unused
 layout(binding=1) uniform fs_params {
+    vec4 alphaParams; // x=hasNormalMap, y=cutoff, z=premult input, w=premult output
     vec4 baseColor;   // rgb=albedo, a=alpha
     vec4 pbrParams;   // x=metallic, y=roughness, z=ao, w=emissiveStrength
     vec4 emissive;    // rgb=emissive color
+    vec4 texFlags; // x=baseColor, y=metallicRoughness, z=emissive, w=occlusion
+};
+
+layout(binding=2) uniform fs_shared {
     vec4 cameraPos;   // xyz=camera world pos, w=numLights (as float)
-    vec4 iblParams;   // x=hasIbl (0 or 1), y=prefilterMaxLod, z=exposure, w=hasNormalMap
+    vec4 iblParams;   // x=hasIbl (0 or 1), y=prefilterMaxLod, z=exposure, w=unused
     vec4 lightPosType[MAX_LIGHTS];
-    vec4 lightColorIntensity[MAX_LIGHTS];
+    vec4 lightColorIntensity[MAX_LIGHTS]; // diffuse RGB, intensity
+    vec4 lightAmbientSum; // RGB sum, independent of intensity and attenuation
+    vec4 lightSpecular[MAX_LIGHTS]; // RGB tint for direct specular
     vec4 lightAttenuation[MAX_LIGHTS];    // xyz=c/l/q, w=spotOuterCos
     vec4 lightSpotDir[MAX_LIGHTS];        // xyz=spot direction, w=spotInnerCos
     mat4 projectorViewProj;               // single projector VP matrix
     vec4 projectorParams;                 // x=projectorLightIndex (-1=none), y=clipControlDerivativeFlip, zw=unused
     vec4 iesParams;                       // x=iesLightIndex (-1=none), y=maxVertAngle (rad), zw=unused
-    vec4 texFlags;                        // x=hasBaseColorTex, y=hasMetRoughTex, z=hasEmissiveTex, w=hasOcclusionTex
     mat4 shadowViewProj[MAX_SHADOW_LIGHTS];   // per-slot light VP for shadow depth comparison
     vec4 shadowSlotParams[MAX_SHADOW_LIGHTS]; // x=lightIndex (-1=unused), y=bias, z=strength, w=softness (emitter size, 0=hard)
     vec4 shadowSlotParams2[MAX_SHADOW_LIGHTS]; // x=pcfTapCount (PCSS variable-PCF taps), y=mode (0=perspective/spot, 1=ortho/directional), z/w reserved
@@ -116,6 +140,9 @@ in vec3 v_worldNormal;
 in vec3 v_worldTangent;
 in float v_bitangentSign;
 in vec2 v_uv;
+#ifdef TC_PBR_VERTEX_COLOR
+in vec4 v_color;
+#endif
 
 out vec4 frag_color;
 
@@ -458,7 +485,8 @@ float calcShadow(int slot, vec3 worldPos, vec3 N, vec3 L) {
 // ---------------------------------------------------------------------------
 
 // type encoding: 0=directional, 1=point, 2=spot (+ optional projector)
-vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4 spotDir,
+vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec3 lightSpecularColor,
+               vec4 atten, vec4 spotDir,
                vec3 N, vec3 V, vec3 worldPos,
                vec3 albedo, float metallic, float roughness, vec3 F0) {
     int type = int(posType.w + 0.5);
@@ -518,7 +546,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4
     vec3 kd = (vec3(1.0) - F) * (1.0 - metallic);
     vec3 diffuse = kd * albedo * INV_PI;
 
-    vec3 radiance = colorIntensity.rgb * colorIntensity.a * attenuation;
+    vec3 radiance = vec3(colorIntensity.a * attenuation);
 
     // IES photometric profile: modulate intensity by angular distribution.
     // The texture stores normalized candela as a 1D lookup (U = vertAngle / maxAngle).
@@ -555,7 +583,7 @@ vec3 evalLight(int lightIdx, vec4 posType, vec4 colorIntensity, vec4 atten, vec4
         }
     }
 
-    return (diffuse + specular) * radiance * NdotL;
+    return (diffuse * colorIntensity.rgb + specular * lightSpecularColor) * radiance * NdotL;
 }
 
 // Construct TBN matrix from vertex tangent, or fall back to screen-space
@@ -593,14 +621,19 @@ void main() {
     vec3 V = normalize(cameraPos.xyz - v_worldPos);
 
     // Apply normal map if bound
-    if (iblParams.w > 0.5) {
+    if (alphaParams.x > 0.5) {
         mat3 TBN = buildTBN(N, v_worldTangent, v_bitangentSign, v_worldPos, v_uv);
         vec3 mapN = texture(sampler2D(normalMap, normalMapSmp), v_uv).xyz * 2.0 - 1.0;
         N = normalize(TBN * mapN);
     }
 
+#ifdef TC_PBR_VERTEX_COLOR
+    vec3 albedo      = baseColor.rgb * v_color.rgb;
+    float alpha      = baseColor.a * v_color.a;
+#else
     vec3 albedo      = baseColor.rgb;
     float alpha      = baseColor.a;
+#endif
     float metallic   = pbrParams.x;
     float roughness  = pbrParams.y;
     float ao         = pbrParams.z;
@@ -609,9 +642,14 @@ void main() {
     // Apply PBR texture maps (each multiplies the corresponding scalar)
     if (texFlags.x > 0.5) {
         vec4 bc = texture(sampler2D(baseColorTex, baseColorTexSmp), v_uv);
+        // Lighting operates on straight albedo; Fbo texels store RGB * alpha.
+        if (alphaParams.z > 0.5) bc.rgb = bc.a > 0.0 ? bc.rgb / bc.a : vec3(0.0);
         albedo *= bc.rgb;
         alpha  *= bc.a;
     }
+#ifdef TC_PBR_CUTOUT
+    if (alpha < alphaParams.y) discard;
+#endif
     if (texFlags.y > 0.5) {
         vec4 mr = texture(sampler2D(metallicRoughnessTex, metallicRoughnessTexSmp), v_uv);
         roughness *= mr.g;   // glTF: green channel = roughness
@@ -632,14 +670,15 @@ void main() {
 
     for (int i = 0; i < MAX_LIGHTS; i++) {
         if (i >= numLights) break;
-        vec3 contribution = evalLight(i, lightPosType[i], lightColorIntensity[i],
+        vec3 lightSpecularColor = lightSpecular[i].rgb;
+        vec3 contribution = evalLight(i, lightPosType[i], lightColorIntensity[i], lightSpecularColor,
                                       lightAttenuation[i], lightSpotDir[i],
                                       N, V, v_worldPos,
                                       albedo, metallic, roughness, F0);
         // Apply the shadow of the slot owned by this light (if any)
         for (int s = 0; s < MAX_SHADOW_LIGHTS; s++) {
             if (s >= numShadowSlots) break;
-            if (int(shadowSlotParams[s].x + 0.5) == i) {
+            if (abs(shadowSlotParams[s].x - float(i)) < 0.5) {
                 // Direction to the owning light, for slope-scaled bias.
                 vec4 pt = lightPosType[i];
                 vec3 shadowL;
@@ -654,6 +693,10 @@ void main() {
         }
         Lo += contribution;
     }
+
+    // Match the CPU light's ambient convention: baseColor * 0.2, with
+    // no intensity, attenuation, cone, projector, IES or shadow modulation.
+    Lo += lightAmbientSum.rgb * albedo * 0.2 * ao;
 
     // Indirect (IBL). Split-sum approximation:
     //   diffuse  ≈ irradianceMap(N) * albedo * kD
@@ -691,8 +734,33 @@ void main() {
     color = tonemapACES(color);
     color = pow(color, vec3(1.0 / 2.2));
 
+    if (alphaParams.w > 0.5) color *= alpha;
     frag_color = vec4(color, alpha);
 }
 @end
 
+@fs fs_pbr
+#define TC_PBR_VERTEX_COLOR
+@include_block pbr_fragment
+@end
+
+@fs fs_pbr_cutout
+#define TC_PBR_VERTEX_COLOR
+#define TC_PBR_CUTOUT
+@include_block pbr_fragment
+@end
+
+@fs fs_pbr_no_color
+@include_block pbr_fragment
+@end
+
+@fs fs_pbr_cutout_no_color
+#define TC_PBR_CUTOUT
+@include_block pbr_fragment
+@end
+
 @program pbr_mesh vs_pbr fs_pbr
+@program pbr_mesh_cutout vs_pbr fs_pbr_cutout
+
+@program pbr_mesh_no_color vs_pbr_no_color fs_pbr_no_color
+@program pbr_mesh_cutout_no_color vs_pbr_no_color fs_pbr_cutout_no_color

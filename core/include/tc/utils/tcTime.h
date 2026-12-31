@@ -85,13 +85,15 @@ inline void stringReplace(std::string& input, const std::string& searchStr, cons
     result.append(input, start, std::string::npos);
     input.swap(result);
 }
-// Platform-specific localtime (Windows: localtime_s, others: localtime)
+// Thread-safe localtime (Windows: localtime_s, POSIX: localtime_r)
 inline std::tm safeLocaltime(const std::time_t* t) {
     std::tm result = {};
 #ifdef _WIN32
     localtime_s(&result, t);
 #else
-    result = *std::localtime(t);
+    if (localtime_r(t, &result) == nullptr) {
+        result = {};
+    }
 #endif
     return result;
 }

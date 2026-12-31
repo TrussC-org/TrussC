@@ -1,7 +1,11 @@
+// =============================================================================
+// exampleBasic - Draw a rotating wireframe box from an embedded Lua function using tcxLua.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     sol::optional<sol::error> result = lua->safe_script("print(\"Hello from Lua!\")");
 	if (result.has_value()) {
@@ -47,5 +51,5 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

@@ -18,7 +18,7 @@ def policyRegression():
             depth += (text[end] == '{') - (text[end] == '}'); end += 1
         return text[match.start():end]
     runtime = source('core/include/tc/app/tcWindowRuntime.cpp')
-    native = source('core/include/sokol/sokol_app_tc.h')
+    native = source('core/include/tc/app/backend/tc_app.h')
     code = r'''
     #include <atomic>
     #include <cstdio>
@@ -130,7 +130,7 @@ def orderingRegression():
             depth+=(text[end]=='{')-(text[end]=='}');end+=1
         return text[a:end]
     runtime=read('core/include/tc/app/tcWindowRuntime.cpp')
-    appHeader=read('core/include/tcBaseApp.h')
+    appSource=read('core/include/tc/app/tcBaseApp.cpp')
     prefix=r'''
     #include <atomic>
     #include <chrono>
@@ -160,6 +160,7 @@ def orderingRegression():
     sgl_context sgl_get_context(){return {}; } void sgl_set_context(sgl_context){}
     bool tc_internal_gpu_frame_has_work(){return false;} void endGpuFrame(){}
     struct ProcessDrawingScope{};
+    void (*profileCaptureTick)()=nullptr;
     struct TeardownSteps{template<class F>void run(const char*,F f){f();}};
     struct Operations{void (*queues)()=+[]{++callbacks;};} operations;
     auto& hostServiceOperationsForTests(){return operations;}
@@ -178,7 +179,7 @@ def orderingRegression():
     namespace mcp::internal{void initializeMcp(){}}
     struct App {
     App* getRootNode(){return this;}
-    '''+body(appHeader,'    void onSetupDone() final {').replace(' final {',' {')+r'''
+    '''+body(appSource,'void App::onSetupDone() {').replace('App::onSetupDone', 'onSetupDone')+r'''
     };
     void test(){
      for(bool headlessMode:{true,false}) for(bool veto:{false,true}) {
@@ -246,6 +247,7 @@ def nativeDestructionRegression():
 #include <utility>
 #include <vector>
 int nativeDisposals = 0, sappDisposals = 0, authorityDisposals = 0;
+int idleActivations = 0;
 int gpuReleases = 0, unbinds = 0, retirements = 0, targetCleanups = 0;
 struct Context {
     struct Resources { void release() { ++gpuReleases; } };
@@ -277,6 +279,8 @@ struct Window {
 };
 namespace mcp::internal { void retireDeferredTarget(Context*) {} }
 namespace internal {
+struct AtexitState { bool ending = false; };
+AtexitState& atexitState() { static AtexitState value; return value; }
 struct TeardownSteps { template<class F> void run(const char*, F f) { f(); } };
 struct WindowLifecycleScope { explicit WindowLifecycleScope(Window&) {} };
 struct FrameworkEventAccess { static void notifyShutdown(int, TeardownSteps&) {} };
@@ -285,6 +289,9 @@ int runtimeEpoch() { return 1; }
 Context*& currentWindowCtx() { static Context* ctx = nullptr; return ctx; }
 void restoreWindowContext(Context* ctx) { currentWindowCtx() = ctx; }
 void closeScreenshots(int) {}
+// No MCP screenshots are pending in this disposal probe.
+template<class T> void cancelWindowCaptures(T&) noexcept {}
+template<class T> void failWindowCaptures(T&) noexcept {}
 // No GPU readbacks are queued by this disposal probe.
 struct BufferReadbacks { void shutdown() {} };
 BufferReadbacks& bufferReadbacks() { static BufferReadbacks queue; return queue; }
@@ -325,28 +332,32 @@ Context* nonWindowContextIfInitialized() { return nullptr; }
 void endAppAttachment(std::shared_ptr<int>, Context&) {}
 void retireAppOwner(std::shared_ptr<Owner>) { state.owners.pop_back(); }
 void cancelLogoutWatchdog() {}
+void shutdownProfileCapture() noexcept {}
+void stopSystemAppearance() noexcept {}
 void destroySessionAuthority(void* authority) { if (authority) ++authorityDisposals; }
 bool sg_isvalid() { return true; }
-void sapp_tc_gl_activate_idle() {}
+void sapp_tc_gl_activate_idle() { ++idleActivations; }
 ''' + body('core/include/tc/app/tcWindowRuntime.cpp', 'bool sessionEndCommitted() noexcept {') + r'''
 #define _WIN32
 ''' + body('core/include/tc/app/tcWindowRuntime.cpp', 'void shutdownRuntime() noexcept {') + r'''
 #undef _WIN32
 }
-void sapp_tc_gl_activate_idle() {}
+void sapp_tc_gl_activate_idle() { ++idleActivations; }
 template<class T> void sapp_tc_destroy_window(T) { ++sappDisposals; }
+template<class T> void sapp_tc_window_cancel_ime(T) {}
 ''' + body('core/include/tc/app/tcWindow.h', 'inline void Window::teardown() noexcept {') + r'''
 }
 int main() {
     using namespace trussc;
-    for (bool shutdown : {false, true}) for (bool committed : {false, true}) {
+    for (bool ending : {false, true}) for (bool shutdown : {false, true}) for (bool committed : {false, true}) {
+        internal::atexitState().ending = ending;
         internal::state = {};
         auto& state = internal::state;
         state.sessionCommitted = committed;
         state.sessionAuthority = &state;
         state.runToken = std::make_shared<std::atomic<bool>>(true);
         nativeDisposals = sappDisposals = authorityDisposals = 0;
-        gpuReleases = unbinds = retirements = targetCleanups = 0;
+        gpuReleases = unbinds = retirements = targetCleanups = idleActivations = 0;
         Window adapter, launch;
         adapter.native_ = &adapter;
         if (shutdown) {
@@ -358,8 +369,9 @@ int main() {
         }
         // Closed handles cannot repeat disposal, even when native windows remain.
         adapter.teardown(); launch.teardown();
-        const bool ok = nativeDisposals == int(!committed) && sappDisposals == int(!committed) &&
+        const bool ok = nativeDisposals == int(!committed && !ending) && sappDisposals == int(!committed && !ending) &&
             authorityDisposals == int(shutdown && !committed) && gpuReleases == 2 &&
+            idleActivations == (ending ? 0 : 2 + int(shutdown)) &&
             unbinds == 2 && retirements == 2 && targetCleanups == 2 &&
             !adapter.binding_.bound && !launch.binding_.bound &&
             !adapter.binding_.handle.id && !launch.binding_.handle.id &&
@@ -375,7 +387,7 @@ int main() {
 }
 '''
     variants = [('baseline', code)]
-    for name, gate in [('destroy-user-windows', 'if (internal::sessionEndCommitted()) {'),
+    for name, gate in [('destroy-user-windows', 'if (internal::sessionEndCommitted() || internal::atexitState().ending) {'),
                        ('destroy-authority', 'if (state.sessionCommitted) {')]:
         assert code.count(gate) == 1, name + ' mutation anchor missing'
         variants.append((name, code.replace(gate, 'if (false) {')))
@@ -406,7 +418,7 @@ def body(s,m):
  while depth:depth+=(s[b]=='{')-(s[b]=='}');b+=1
  return s[a:b]
 win=(root/'core/platform/win/tcPlatform_win.cpp').read_text(encoding='utf-8')
-mac=(root/'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+mac=(root/'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 code=r'''
 #include <cstdio>
 #include <cmath>

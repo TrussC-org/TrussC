@@ -1,5 +1,5 @@
 // =============================================================================
-// micInputExample - Microphone FFT Spectrum Visualization
+// micInputExample - View the live microphone waveform and FFT spectrum.
 // =============================================================================
 
 #include "tcApp.h"

@@ -102,6 +102,7 @@
 #include <array>
 #include <utility>
 #include <type_traits>
+#include <ostream>
 #include "../utils/tcAnnotations.h"
 
 // Value window scanned by the compile-time enum reflection below. Only valid
@@ -273,7 +274,7 @@ inline const char* const* enumCNames() {
     static constexpr auto buf = enumCharBuf<E>();
     static constexpr auto off = enumOffsets<E>();
     // Immutable once built. The type is spelled out (const pointers to const
-    // chars) so tools/check_header_state.py can see that: a `const auto` is
+    // chars) so .github/scripts/check_header_state.py can see that: a `const auto` is
     // immutable to it only with a literal initializer.
     static const std::array<const char*, enumValidCount<E>()> ptrs = [] {
         std::array<const char*, enumValidCount<E>()> p{};
@@ -326,6 +327,14 @@ inline const char* enumLabel(E value) {
         return "?";
     }
 }
+
+namespace internal {
+// toString() and log streams print a scoped enum through enumLabel(), unless the
+// enum already has its own operator<< (that one keeps working as before).
+template <class T>
+concept PrintsAsEnumLabel = std::is_enum_v<T> && !std::is_convertible_v<T, int> &&
+    !requires(std::ostream& out, const T& value) { out << value; };
+} // namespace internal
 
 // Visitor over a type's values. One overload per supported type; each returns
 // true if the value was edited this call.

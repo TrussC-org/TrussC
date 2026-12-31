@@ -1,7 +1,15 @@
+// =============================================================================
+// exampleEasyCam - View lit 3D shapes with a mouse-controlled EasyCam created in Lua.
+//
+// Left-drag to rotate, middle-drag to pan, and scroll to zoom.
+// Press C to toggle mouse input, R to reset the camera, F to toggle fullscreen,
+// and H to toggle help.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
-    lua = tcx_lua.getLuaState();
+    lua = tcx_lua.createState();
 
     std::string setupLuaSource = R"LUA(
         setWindowTitle("easyCamExample");
@@ -58,7 +66,7 @@ void tcApp::draw() {
 
                 -- Enable lighting
                 addLight(light)
-                setCameraPosition(cam:getPosition())
+                setCameraPos(cam:getPos())
                 setColor(1.0, 1.0, 1.0, 1.0)
 
                 -- Right: Red cone
@@ -186,5 +194,5 @@ void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

@@ -69,7 +69,7 @@ installed. Substitute your installed `trusscli` path if necessary.
 Linux desktop GLCORE or Raspberry Pi OS desktop GLES3 (CMake detects the Pi):
 
 ```sh
-tools/bin/trusscli update -p core/tests/recorderFrameSize --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p core/tests/recorderFrameSize --tc-root "$PWD" --ide cmake
 cmake -S core/tests/recorderFrameSize -B core/tests/recorderFrameSize/build-device -DCMAKE_BUILD_TYPE=Release
 cmake --build core/tests/recorderFrameSize/build-device -j4
 cd core/tests/recorderFrameSize
@@ -91,7 +91,7 @@ xvfb-run -a -s '-screen 0 1280x1024x24' bin/recorderFrameSize --gpu-check
 macOS / MacBook Air (use the Retina display; build Debug for runtime validation):
 
 ```sh
-tools/bin/trusscli update -p core/tests/recorderFrameSize --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli update -p core/tests/recorderFrameSize --tc-root "$PWD" --ide cmake
 cmake -S core/tests/recorderFrameSize -B core/tests/recorderFrameSize/build-device -DCMAKE_BUILD_TYPE=Debug
 cmake --build core/tests/recorderFrameSize/build-device -j4
 cd core/tests/recorderFrameSize
@@ -103,7 +103,7 @@ Windows PowerShell (Visual Studio developer shell; also run at 200% display
 scaling for DPI coverage):
 
 ```powershell
-tools/bin/trusscli.exe update -p core/tests/recorderFrameSize --tc-root "$PWD" --ide cmake
+tools/trusscli/bin/trusscli.exe update -p core/tests/recorderFrameSize --tc-root "$PWD" --ide cmake
 cmake -S core/tests/recorderFrameSize -B core/tests/recorderFrameSize/build-device -G "Visual Studio 17 2022" -A x64
 cmake --build core/tests/recorderFrameSize/build-device --config Release --parallel 4
 cd core/tests/recorderFrameSize

@@ -38,14 +38,15 @@ This is the one list of third-party code in TrussC and the version the build use
 
 - **Version**: the release the build fetches or the vendored copy states. `commit` is the upstream commit for code without releases (or a fork branch). `branch ... (not pinned)` means the build fetches the tip of that branch. `not recorded` means the vendored copy carries no version and its upstream commit was not recorded.
 - **Pinned / vendored in**: the CMake file with the `FetchContent_Declare` or shader compiler pin, or the vendored path in the repo.
-- **Checked on every pull request**: `python3 tools/check_dependencies.py` (CI job `header-state-check`) compares each row with the `GIT_TAG` / `URL` of its `FetchContent_Declare`, the shader compiler commit and host binary SHA-256 values, the version line or macros of its vendored copy, and the provenance file. Recorded SHA-256 values must agree with the build; `URL_HASH` must be a valid SHA-256 when present. It fails when a `FetchContent_Declare` has no row, a version differs, or a path no longer exists. A pull request that changes a dependency updates its row here.
+- **Checked on every pull request**: `python3 .github/scripts/check_dependencies.py` (CI job `header-state-check`) compares each row with the `GIT_TAG` / `URL` of its `FetchContent_Declare`, the shader compiler commit and host binary SHA-256 values, the version line or macros of its vendored copy, and the provenance file. Recorded SHA-256 values must agree with the build; `URL_HASH` must be a valid SHA-256 when present. It fails when a `FetchContent_Declare` has no row, a version differs, or a path no longer exists. A pull request that changes a dependency updates its row here.
 - **Checked every week**: `.github/workflows/upstream-check.yml` asks each upstream for its latest release (or, for a commit, whether the vendored files changed upstream) and comments on one tracking issue, "Third-party updates available", when the set of entries with something newer or the OSV results change. OSV.dev is queried by upstream git commit; unmatched entries have an explicit reason. Only library, shipped version/commit, and advisory ID/link are reported for a match. Incomplete checks appear in the run summary and preserve the last complete report. It never changes a version; a person reads the release notes and decides.
 
 ### Core Dependencies
 
 | Library | Version | Pinned / vendored in | Upstream | License | Author/Organization |
 |---------|---------|----------------------|----------|---------|---------------------|
-| **sokol** | commit `93aa187b` (+ TrussC patches, see [TRUSSC_MODIFICATIONS.md](../core/include/sokol/TRUSSC_MODIFICATIONS.md)) | `core/include/sokol/` | https://github.com/floooh/sokol | zlib License | Andre Weissflog |
+| **sokol** | commit `ca779ed` (+ TrussC patches, see [TRUSSC_MODIFICATIONS.md](../core/include/sokol/TRUSSC_MODIFICATIONS.md)) | `core/include/sokol/` | https://github.com/floooh/sokol | zlib License | Andre Weissflog |
+| **sokol_filedialog.h** | commit `b5b5fcb3ba8ab45157d283f0b7255d0065c11086` (unmodified, Web only) | `core/include/sokol/sokol_filedialog.h` | https://github.com/floooh/sokol | zlib/libpng License | Andre Weissflog |
 | **stb_image** | 2.30, commit `1cafe0e` (fork, branch `nv/all-fixes`, + 4 TrussC patches, see [stb/README.md](../core/include/stb/README.md)) | `core/include/stb/stb_image.h` | https://github.com/nvpro-samples/stb | Public Domain or MIT | Sean Barrett |
 | **stb_image_write** | 1.16, commit `1ee679c` (unmodified) | `core/include/stb/stb_image_write.h` | https://github.com/nothings/stb | Public Domain or MIT | Sean Barrett |
 | **stb_perlin** | 0.5, commit `2bb4a0a` | `core/include/stb/stb_perlin.h` | https://github.com/nothings/stb | Public Domain or MIT | Sean Barrett |
@@ -81,30 +82,40 @@ libjpeg-turbo binaries should retain the applicable upstream notices.
 
 Updates must change the shader compiler commit and all five host binary hashes together, preserving the `metal_sim` and `wgsl` outputs used by TrussC.
 
+### TrussC Hub Fonts
+
+The Hub app (`tools/trusscli/`) embeds these fonts in its binary. Apps built with TrussC do not include them. `trusscli --licenses` prints these notices.
+
+| Library | Version | Pinned / vendored in | Upstream | License | Author/Organization |
+|---------|---------|----------------------|----------|---------|---------------------|
+| **Inter** | 4.1 (font version 4.001; Regular and SemiBold, Latin subset) | `tools/trusscli/fonts/` | https://github.com/rsms/inter | SIL Open Font License 1.1 | The Inter Project Authors |
+| **JetBrains Mono** | 2.304 (Regular and Medium, Latin subset) | `tools/trusscli/fonts/` | https://github.com/JetBrains/JetBrainsMono | SIL Open Font License 1.1 | The JetBrains Mono Project Authors |
+
+The subsets keep Latin, punctuation and the symbols the Hub draws. Japanese and other scripts come from the OS font at run time.
+
 ### Addon Dependencies (Optional)
 
 These libraries are only included if you use the corresponding addon.
 
-| Library | Version | Pinned / vendored in | Upstream | License | Author/Organization | Addon |
-|---------|---------|----------------------|----------|---------|---------------------|-------|
-| **Dear ImGui** | 1.93.0 (owned test engine configuration + TrussC widget value hooks, see [TRUSSC_MODIFICATIONS.md](../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md)) | `addons/tcxImGui/src/imgui/` | https://github.com/ocornut/imgui | MIT | Omar Cornut | tcxImGui |
-| **sokol_imgui.h** | commit `93aa187b` (+ TrussC multi-context and GPU buffer growth patches) | `addons/tcxImGui/src/sokol_imgui.h` | https://github.com/floooh/sokol | zlib License | Andre Weissflog | tcxImGui |
-| **mbedTLS** | 3.6.7 | `addons/tcxTls/CMakeLists.txt` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 or GPL-2.0-or-later (dual-licensed) | Arm Limited | tcxTls |
-| **libcurl** | 8.23.0 (Windows; macOS/Linux use system libcurl; see [PROVENANCE.md](../addons/tcxCurl/PROVENANCE.md)) | `addons/tcxCurl/CMakeLists.txt` | https://github.com/curl/curl | curl License (MIT-style) | Daniel Stenberg and contributors | tcxCurl |
-| **libremidi** | 5.4.3 | `addons/tcxMidi/CMakeLists.txt` | https://github.com/celtera/libremidi | BSD 2-Clause (parts from RtMidi: MIT) | Jean-Michaël Celerier | tcxMidi |
-| **Box2D** | 2.4.2 | `addons/tcxBox2d/CMakeLists.txt` | https://github.com/erincatto/box2d | MIT | Erin Catto | tcxBox2d |
-| **Box2D v3** | 3.2.0 | `addons/tcxBox2d3/CMakeLists.txt` | https://github.com/erincatto/box2d | MIT | Erin Catto | tcxBox2d3 |
-| **cgltf** | 1.15 (two small parsing allocation-failure insertions, see [PROVENANCE.md](../addons/tcxGltf/PROVENANCE.md)) | `addons/tcxGltf/CMakeLists.txt` | https://github.com/jkuhlmann/cgltf | MIT | Johannes Kuhlmann | tcxGltf |
-| **tinyobjloader** | commit `45636bd` (branch `release`, + 2 TrussC patches; reader limit configured by the addon build, upstream tag handling, see [PROVENANCE.md](../addons/tcxObj/PROVENANCE.md)) | `addons/tcxObj/src/tiny_obj_loader.h` | https://github.com/tinyobjloader/tinyobjloader | MIT | Syoyo Fujita and contributors | tcxObj |
-| **Snappy** | 1.3.1 | `addons/tcxHap/CMakeLists.txt` | https://github.com/google/snappy | BSD 3-Clause | Google Inc. | tcxHap |
-| **HAP** | commit `d847f6bbd3be88575dd4ef33a877243780e3be76` (2024-07-25) | `addons/tcxHap/CMakeLists.txt` | https://github.com/Vidvox/hap | BSD 2-Clause | Tom Butterworth, Vidvox LLC | tcxHap |
-| **bcdec** | 0.985 | `addons/tcxHap/src/impl/bcdec.h` | https://github.com/iOrange/bcdec | MIT or Public Domain (dual-licensed) | Sergii "iOrange" Kudlai | tcxHap |
-| **Lua** | 5.4.9 | `addons/tcxLua/lua/` | https://github.com/lua/lua | MIT | Lua.org, PUC-Rio | tcxLua |
-| **sol2** | 3.5.0 | `addons/tcxLua/include/sol/` | https://github.com/ThePhD/sol2 | MIT | ThePhD | tcxLua |
-| **LuaJIT** | 2.1 (rolling), commit not recorded (see [local changes](../addons/tcxLua/TRUSSC_MODIFICATIONS.md)) | `addons/tcxLua/LuaJIT/` | https://github.com/LuaJIT/LuaJIT | MIT | Mike Pall | tcxLua |
-| **luajit-cmake** | commit `f0f1650` | `addons/tcxLua/luajit-cmake/` | https://github.com/zhaozg/luajit-cmake | MIT | George Zhao (zhaozg) | tcxLua |
-| **ofxMidi helper ports** | version/commit not recorded (see [port history](../addons/tcxMidi/README.md#ofxmidi-helper-ports)) | `addons/tcxMidi/src/tcxMidiClock.h`, `addons/tcxMidi/src/tcxMidiTimecode.h` | https://github.com/danomatika/ofxMidi | BSD Simplified; [notice](../addons/tcxMidi/OFXMIDI_LICENSE.txt) | Dan Wilcox and contributors | tcxMidi |
-| **Mozilla/curl CA bundle** | snapshot 2026-02-11; source commit not recorded; payload unchanged since TrussC import `f59a10fd`; refresh via [update_ca_bundle.sh](../addons/tcxTls/scripts/update_ca_bundle.sh) | `addons/tcxTls/data/cacert.pem` | https://curl.se/ca/cacert.pem ([extraction/source](https://curl.se/docs/caextract.html)) | Mozilla source database: MPL-2.0; exact standalone redistribution terms not recorded; retain bundle notices | Mozilla / curl contributors | tcxTls |
+| Library | Version | Pinned / vendored in | Upstream | License | Author/Organization | Addon | SHA-256 |
+|---------|---------|----------------------|----------|---------|---------------------|-------|--------|
+| **Dear ImGui** | 1.93.0 (owned test engine configuration + TrussC widget value hooks, see [TRUSSC_MODIFICATIONS.md](../addons/tcxImGui/src/imgui/TRUSSC_MODIFICATIONS.md)) | `addons/tcxImGui/src/imgui/` | https://github.com/ocornut/imgui | MIT | Omar Cornut | tcxImGui | |
+| **sokol_imgui.h** | commit `ca779ed` (+ TrussC multi-context and GPU buffer growth patches) | `addons/tcxImGui/src/sokol_imgui.h` | https://github.com/floooh/sokol | zlib License | Andre Weissflog | tcxImGui | |
+| **mbedTLS** | 4.1.2 | `addons/tcxTls/CMakeLists.txt` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 or GPL-2.0-or-later (dual-licensed) | Arm Limited | tcxTls | `392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126` |
+| **libcurl** | 8.23.0 (Windows; macOS/Linux use system libcurl; see [PROVENANCE.md](../addons/tcxCurl/PROVENANCE.md)) | `addons/tcxCurl/CMakeLists.txt` | https://github.com/curl/curl | curl License (MIT-style) | Daniel Stenberg and contributors | tcxCurl | |
+| **libremidi** | 5.4.3 | `addons/tcxMidi/CMakeLists.txt` | https://github.com/celtera/libremidi | BSD 2-Clause (parts from RtMidi: MIT) | Jean-Michaël Celerier | tcxMidi | |
+| **Box2D** | 2.4.2 | `addons/tcxBox2d/CMakeLists.txt` | https://github.com/erincatto/box2d | MIT | Erin Catto | tcxBox2d | |
+| **Box2D v3** | 3.2.0 | `addons/tcxBox2d3/CMakeLists.txt` | https://github.com/erincatto/box2d | MIT | Erin Catto | tcxBox2d3 | |
+| **cgltf** | 1.15 (two small parsing allocation-failure insertions, see [PROVENANCE.md](../addons/tcxGltf/PROVENANCE.md)) | `addons/tcxGltf/CMakeLists.txt` | https://github.com/jkuhlmann/cgltf | MIT | Johannes Kuhlmann | tcxGltf | |
+| **tinyobjloader** | commit `45636bd` (branch `release`, + 2 TrussC patches; reader limit configured by the addon build, upstream tag handling, see [PROVENANCE.md](../addons/tcxObj/PROVENANCE.md)) | `addons/tcxObj/src/tiny_obj_loader.h` | https://github.com/tinyobjloader/tinyobjloader | MIT | Syoyo Fujita and contributors | tcxObj | |
+| **Snappy** | 1.3.1 | `addons/tcxHap/CMakeLists.txt` | https://github.com/google/snappy | BSD 3-Clause | Google Inc. | tcxHap | |
+| **HAP** | commit `d847f6bbd3be88575dd4ef33a877243780e3be76` (2024-07-25) | `addons/tcxHap/CMakeLists.txt` | https://github.com/Vidvox/hap | BSD 2-Clause | Tom Butterworth, Vidvox LLC | tcxHap | |
+| **Lua** | 5.4.9 | `addons/tcxLua/lua/` | https://github.com/lua/lua | MIT | Lua.org, PUC-Rio | tcxLua | |
+| **sol2** | 3.5.0 | `addons/tcxLua/include/sol/` | https://github.com/ThePhD/sol2 | MIT | ThePhD | tcxLua | |
+| **LuaJIT** | 2.1 (rolling), commit not recorded (see [local changes](../addons/tcxLua/TRUSSC_MODIFICATIONS.md)) | `addons/tcxLua/LuaJIT/` | https://github.com/LuaJIT/LuaJIT | MIT | Mike Pall | tcxLua | |
+| **luajit-cmake** | commit `f0f1650` | `addons/tcxLua/luajit-cmake/` | https://github.com/zhaozg/luajit-cmake | MIT | George Zhao (zhaozg) | tcxLua | |
+| **ofxMidi helper ports** | version/commit not recorded (see [port history](../addons/tcxMidi/README.md#ofxmidi-helper-ports)) | `addons/tcxMidi/src/tcxMidiClock.h`, `addons/tcxMidi/src/tcxMidiTimecode.h` | https://github.com/danomatika/ofxMidi | BSD Simplified; [notice](../addons/tcxMidi/OFXMIDI_LICENSE.txt) | Dan Wilcox and contributors | tcxMidi | |
+| **Mozilla/curl CA bundle** | snapshot 2026-02-11; source commit not recorded; payload unchanged since TrussC import `f59a10fd`; refresh via [update_ca_bundle.sh](../addons/tcxTls/scripts/update_ca_bundle.sh) | `addons/tcxTls/data/cacert.pem` | https://curl.se/ca/cacert.pem ([extraction/source](https://curl.se/docs/caextract.html)) | Mozilla source database: MPL-2.0; exact standalone redistribution terms not recorded; retain bundle notices | Mozilla / curl contributors | tcxTls | |
 
 > **Note**: Box2D v2.3.x以前はzlib Licenseでした。TrussCはv2.4.0以降 (MIT) を使用しています。
 
@@ -136,6 +147,32 @@ freely, subject to the following restrictions:
     be misrepresented as being the original software.
 
     3. This notice may not be removed or altered from any source distribution.
+```
+
+### zlib/libpng License (sokol_filedialog.h)
+
+```
+zlib/libpng license
+Copyright (c) 2026 Andre Weissflog
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the
+use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+    1. The origin of this software must not be misrepresented; you must not
+    claim that you wrote the original software. If you use this software in a
+    product, an acknowledgment in the product documentation would be
+    appreciated but is not required.
+
+    2. Altered source versions must be plainly marked as such, and must not
+    be misrepresented as being the original software.
+
+    3. This notice may not be removed or altered from any source
+    distribution.
 ```
 
 ### MIT License (Dear ImGui, nlohmann/json, pugixml, cpp-httplib, Box2D, cgltf, tinyobjloader, Lua, sol2, LuaJIT, luajit-cmake)
@@ -212,41 +249,13 @@ See each source file's SPDX identifiers for the applicable license.
 
 ### Apache-2.0 / GPL-2.0-or-later (mbedTLS)
 
-mbedTLS is dual-licensed. You may choose either Apache-2.0 or GPL-2.0-or-later.
+Mbed TLS is pinned to the official [mbedtls-4.1.2.tar.bz2 release tarball](https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2), with the SHA-256 recorded above. It includes generated sources and TF-PSA-Crypto v1.1.2 (commit `6315e1554bc28fddeb1d8ef7646fc06a5da6aa8e`). Both are dual-licensed. You may choose either Apache-2.0 or GPL-2.0-or-later.
 
 For commercial projects, Apache-2.0 is typically preferred as it has fewer restrictions.
 
 See the full license text at:
 - Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
 - GPL-2.0: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-
-### MIT or Public Domain (bcdec)
-
-bcdec is dual-licensed under MIT or Public Domain. You may choose either license.
-
-**bcdec:**
-```
-bcdec - BC texture decompression library
-Copyright (c) 2020 Sergii "iOrange" Kudlai
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
 
 ### BSD 2-Clause License (LZ4, HAP, libremidi)
 
@@ -412,6 +421,14 @@ for the changes and upgrade procedure.
 ### curl License (libcurl)
 
 libcurl is under the curl License, an MIT-style license (Copyright (c) 1996-2026 Daniel Stenberg, and many contributors). Full text: [COPYING](https://github.com/curl/curl/blob/curl-8_23_0/COPYING).
+
+---
+
+### SIL Open Font License 1.1 (Inter, JetBrains Mono)
+
+The full licence texts, with each project's copyright notice, ship next to the fonts:
+- [Inter-LICENSE.txt](../tools/trusscli/fonts/Inter-LICENSE.txt): Copyright (c) 2016 The Inter Project Authors.
+- [JetBrainsMono-OFL.txt](../tools/trusscli/fonts/JetBrainsMono-OFL.txt): Copyright 2020 The JetBrains Mono Project Authors.
 
 ---
 

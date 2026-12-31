@@ -285,7 +285,8 @@ public:
     // Load from memory
     LoadResult loadFromMemory(const unsigned char* buffer, int len);
 
-    // Save to file (implemented in tcPixels.cpp for dataPath support).
+    // Save PNG, JPEG (.jpg/.jpeg), BMP or TGA, ignoring extension case.
+    // Other extensions use PNG (implemented in tcPixels.cpp for dataPath support).
     // Relative paths resolve via getDataPath, and a missing parent folder is
     // created.
     SaveResult save(const fs::path& path) const;

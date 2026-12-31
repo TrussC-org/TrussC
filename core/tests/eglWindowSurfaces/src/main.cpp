@@ -32,7 +32,7 @@ class InteractiveApp : public tc::App {
     tc::IVec2 position_;
 public:
     explicit InteractiveApp(int index = 0) : index_(index), position_(20 + index * 320, 100) {}
-    void setup() override { getWindow()->setPosition(position_.x, position_.y); }
+    void setup() override { getWindow()->setPos(position_.x, position_.y); }
     void draw() override {
         tc::clear(index_ == 1 ? .65f : .05f, index_ == 2 ? .65f : .05f, index_ == 0 ? .65f : .05f);
         tc::setColor(1);
@@ -64,7 +64,7 @@ public:
             else if (key == tc::KEY_UP) position_.y -= 40;
             else if (key == tc::KEY_DOWN) position_.y += 40;
             else return;
-            getWindow()->setPosition(position_.x, position_.y);
+            getWindow()->setPos(position_.x, position_.y);
         }
     }
 };

@@ -25,6 +25,19 @@ local function checkPixels(p)
     assert(p:getWidth() == 2 and p:getHeight() == 2)
 end
 return {
+    {'Appearance cache and requested Window override', function()
+        local appearance = getSystemAppearance()
+        assert(appearance == Appearance.Light or appearance == Appearance.Dark)
+        local window = Window()
+        assert(window:getAppearance() == Appearance.Auto)
+        if type(Window.setAppearance) == 'function' then
+            for _, value in ipairs({Appearance.Dark, Appearance.Light, Appearance.Auto}) do
+                noValues(window:setAppearance(value))
+                assert(window:getAppearance() == value)
+            end
+        end
+        return true
+    end},
     {'Mat3/Mat4.set preserve fractions; tryInvert returns bool, Mat4', function()
         local a, b = Mat3(), Mat4()
         noValues(a:set(0, 1, 0.25))
@@ -56,8 +69,12 @@ return {
         noValues(cam:setOrtho(true))
         assert(cam:getOrtho())
         assert(cam:getOrbitButton() == 0 and cam:getPanButton() == 2)
+        assert(cam:getOrbitMouseButton() == MouseButton.Left and cam:getPanMouseButton() == MouseButton.Middle)
+        assert(rawequal(cam:setOrbitButton(0):setPanButton(2), cam))
+        assert(rawequal(cam:setOrbitButton(MouseButton.Right):setPanButton(MouseButton.Left), cam))
+        assert(cam:getOrbitMouseButton() == MouseButton.Right and cam:getPanMouseButton() == MouseButton.Left)
         assert(cam:getDragModifier() == EasyCamModifier.None)
-        local chained = cam:setOrbitButton(1):setPanButton(0):setDragModifier(EasyCamModifier.Shift)
+        local chained = cam:setOrbitMouseButton(MouseButton.Right):setPanMouseButton(MouseButton.Left):setDragModifier(EasyCamModifier.Shift)
         assert(chained:getOrbitButton() == 1 and cam:getOrbitButton() == 1)
         assert(cam:getPanButton() == 0 and cam:getDragModifier() == EasyCamModifier.Shift)
         return true
@@ -140,8 +157,10 @@ return {
     end},
     {'EasyCam fluent methods return the owning Lua self through GC', function()
         for _, control in ipairs({
-            {'setOrbitButton', 'getOrbitButton', 1},
-            {'setPanButton', 'getPanButton', 0},
+            {'setOrbitMouseButton', 'getOrbitMouseButton', MouseButton.Right},
+            {'setPanMouseButton', 'getPanMouseButton', MouseButton.Left},
+            {'setOrbitButton', 'getOrbitMouseButton', MouseButton.Right},
+            {'setPanButton', 'getPanMouseButton', MouseButton.Left},
             {'setDragModifier', 'getDragModifier', EasyCamModifier.Shift}
         }) do
             local weak = setmetatable({}, {__mode = 'v'})
@@ -158,7 +177,7 @@ return {
             collectTwice()
             assert(weak.cam == nil)
         end
-        local cam = EasyCam():setOrbitButton(1):setPanButton(0):setDragModifier(EasyCamModifier.Shift)
+        local cam = EasyCam():setOrbitMouseButton(MouseButton.Right):setPanMouseButton(MouseButton.Left):setDragModifier(EasyCamModifier.Shift)
         collectTwice()
         assert(cam:getOrbitButton() == 1 and cam:getPanButton() == 0)
         assert(cam:getDragModifier() == EasyCamModifier.Shift)
@@ -247,6 +266,16 @@ return {
         local shader = Shader()
         noValues(shader:drawVertices(3))
         noValues(shader:drawVertices(3, 2))
+        assert(not shader:isLoaded())
+        return true
+    end},
+    {'Shader and FullscreenShader accept a Texture and return no values', function()
+        local shader = Shader()
+        local texture = Texture()
+        noValues(shader:setTexture(0, texture))
+        local fullscreen = FullscreenShader()
+        noValues(fullscreen:setTexture(0, texture))
+        assert(not fullscreen:isLoaded())
         assert(not shader:isLoaded())
         return true
     end},

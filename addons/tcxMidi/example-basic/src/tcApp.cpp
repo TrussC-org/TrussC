@@ -1,3 +1,7 @@
+// =============================================================================
+// example-basic - Send MIDI notes and view incoming messages and port connection status.
+// =============================================================================
+
 #include "TrussC.h"
 #include "tcApp.h"
 
@@ -7,9 +11,9 @@ void tcApp::setup() {
 
 void tcApp::startMidi() {
     // Show what's connected.
-    for (auto& d : MidiIn::listDevices())
+    for (auto& d : tcx::midi::MidiIn::listDevices())
         logNotice("midi") << "in  [" << d.getPortNumber() << "] " << d.getName();
-    for (auto& d : MidiOut::listDevices())
+    for (auto& d : tcx::midi::MidiOut::listDevices())
         logNotice("midi") << "out [" << d.getPortNumber() << "] " << d.getName();
 
     // Open the first available input and output ports.
@@ -54,11 +58,11 @@ void tcApp::reconnect() {
 
 void tcApp::update() {
     // Open ports once the backend is ready (immediate on native, async on web).
-    if (!started_ && midiReady()) { started_ = true; startMidi(); }
+    if (!started_ && tcx::midi::midiReady()) { started_ = true; startMidi(); }
     if (started_) reconnect();
 
     // Drain incoming messages (polling API - runs on the main thread).
-    MidiMessage m;
+    tcx::midi::Message m;
     while (midiIn_.getNextMessage(m)) {
         history_.push_back(m.toString());
         while (history_.size() > MAX_LINES) history_.pop_front();

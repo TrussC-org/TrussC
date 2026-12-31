@@ -2,6 +2,7 @@
 // as production RenderTarget::fontAtlasUploads, without requiring sg_alloc_view.
 namespace trussc::internal {
 struct FontAtlasCompactionTestAccess {
+    static float baseline(const GlyphBatch& batch, size_t index) { return batch.placements_.at(index).placed.baselineY; }
     static size_t placementCount(const GlyphBatch& batch) { return batch.placements_.size(); }
     static size_t placementCapacity(const GlyphBatch& batch) { return batch.placements_.capacity(); }
     static void seedMixed(FontAtlasManager& manager, int side = 30, bool mainLayout = false) {

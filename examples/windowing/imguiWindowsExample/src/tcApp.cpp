@@ -9,7 +9,7 @@
 
 void tcApp::setup() {
     mcp::setToolLevel(mcp::ToolLevel::Control);   // AI-drivable (mouse/key injection)
-    imgui::imguiSetup();   // main window's imgui
+    imgui::setup();   // main window's imgui
 
     // Open the second window immediately — it runs its own App + imgui.
     WindowSettings ws;
@@ -26,7 +26,7 @@ void tcApp::update() {}
 void tcApp::draw() {
     clear(0.06f, 0.10f, 0.12f);
 
-    imgui::imguiBegin();
+    imgui::begin();
     ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_FirstUseEver);
     ImGui::Begin("Main window panel");
     ImGui::Text("This panel lives in the MAIN window.");
@@ -46,7 +46,7 @@ void tcApp::draw() {
         }
     }
     ImGui::End();
-    imgui::imguiEnd();
+    imgui::end();
 
     setColor(Color::fromHSB(mainHue_, 0.7f, 1.0f));
     drawCircle(getWidth() * 0.5f, getHeight() * 0.65f, 70);

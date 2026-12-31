@@ -1,5 +1,5 @@
 // =============================================================================
-// clipboardExample - Copy text and receive platform paste events.
+// clipboardExample - Copy preset text and view clipboard contents and clipboardPasted events.
 //
 // Use Cmd/Ctrl+V to receive clipboardPasted, including browser paste where
 // on-demand clipboard reads are restricted.

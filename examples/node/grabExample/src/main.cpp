@@ -1,14 +1,9 @@
 #include "tcApp.h"
 
-int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
-
+int main() {
     WindowSettings settings;
-    settings.title = "grabExample";
-    settings.setSize(650, 480);
+    settings.setSize(960, 600);
+    settings.setTitle("grabExample - TrussC");
 
-    TC_RUN_APP(tcApp, settings);
-
-    return 0;
+    return TC_RUN_APP(tcApp, settings);
 }

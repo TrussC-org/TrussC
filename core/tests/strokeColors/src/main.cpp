@@ -161,11 +161,26 @@ void cpuTests() {
                 std::all_of(actual.begin(), actual.end(), [](const Color& c) { return sameColor(c, uniform); }));
         }
     }
+    const StrokeCap caps[] = {StrokeCap::Butt, StrokeCap::Round, StrokeCap::Square};
+    const StrokeJoin joins[] = {StrokeJoin::Miter, StrokeJoin::Round, StrokeJoin::Bevel};
+    for (int cap = 0; cap < 3; ++cap) {
+        for (int join = 0; join < 3; ++join) {
+            StrokeMesh shared(path), legacy(path);
+            check("shared enum setters support chaining",
+                &shared.setWidth(12).setCapType(caps[cap]).setJoinType(joins[join]) == &shared);
+            legacy.setWidth(12).setCapType(static_cast<StrokeMesh::CapType>(cap))
+                .setJoinType(static_cast<StrokeMesh::JoinType>(join));
+            shared.update(); legacy.update();
+            check("shared enums preserve legacy mesh geometry",
+                shared.getMesh().getVertices() == legacy.getMesh().getVertices() &&
+                shared.getMesh().getIndices() == legacy.getMesh().getIndices());
+        }
+    }
     path.addVertex(200, 100);
     StrokeMesh reset(path), expected(path);
-    reset.setWidth(12).setCapType(StrokeMesh::CAP_ROUND).setJoinType(StrokeMesh::JOIN_ROUND);
+    reset.setWidth(12).setCapType(StrokeCap::Round).setJoinType(StrokeJoin::Round);
     reset.update();
-    reset.setCapType(StrokeMesh::CAP_SQUARE).setJoinType(StrokeMesh::JOIN_BEVEL); reset.update();
+    reset.setCapType(StrokeCap::Square).setJoinType(StrokeJoin::Bevel); reset.update();
     expected.setWidth(12).setCapType(StrokeMesh::CAP_SQUARE).setJoinType(StrokeMesh::JOIN_BEVEL);
     expected.update();
     check("direct setters replace the whole stroke after update",

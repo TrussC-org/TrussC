@@ -9,7 +9,7 @@
 // Displays:
 //   - Platform (compile-time OS detection)
 //   - GraphicsBackend (runtime sokol_gfx backend query)
-//   - BuildInfo (timestamps injected by trussc_app() at CMake configure time)
+//   - BuildInfo (timestamps recorded by trussc_app() at build time)
 //
 // Handy for verifying behavior across macOS / Windows / Linux / iOS / Android /
 // Web (WebGL2 / WebGPU).
@@ -113,5 +113,5 @@ void tcApp::mouseMoved(const MouseMoveEventArgs& e) {}
 void tcApp::mouseDragged(const MouseDragEventArgs& e) {}
 void tcApp::mouseScrolled(const ScrollEventArgs& e) {}
 void tcApp::windowResized(int width, int height) {}
-void tcApp::filesDropped(const vector<string>& files) {}
+void tcApp::filesDropped(const vector<fs::path>& files) {}
 void tcApp::exit() {}

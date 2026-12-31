@@ -24,7 +24,7 @@
 
 namespace tcx::midi {
 
-using namespace tc;
+using namespace trussc;
 
 inline libremidi::API platformMidiApi() {
 #if defined(__EMSCRIPTEN__)
@@ -42,13 +42,13 @@ inline libremidi::observer_configuration baseObserverConfiguration() {
 }
 
 // macOS / iOS: keeps one CoreMIDI client alive for the whole process (#415).
-// MidiIn / MidiOut / PortWatch each create a CoreMIDI client only while they
+// midi::MidiIn / midi::MidiOut / PortWatch each create a CoreMIDI client only while they
 // are open. Once the last one is closed (for example after an unplug) the
 // process has no client, and CoreMIDI then stops refreshing this process's
 // endpoint list: a replugged port is never listed again. One observer with
 // no-op callbacks (the CoreMIDI observer creates its client in finish_init(),
 // see LIBREMIDI_TRUSSC_MODIFICATIONS.md) keeps a client, so the list stays
-// live. It is created on first use, on the calling thread (MidiIn / MidiOut
+// live. It is created on first use, on the calling thread (midi::MidiIn / midi::MidiOut
 // are used on the main thread, whose run loop then gets the notifications),
 // and is deliberately never destroyed: destroying it at exit would race the
 // CoreMIDI notification thread. No other platform needs this.
@@ -68,13 +68,13 @@ inline void keepMidiClientAlive() {
 }
 
 // Every enumeration builds its observer from this, so every listing,
-// MidiIn / MidiOut open-by-index/name and PortWatch keeps the client alive.
+// midi::MidiIn / midi::MidiOut open-by-index/name and PortWatch keeps the client alive.
 inline libremidi::observer_configuration midiObserverConfiguration() {
     keepMidiClientAlive();
     return baseObserverConfiguration();
 }
 
-// Tells MidiIn / MidiOut that some port of one direction was removed. It does
+// Tells midi::MidiIn / midi::MidiOut that some port of one direction was removed. It does
 // not say which: the owner looks at the port list again, so it does not depend
 // on what a backend can still read from a port that is already gone. The
 // callback runs on the main thread at the next host turn (never inside the

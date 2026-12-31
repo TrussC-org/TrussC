@@ -146,6 +146,12 @@ public:
         return *this;
     }
 
+    // Borrowed observers expire on destruction or a move from this object.
+    TC_LUA_SKIP std::shared_ptr<void> lifetimeToken() const {
+        if (!aliveToken_) aliveToken_ = std::make_shared<char>();
+        return aliveToken_;
+    }
+
     // === Allocation/Deallocation ===
 
     // Allocate empty texture (channel-based, backward compatible)
@@ -270,7 +276,7 @@ public:
             std::memcpy(cubemapStaging_.get() + face * faceSize, faces[face], faceSize);
         }
         const sg_range data = {cubemapStaging_.get(), total};
-        internal::uploadImageData(image_, data);
+        internal::uploadImageData(image_, data, 0, &uploadState_);
     }
 
     // Get (and lazily create) an attachment view targeting one (face, mip) of
@@ -351,10 +357,11 @@ public:
     }
 
 private:
+    mutable std::shared_ptr<void> aliveToken_;
     friend class Image;
     // Only file/memory image loads use this non-throwing mip path. The owned
     // blob and temporary level unwind before a failed load is reported.
-    bool allocateImageLoad(const Pixels& pixels, bool mipmaps);
+    bool allocateImageLoad(const Pixels& pixels, TextureUsage usage, bool mipmaps);
 
     void allocatePixels(const Pixels& pixels, TextureUsage usage, bool mipmaps,
                         const sg_range* imageLoadMips);
@@ -375,23 +382,7 @@ public:
 
     // === Data update (except Immutable and Storage) ===
 
-    void loadData(const Pixels& pixels) {
-        if (!sg_isvalid()) return;
-        if (mipmapped_ && allocated_ && usage_ != TextureUsage::Immutable) {
-            if (pixels.getWidth() != width_ || pixels.getHeight() != height_ || pixels.getChannels() != channels_) return;
-            // Suspend once for the chain, including a lazy CPU recording.
-            const bool resume = internal::suspendForImageUpload();
-            Pixels current = pixels.clone();
-            for (int level = 0; level < numMipLevels_; ++level) {
-                if (level) current.halve();
-                const sg_range mip = {current.getDataVoid(), current.getTotalBytes()};
-                internal::uploadImageData(image_, mip, level);
-            }
-            if (resume) internal::ensureCurrentPass();
-            return;
-        }
-        loadData(pixels.getDataVoid(), pixels.getWidth(), pixels.getHeight(), pixels.getChannels());
-    }
+    void loadData(const Pixels& pixels);
 
     // Upload pixel data to texture
     void loadData(const void* data, int width, int height, int channels) {
@@ -401,7 +392,7 @@ public:
 
         const size_t dataSize = (size_t)width * height * computeBytesPerPixel();
         const sg_range pixels = {data, dataSize};
-        internal::uploadImageData(image_, pixels);
+        internal::uploadImageData(image_, pixels, 0, &uploadState_);
     }
 
     // Backward-compatible U8 overload
@@ -549,6 +540,7 @@ private:
 
     // Only Fbo may immediately discard textures it has never published.
     void clearResources_(bool deferred) noexcept {
+        uploadState_ = {};
         cubemapStaging_.reset();
         cubemapStagingSize_ = 0;
         if (retirement_) {
@@ -585,6 +577,7 @@ private:
         if (!retirement_) retirement_.reset(new (std::nothrow) internal::TextureRetirement);
         return bool(retirement_);
     }
+    internal::TransientUploadState uploadState_;
     sg_image image_ = {};
     sg_view view_ = {};              // Texture view (for sampling)
     sg_view attachmentView_ = {};    // Attachment view (for RenderTarget)
@@ -773,14 +766,23 @@ private:
         createSampler();
     }
 
+    // Keep the custom shader quad out of the ordinary draw path.
+    void drawShaderQuad_(float x, float y, float w, float h,
+                         float u0, float v0, float u1, float v1) const;
+
     void drawInternal(float x, float y, float w, float h,
                       float u0, float v0, float u1, float v1) const {
+        auto& window = internal::currentWindowContext();
+        if (!window.shaderStack.empty() && internal::isShaderActive()) {
+            drawShaderQuad_(x, y, w, h, u0, v0, u1, v1);
+            return;
+        }
         // Blend pipeline for the active target. An explicit non-Alpha blend mode
         // set via setBlendMode() takes priority — texture draws (including
         // Fbo::draw) must honor it, e.g. compositing an Fbo with Subtract.
-        // Under the default Alpha mode, behavior is preserved: premultiplied
-        // sources use the premult pipeline on every destination.
-        BlendMode blend = internal::currentWindowContext().currentTarget->currentBlendMode;
+        // Under the default Alpha mode, premultiplied sources use the
+        // premult pipeline on every destination.
+        BlendMode blend = window.currentTarget->currentBlendMode;
         if (blend != BlendMode::Alpha) {
             internal::loadTemporaryPipeline(internal::active2D(blend));
 
@@ -794,6 +796,11 @@ private:
 
         // Draw with current color
         Color col = getColor();
+        if (blend == BlendMode::Alpha && premultipliedAlpha_) {
+            col.r *= col.a;
+            col.g *= col.a;
+            col.b *= col.a;
+        }
         sgl_begin_quads();
         sgl_c4f(col.r, col.g, col.b, col.a);
 
@@ -812,6 +819,9 @@ private:
     // used to live here has been folded into that single implementation.
 
     void moveFrom(Texture&& other) {
+        other.aliveToken_.reset();
+        uploadState_ = other.uploadState_;
+        other.uploadState_ = {};
         retirement_ = std::move(other.retirement_);
         image_ = other.image_;
         view_ = other.view_;

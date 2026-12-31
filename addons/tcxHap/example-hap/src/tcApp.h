@@ -13,9 +13,9 @@ public:
     void update() override;
     void draw() override;
     void keyPressed(int key) override;
-    void filesDropped(const vector<string>& files) override;
+    void filesDropped(const vector<fs::path>& files) override;
 
 private:
-    HapPlayer player_;
+    tcx::hap::Player player_;
     string statusText_ = "Drop a HAP-encoded .mov file to play";
 };

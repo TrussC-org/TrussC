@@ -4,40 +4,22 @@
 using namespace std;
 using namespace tc;
 
-// =============================================================================
-// tcApp - 3D Primitives Demo
-// Simple version based on oF's 3DPrimitivesExample
-// =============================================================================
-
 class tcApp : public App {
 public:
     void setup() override;
-    void update() override;
     void draw() override;
     void keyPressed(int key) override;
 
 private:
-    // Primitive meshes
-    Mesh plane;
-    Mesh box;
-    Mesh sphere;
-    Mesh icoSphere;
-    Mesh cylinder;
-    Mesh cone;
+    void makeShapes();
 
-    // Drawing mode
-    bool bFill = true;
-    bool bWireframe = true;
-    bool bLighting = true;
+    static const int kShapes = 8;
+    Mesh shapes[kShapes];
+    Material materials[kShapes];
 
-    // Resolution mode (1-4)
-    int resolution = 2;
+    EasyCam cam;
+    Light keyLight, fillLight;
 
-    // Lighting
-    Light light_;
-    Material materials_[6];
-    Environment env_;
-
-    // Rebuild primitives
-    void rebuildPrimitives();
+    int detail = 2;            // 1 (coarse) to 4 (fine)
+    bool wireframe = true;
 };

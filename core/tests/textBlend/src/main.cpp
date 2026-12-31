@@ -9,21 +9,6 @@
 #include <vector>
 #include <cstdlib>
 #include <fstream>
-#if defined(SOKOL_GLCORE)
-#if defined(__APPLE__)
-#include <OpenGL/gl3.h>
-#else
-#define GL_GLEXT_PROTOTYPES
-#include <GL/gl.h>
-#include <GL/glext.h>
-#endif
-#elif defined(SOKOL_GLES3)
-#if defined(__APPLE__)
-#include <OpenGLES/ES3/gl.h>
-#else
-#include <GLES3/gl3.h>
-#endif
-#endif
 using namespace tc;
 namespace {
 int failures = 0;
@@ -74,33 +59,10 @@ Color expected(int index, float coverage) {
         (index == 1 || index == 2) ? alpha+destination.a : alpha+destination.a*(1-alpha);
     return Color(rgb[0], rgb[1], rgb[2], a);
 }
-bool approxEq(Color actual, Color wanted, bool compareAlpha) {
+bool approxEq(Color actual, Color wanted) {
     return std::abs(actual.r-wanted.r) < 0.012f && std::abs(actual.g-wanted.g) < 0.012f &&
-        std::abs(actual.b-wanted.b) < 0.012f && (!compareAlpha || std::abs(actual.a-wanted.a) < 0.012f);
+        std::abs(actual.b-wanted.b) < 0.012f && std::abs(actual.a-wanted.a) < 0.012f;
 }
-#if !defined(__EMSCRIPTEN__)
-// Match customBlend: query the actual visual, not its nominal RGBA8 format.
-bool swapchainAlpha() {
-    int bits = 0;
-    const auto format = internal::currentTarget().colorFormat;
-    if (format == SG_PIXELFORMAT_RGBA8 || format == SG_PIXELFORMAT_BGRA8) bits = 8;
-#if defined(SOKOL_GLCORE) || defined(SOKOL_GLES3)
-    GLint previous = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-#if defined(SOKOL_GLES3)
-    const GLenum attachment = GL_BACK;
-#else
-    const GLenum attachment = GL_BACK_LEFT;
-#endif
-    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, attachment,
-        GL_FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE, &bits);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
-#endif
-    std::printf("SWAPCHAIN alpha_bits=%d; compare alpha=%d\n", bits, bits >= 8);
-    return bits >= 8;
-}
-#endif
 class TextBlendApp : public App {
     Font font_;
     GlyphBatch glyphs_, maskGlyphs_;
@@ -118,7 +80,7 @@ class TextBlendApp : public App {
         }
     }
     template<class ReadPixel>
-    void pixels(ReadPixel readPixel, bool compareAlpha, bool normalized) {
+    void pixels(ReadPixel readPixel, bool normalized, bool opaqueCapture = false) {
         for (int index = 0; index < 9; ++index) for (int row = 0; row < 2; ++row) {
             bool matches = true;
             int fractional = 0, transparent = 0, ink = 0;
@@ -131,11 +93,14 @@ class TextBlendApp : public App {
                     wanted.g = std::clamp(wanted.g, 0.f, 1.f);
                     wanted.b = std::clamp(wanted.b, 0.f, 1.f);
                 }
+                // Opaque window captures export alpha=1; Fbo paths retain
+                // attachment alpha for the full blend-equation check (#1746).
+                if (opaqueCapture) wanted.a = 1;
                 const auto actual = readPixel(x+index*cell, y+row*cell);
-                if (matches && !approxEq(actual, wanted, compareAlpha))
+                if (matches && !approxEq(actual, wanted))
                     std::printf("PIXEL %d,%d actual=%g,%g,%g,%g expected=%g,%g,%g,%g\n",
                         x, y, actual.r, actual.g, actual.b, actual.a, wanted.r, wanted.g, wanted.b, wanted.a);
-                matches &= approxEq(actual, wanted, compareAlpha);
+                matches &= approxEq(actual, wanted);
                 fractional += mask.a > 0 && mask.a < 1;
                 ink += mask.a > 0;
                 transparent += mask.r > 0.5f && mask.a == 0;
@@ -171,7 +136,7 @@ class TextBlendApp : public App {
             if (!alphaOnly) pixels([&](int x, int y) {
                 const auto i = (y*width+x)*4;
                 return Color(data[i], data[i+1], data[i+2], data[i+3]);
-            }, true, format == TextureFormat::RGBA8);
+            }, format == TextureFormat::RGBA8);
             if (!alphaOnly) {
                 target.begin(destination.r, destination.g, destination.b, destination.a);
                 setupScreenOrtho();
@@ -245,7 +210,7 @@ public:
 #if !defined(__EMSCRIPTEN__)
             Pixels screen;
             check("swapchain readback", grabScreen(screen));
-            if (screen.isAllocated()) pixels([&](int x, int y) { return screen.getColor(x, y); }, swapchainAlpha(), true);
+            if (screen.isAllocated()) pixels([&](int x, int y) { return screen.getColor(x, y); }, true, true);
 #endif
             counters();
         }

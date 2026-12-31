@@ -34,6 +34,7 @@ const PRIM = new Set([
 // An arg is bindable unless it's a raw pointer, a C array, or a non-const
 // reference to a primitive (a real out-param). (shared_ptr<T> isn't isPointer.)
 function argBindable(a) {
+    if (/\bstd::span\s*</.test(a.type)) return false; // non-owning C++ buffers have no Lua representation
     if (a.isArray) return false;
     if (a.isPointer) return false;
     // An rvalue ref is a move-in param. Lua has no move semantics, and sol2
@@ -87,7 +88,10 @@ function emit(e) {
     if (e.tparams && e.tparams.length) { skip.template++; return ''; }
     // `provider:"std"` symbols (sin/cos/min…) are std's, not trussc:: members —
     // call them qualified as std::. Everything else is a trussc:: free function.
-    const callName = e.provider === 'std' ? `std::${e.name}` : `trussc::${e.name}`;
+    // Keep Lua compatibility spellings without calling deprecated C++ wrappers.
+    const viewportAlias = { getWidth: 'getViewportWidth', getHeight: 'getViewportHeight', getSize: 'getViewportSize' };
+    const jsonCompat = e.name === 'saveJson';
+    const callName = e.provider === 'std' ? `std::${e.name}` : `trussc::${(jsonCompat ? 'saveJsonFile' : viewportAlias[e.name]) || e.name}`;
     const lambdas = [];
     for (const sig of (e.signatures || [])) {
         if (sig.lua_skip) continue;               // TC_LUA_SKIP on this overload only
@@ -98,7 +102,11 @@ function emit(e) {
         if (!vs) continue;                        // unbindable arg in this overload
         const refRet = /&\s*$/.test(sig.ret || '');   // preserve reference (non-copyable) returns
         for (const v of vs) {
-            const body = `return ${callName}(${v.call});`;
+            // Preserve Lua's data-first compatibility call with the new C++ writer.
+            const args = v.call.split(', ');
+            if (jsonCompat) [args[0], args[1]] = [args[1], args[0]];
+            const callArgs = args.join(', ');
+            const body = `return ${callName}(${callArgs});`;
             lambdas.push(refRet
                 ? `[](${v.decl}) -> decltype(auto) { ${body} }`
                 : `[](${v.decl}) { ${body} }`);
@@ -146,7 +154,7 @@ using namespace std;
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #endif
 
-void tcxLua::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
+void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::state>& lua) {
 ${body}}
 
 #ifdef _MSC_VER

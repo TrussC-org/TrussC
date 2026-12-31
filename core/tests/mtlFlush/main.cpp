@@ -5,6 +5,7 @@
 #include "sokol_log.h"
 #include "util/sokol_gl_tc.h"
 #include <cstdio>
+#include <initializer_list>
 
 namespace {
 int failures = 0;
@@ -14,6 +15,50 @@ void check(const char* name, bool ok) {
     if (!ok) ++failures;
 }
 void onCommit(void*) { ++commits; }
+#if defined(SOKOL_METAL)
+void transientFrameLifecycle(sg_desc desc) {
+    // Exercise both command-buffer ownership settings without a window.
+    for (bool retained : {false, true}) {
+        desc.metal.use_command_buffer_with_retained_references = retained;
+        sg_setup(&desc);
+        const uint32_t pixel = 0xFF336699;
+        sg_buffer_desc bufferDesc = {};
+        bufferDesc.size = sizeof(pixel);
+        bufferDesc.usage.write_transient = true;
+        const sg_buffer buffer = sg_make_buffer(&bufferDesc);
+        sg_image_desc imageDesc = {};
+        imageDesc.width = imageDesc.height = 1;
+        imageDesc.pixel_format = SG_PIXELFORMAT_RGBA8;
+        imageDesc.usage.write_transient = true;
+        const sg_image image = sg_make_image(&imageDesc);
+        check("transient resources created", sg_query_buffer_state(buffer) == SG_RESOURCESTATE_VALID
+            && sg_query_image_state(image) == SG_RESOURCESTATE_VALID);
+        sg_write_buffer_desc bufferWrite = {};
+        bufferWrite.src.data = {&pixel, sizeof(pixel)};
+        bufferWrite.dst.buffer = buffer;
+        sg_write_image_desc imageWrite = {};
+        imageWrite.src.data = {&pixel, sizeof(pixel)};
+        imageWrite.dst.image = image;
+        sg_write_buffer_transient(&bufferWrite);
+        check("buffer-only write acquires a command buffer", _sg.mtl.cmd_buffer != nil);
+        sg_commit();
+        sg_write_image_transient(&imageWrite);
+        check("image-only write acquires a command buffer", _sg.mtl.cmd_buffer != nil);
+        sg_commit();
+        for (int frame = 0; frame < SG_NUM_INFLIGHT_FRAMES * 2; ++frame) {
+            const uint32_t frameIndex = _sg.frame_index;
+            sg_commit();
+            check("empty frame commits and advances once", _sg.mtl.cmd_buffer == nil
+                && _sg.frame_index == frameIndex + 1);
+        }
+        sg_write_buffer_transient(&bufferWrite);
+        id<MTLCommandBuffer> pending = _sg.mtl.cmd_buffer;
+        sg_shutdown(); // Must submit pending work before waiting for its permit.
+        check("shutdown completes an uncommitted transient write", pending != nil
+            && pending.status == MTLCommandBufferStatusCompleted);
+    }
+}
+#endif
 void triangle() {
     sgl_begin_triangles();
     sgl_v2f(-1, -1); sgl_v2f(1, -1); sgl_v2f(0, 1);
@@ -94,6 +139,7 @@ int main() {
     sgl_shutdown();
     sg_shutdown();
 #if defined(SOKOL_METAL)
+    transientFrameLifecycle(desc);
     }
 #endif
     return failures ? 1 : 0;

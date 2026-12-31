@@ -1,3 +1,7 @@
+// =============================================================================
+// example-inputReplay - Draw fading mouse trails and click markers, then record and replay them with the inputreplay::Toolbar.
+// =============================================================================
+
 #include "tcApp.h"
 
 // How long (seconds) the trail and the click marks stay visible.
@@ -23,13 +27,13 @@ void tcApp::mouseMoved(Vec2 pos) {
     trail.push_back({pos, getElapsedTimef()});
 }
 
-void tcApp::mouseDragged(Vec2 pos, int button) {
-    trail.push_back({pos, getElapsedTimef()});
+void tcApp::mouseDragged(const MouseDragEventArgs& e) {
+    trail.push_back({e.pos, getElapsedTimef()});
 }
 
-void tcApp::mousePressed(Vec2 pos, int button) {
+void tcApp::mousePressed(const MouseEventArgs& e) {
     if (replay->isPointerOver()) return;   // the click is for the toolbar
-    clicks.push_back({pos, getElapsedTimef()});
+    clicks.push_back({e.pos, getElapsedTimef()});
 }
 
 void tcApp::draw() {

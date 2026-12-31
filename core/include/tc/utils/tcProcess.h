@@ -33,8 +33,8 @@
 // up and block the program. Lines end at "\n", "\r\n" or a lone "\r" (progress
 // bars that redraw one line count as one line per redraw); the terminator is
 // not part of the line. A line longer than 1 MiB is split.
-// The program's stdin is the null device. The environment is inherited, with
-// no per-child override. Windows output bytes are not converted from the
+// The program's stdin is the null device. The environment is inherited; Process
+// can store per-child overrides. Windows output bytes are not converted from the
 // child's code page.
 //
 // Exit codes: the program's exit status. On macOS/Linux a program ended by a
@@ -53,6 +53,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <map>
+#include <optional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -128,6 +131,20 @@ public:
     // that run on the worker thread (Deliver::Inline): that returns false.
     bool startAsync(const std::vector<std::string>& args, const fs::path& workingDir = {});
 
+    // Changes apply to every later startAsync(), including restarts, until
+    // changed or clearEnv(). The running child and parent are never modified.
+    // Names must be nonempty without '=' or NUL; values must not contain NUL.
+    // Invalid input logs an error and leaves the stored settings unchanged.
+    // Windows names are case-insensitive; names and values are UTF-8.
+    // args[0] lookup always uses the parent's PATH, even when PATH is overridden.
+    void setEnv(const std::string& name, const std::string& value);
+    void unsetEnv(const std::string& name);
+    void clearEnv();  // discard overrides/removals, inherit unchanged again
+
+    // OS pid, -1 before the first successful start. Retained after exit and
+    // failed starts. For logging/display only: the OS may reuse an exited pid.
+    std::int64_t getPid() const;
+
     // True from a successful startAsync() until the program has exited and its
     // remaining output has been dispatched (just before onExit fires).
     bool isRunning() const;
@@ -153,6 +170,8 @@ public:
 private:
     void joinWorker();
 
+    std::mutex environmentMutex_;  // independent of worker joins / callbacks
+    std::map<std::string, std::optional<std::string>> environmentChanges_;
     std::mutex mutex_;  // guards starting and joining the worker
     std::thread worker_;
     bool killOnDestroy_ = true;

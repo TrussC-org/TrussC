@@ -59,7 +59,7 @@ inline void endShape(bool close = false) {
 
     auto& verts = wctx.shapeVertices;
     size_t n = verts.size();
-    auto& ctx = getDefaultContext();
+    auto& ctx = ::trussc::internal::getDefaultContext();
     Color col = ctx.getColor();
     auto& writer = internal::getActiveWriter();
 
@@ -175,12 +175,12 @@ inline void endStroke(bool close = false);  // Forward declaration (implemented 
 inline void vertex(float x, float y, float z) {
     auto& wctx = internal::currentWindowContext();
     if (wctx.linesStarted) {
-        auto& ctx = getDefaultContext();
+        auto& ctx = ::trussc::internal::getDefaultContext();
         wctx.linesVertices.push_back({Vec3{x, y, z}, ctx.getColor()});
     } else if (wctx.shapeStarted) {
         wctx.shapeVertices.push_back(Vec3{x, y, z});
     } else if (wctx.strokeStarted) {
-        auto& ctx = getDefaultContext();
+        auto& ctx = ::trussc::internal::getDefaultContext();
         wctx.strokeVertices.push_back({
             Vec3{x, y, z},
             ctx.getColor(),
@@ -223,7 +223,7 @@ inline void appendArc(float cx, float cy, float radius,
     if (radius <= 0.0f) return;
     float span = angleEnd - angleBegin;
     if (span == 0.0f) return;
-    auto& ctx = getDefaultContext();
+    auto& ctx = ::trussc::internal::getDefaultContext();
     int segs = ctx.decideArcSegments(radius, std::abs(span));
     if (segs < 2) segs = 2;
     for (int i = 0; i <= segs; i++) {
@@ -250,7 +250,7 @@ inline void appendSuperellipse(float x, float y, float w, float h,
     if (h < 0) { y += h; h = -h; }
     float rx = w * 0.5f, ry = h * 0.5f;
     float cx = x + rx, cy = y + ry;
-    auto& ctx = getDefaultContext();
+    auto& ctx = ::trussc::internal::getDefaultContext();
     int segs = ctx.decideArcSegments(std::max(rx, ry), TAU);
     if (segs < 8) segs = 8;
     float expo = 2.0f / n;
@@ -283,7 +283,7 @@ struct CurveAppendCheckpoint {
 };
 inline void appendCatmullRomSegment_(const Vec3& p0, const Vec3& p1,
                                      const Vec3& p2, const Vec3& p3) {
-    const auto& ctx = getDefaultContext();
+    const auto& ctx = ::trussc::internal::getDefaultContext();
     Vec3 b1{p1.x + (p2.x - p0.x) / 6.0f,
             p1.y + (p2.y - p0.y) / 6.0f,
             p1.z + (p2.z - p0.z) / 6.0f};

@@ -11,22 +11,25 @@
 //      Guest (DLL) share a single instance during hot reload on Windows.
 //      `inline` functions with static locals create per-module instances
 //      under MSVC's per-DLL symbol namespace — splitting events(),
-//      getDefaultContext(), timers, the logger, etc. between modules
+//      ::trussc::internal::getDefaultContext(), timers, the logger, etc. between modules
 //      causes silent breakage (drawRectRounded white, tweens frozen, no
 //      logs in guest, ...). Moving the definition into this .cpp keeps
 //      one canonical instance shared via the host's exported symbols.
 //
 // When adding a new global singleton accessor, define it here (or in a
-// sibling .cpp) rather than inline in a header. tools/check_header_state.py
+// sibling .cpp) rather than inline in a header. .github/scripts/check_header_state.py
 // (run in CI) fails on new header-inline state; docs/architecture/README.md, "One
 // instance per process", has the rule and the reasons.
 // =============================================================================
 
 #include <TrussC.h>
+#include "tc/utils/tcThreadName.h"
+#include "tc/utils/internal/tcProfilerInternal.h"
 #include "impl/tcImageDecode.h"
 #include "tc/gpu/detail/tcTextureUploadStaging.h"
 #include "internal/tcBuildOutputCapture.h"
 #include "internal/tcHotReloadScan.h"
+#include "internal/tcAtexitState.h"
 #include "internal/tcPipelinePoolLog.h"
 #ifdef _WIN32
 #include <windows.h>
@@ -84,6 +87,23 @@
 
 namespace trussc {
 
+void Light::setProjectionTexture(const Texture* tex) {
+    projectionTexture_ = tex;
+    if (tex && tex->isAllocated() && tex->getWidth() > 0 && tex->getHeight() > 0) {
+        projectorAspect_ = static_cast<float>(tex->getWidth()) / tex->getHeight();
+    }
+}
+
+fs::path getWorkingDir() {
+    std::error_code ec;
+    fs::path path = fs::current_path(ec);
+    if (ec) {
+        logWarning("getWorkingDir") << "Cannot get current working directory: " << ec.message();
+        return {};
+    }
+    return path;
+}
+
 // Get data path for a filename
 // - If filename is absolute, return as-is (like oF)
 // - Otherwise, resolved relative to executable directory + dataPathRoot
@@ -125,6 +145,11 @@ thread_local bool shaderStreamBufferAllocation = false;
 
 // Constructed with the graphics device and emptied before sg_shutdown.
 std::unique_ptr<TextureUploadStaging> textureUploadStaging;
+#if defined(SOKOL_VULKAN)
+// Render-thread state, completed at the same boundary as sokol's uniform ring.
+bool uniformFrameOverflow = false;
+uint64_t uniformOverflowFrames = 0;
+#endif
 }
 
 sg_buffer growShaderStreamBuffer(size_t bytes, bool index) {
@@ -372,6 +397,8 @@ struct GraphicsPoolSizes {
 };
 GraphicsPoolSizes requestedGraphicsPools;
 GraphicsPoolSizes activeGraphicsPools;
+constexpr size_t defaultVulkanUploadSize = 64 * 1024 * 1024;
+size_t vulkanUploadSize = defaultVulkanUploadSize;
 // Non-pipeline pools keep their process-lifetime exhaustion gates.
 std::atomic<bool> poolExhaustionReported[5]{};
 internal::PipelinePoolLog pipelinePoolLog;
@@ -411,6 +438,7 @@ uint64_t pipelinePoolExhaustionEvents() noexcept {
 }
 void configureGraphicsPools(const WindowSettings& settings) {
     requestedGraphicsPools = {settings.resourcePoolSize, settings.shaderPoolSize, settings.pipelinePoolSize};
+    vulkanUploadSize = settings.vulkanUploadSize ? settings.vulkanUploadSize : defaultVulkanUploadSize;
 }
 sgl_desc_t sglSetupDescriptor() {
     sgl_desc_t desc = {};
@@ -444,6 +472,17 @@ void setup() {
     sg_desc sgdesc = {};
     sgdesc.environment = sglue_environment();
     sgdesc.logger.func = internal::sokolLog;
+#if defined(SOKOL_VULKAN)
+    // Bound (representation): sokol stores this byte count in a signed int.
+    if (vulkanUploadSize > static_cast<size_t>(INT_MAX)) {
+        logError("WindowSettings") << "setVulkanUploadSize exceeds INT_MAX; using " << INT_MAX << " bytes";
+        vulkanUploadSize = INT_MAX;
+    }
+    // Bound (Vulkan per-frame uploads): default 64 MiB per frame; with 2 frames in flight
+    // that reserves 128 MiB plus sokol's 4 MiB copy staging in host-visible memory for
+    // the app's lifetime (Vulkan only). setVulkanUploadSize changes the per-frame reserve.
+    sgdesc.vulkan.transient_staging_buffer_size = static_cast<int>(vulkanUploadSize);
+#endif
     // Fixed at sg_setup: slots hold CPU tables (~3.4 KB/shader, ~1.2 KB/pipeline).
     // Resolve the requested counts once for context setup and diagnostics.
     activeGraphicsPools = {
@@ -459,11 +498,20 @@ void setup() {
     sgdesc.sampler_pool_size = activeGraphicsPools.resources;
     // Per-frame uniform ring buffer (Metal/WebGPU/Vulkan; GL/D3D11 ignore it).
     // Metal and WebGPU grow on demand; the reserve skips initial growth.
-    // Start with 1 MiB of app-produced uniforms. Vulkan keeps its fixed reserve.
+    // Start with 1 MiB on Metal/WebGPU. Vulkan keeps its fixed reserve.
     if (internal::gpuUniformBufferReserve > 0) {
         sgdesc.uniform_buffer_size = internal::gpuUniformBufferReserve;
     }
-    #if defined(SOKOL_METAL) || defined(SOKOL_WGPU)
+    #if defined(SOKOL_VULKAN)
+    else {
+        // Bound (Vulkan per-frame uniforms): 64 MiB per frame; with 2 frames in flight
+        // that reserves 128 MiB of host-visible memory for the app's lifetime.
+        // Vulkan does not grow it (Metal/WebGPU do).
+        sgdesc.uniform_buffer_size = 64 * 1024 * 1024;
+    }
+    internal::uniformFrameOverflow = false;
+    internal::uniformOverflowFrames = 0;
+    #elif defined(SOKOL_METAL) || defined(SOKOL_WGPU)
     else {
         sgdesc.uniform_buffer_size = 1024 * 1024;
     }
@@ -559,6 +607,7 @@ void cleanup() {
             sg_destroy_view(fontAtlas.view);
             sg_destroy_image(fontAtlas.texture);
             fontAtlas.atlasInitialized = false;
+            fontAtlas.uploadState = {};
             fontAtlas.rows = 0;
         }
         fontAtlas.initialized = false;
@@ -701,6 +750,14 @@ void recordSwapchainClearQuad(float r, float g, float b, float a) {
     internal::restoreCurrentPipeline();
 }
 } // anonymous namespace
+
+namespace internal {
+void clearCameraViewport(const Color& color) {
+    // The scope installs its destination-relative viewport and scissor first.
+    // The erase pipeline writes depth=1 and ignores blending/stencil state.
+    recordSwapchainClearQuad(color.r * color.a, color.g * color.a, color.b * color.a, color.a);
+}
+} // namespace internal
 
 void clear(float r, float g, float b, float a /* = 1.0f */) {
     // Skip in headless mode (no graphics context)
@@ -851,7 +908,6 @@ void WindowContext::teardownTargets() noexcept {
     swapchainTarget.resumable = true;
     shaderScopeTargets.clear();
     shaderStack.clear();
-    pendingScreenshotPaths.clear();
     currentTarget = &swapchainTarget;
     if (sg_isvalid() && swapchainTarget.resources().context.id) {
         sgl_tc_context_complete(swapchainTarget.resources().context);
@@ -904,6 +960,12 @@ void RenderTarget::beginPass(TargetPassStart reason) {
     auto& window = currentWindowContext();
     assert(window.currentTarget == this && !inPass);
     if (passKind == TargetPassKind::Swapchain && !admitRootSwapchainPass()) return;
+#if TC_PROFILER
+    // Drivers may throttle at acquire or sg_begin_pass, whichever opens the buffer.
+    std::optional<ProfileScope> profile;
+    if (passKind == TargetPassKind::Swapchain)
+        profile.emplace(profileAppOwner(), ProfilePhase::Present);
+#endif
     if (frameEpoch != window.renderEpoch) {
         frameEpoch = window.renderEpoch;
         passStartedThisFrame = false;
@@ -1025,10 +1087,29 @@ void RenderTarget::flushLayers() {
     for (auto& page : fontAtlasUploads) FontAtlasManager::publishAtlas(*page);
     prepareDeferredShaderDraws(deferredShaderDraws);
     bool appliedScissor = false;
+    size_t shaderIndex = 0;
     size_t pbrIndex = 0;
+    size_t pointIndex = 0;
+    const DeferredPbrDraw* previousPbr = nullptr;
+    // A rewind or reordered recording makes command counts unsuitable for
+    // proving adjacency. Overflow also disables the optimization for this flush.
+    bool orderedPbr = !overflow && sgl_get_context().id == resources().context.id;
+    int lastCount = -1;
+    int lastLayer = -1;
+    const int commandCount = orderedPbr ? sgl_num_commands() : -1;
+    for (const auto& draw : deferredPbrDraws) {
+        if (draw.sglCommandCount < lastCount || draw.sglCommandCount < 0 ||
+            draw.sglCommandCount > commandCount || draw.layerId <= lastLayer ||
+            draw.layerId > sglLayerNext) orderedPbr = false;
+        lastCount = draw.sglCommandCount;
+        lastLayer = draw.layerId;
+    }
     for (int64_t layer = 0; layer <= sglLayerNext; ++layer) {
         if (!overflow) sgl_context_draw_layer(resources().context, (int)layer);
-        for (auto& draw : deferredShaderDraws) {
+        // Shader and point draws are also appended in non-decreasing layer order.
+        while (shaderIndex < deferredShaderDraws.size() && deferredShaderDraws[shaderIndex].layerId <= layer) {
+            const auto& draw = deferredShaderDraws[shaderIndex++];
+            // Unscoped raw screen submissions can precede layer zero.
             if (draw.layerId != layer) continue;
             if (draw.scissor) {
                 const auto& clip = *draw.scissor;
@@ -1036,14 +1117,23 @@ void RenderTarget::flushLayers() {
                 appliedScissor = true;
             }
             executeDeferredShaderDraw(draw);
+            previousPbr = nullptr;
         }
         // PBR draws are appended in layer order; consume each recording once.
         while (pbrIndex < deferredPbrDraws.size() && deferredPbrDraws[pbrIndex].layerId == layer) {
-            getPbrPipeline().executePbrDraw(deferredPbrDraws[pbrIndex].cmd);
+            const auto& draw = deferredPbrDraws[pbrIndex];
+            const bool consecutive = orderedPbr && previousPbr &&
+                previousPbr->sglCommandCount == draw.sglCommandCount;
+            getPbrPipeline().executePbrDraw(draw.cmd, consecutive ? &previousPbr->cmd : nullptr);
+            previousPbr = &draw;
             ++pbrIndex;
         }
-        for (auto& draw : deferredPointDraws)
-            if (draw.layerId == layer) executePointDraw(draw.cmd);
+        while (pointIndex < deferredPointDraws.size() && deferredPointDraws[pointIndex].layerId == layer) {
+            const auto& draw = deferredPointDraws[pointIndex];
+            executePointDraw(draw.cmd);
+            previousPbr = nullptr;
+            ++pointIndex;
+        }
     }
     fontAtlasUploads.clear();
     deferredShaderDraws.clear();
@@ -1232,6 +1322,7 @@ void RenderTarget::restartClear(float r, float g, float b, float a) {
     }
 }
 
+TargetPassScope::TargetPassScope(RenderTarget& target, uint64_t token) : target_(&target), token_(token) {}
 TargetPassScope::TargetPassScope(RenderTarget& target) : target_(&target), token_(pushTarget(target)) {}
 TargetPassScope::TargetPassScope(const sg_pass& pass, int width, int height,
                                 sg_pixel_format format, int samples, bool depth) : target_(&owned_) {
@@ -1288,6 +1379,9 @@ void reportSglStackErrors(sgl_error_t err, bool inFbo) {
 } // namespace internal
 
 void internal::endGpuFrame() {
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     sgl_error_t err = sgl_error();
     internal::reportSglStackErrors(err, false);
     auto& window = internal::currentWindowContext();
@@ -1300,6 +1394,15 @@ void internal::endGpuFrame() {
         window.sglOverflowReported = false;
     }
 
+#if defined(SOKOL_VULKAN)
+    if (uniformFrameOverflow) {
+        ++uniformOverflowFrames;
+    } else if (uniformOverflowFrames) {
+        logNotice("Vulkan") << "uniform buffer recovered after " << uniformOverflowFrames << " overflowing frames";
+        uniformOverflowFrames = 0;
+    }
+    uniformFrameOverflow = false;
+#endif
     sg_commit();
     if (internal::textureUploadStaging)
         internal::textureUploadStaging->retireIdle(internal::deviceFrameCount());
@@ -1347,7 +1450,12 @@ void present() {
     if (!window.swapchainTarget.inPass)
         window.swapchainTarget.resumable = internal::currentWindowContext().coreEvents->onRender.listenerCount() != 0;
     if (!internal::ensureCurrentPass()) return;
-    window.swapchainTarget.flushLayers();
+    {
+#if TC_PROFILER
+        internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
+        window.swapchainTarget.flushLayers();
+    }
     internal::currentWindowContext().coreEvents->onRender.notify();
     if (window.targetStack.size() != 1) {
         logWarning("RenderTarget") << "onRender left unfinished target scopes";
@@ -1356,6 +1464,9 @@ void present() {
             internal::popTarget(*entry.target, entry.token);
         }
     }
+#if TC_PROFILER
+    internal::ProfileScope profile(internal::profileAppOwner(), ProfilePhase::Submit);
+#endif
     const bool closing = internal::currentWindowCloseRecorded();
     const bool hidden = window.hostWindow && !window.hostWindow->isVisible() && !window.drawWhileHidden;
     window.swapchainTarget.flushLayers();
@@ -1458,6 +1569,10 @@ RenderTarget* drawingApiTarget() {
 }
 CoreEvents& processCoreEvents() { return *nonWindowContext().coreEvents; }
 RenderContext& processRenderContext() { return *nonWindowContext().render; }
+AtexitState& atexitState() noexcept {
+    static AtexitState state;
+    return state;
+}
 void prepareRuntimeExit() {
     // Register after every host dependency so std::exit follows the same
     // App-before-backing ending while registries, services and logger are alive.
@@ -1475,6 +1590,10 @@ void prepareRuntimeExit() {
         (void)mcp::internal::getHttpThread(); // state/exit hook only; no thread or listener starts
 #endif
         if (std::atexit([] {
+            if (!runtimeEnding()) {
+                atexitState().ending = true;
+                sapp_tc_set_process_exiting(true);
+            }
             shutdownRuntime();
             endFrameworkLifetime();
         }) != 0) throw std::runtime_error("Unable to register Runtime ending");
@@ -1715,6 +1834,12 @@ void runMainUpdate(double fixedDelta,
     const bool previousCallback = wctx.inCallbackClock;
     const bool previousFixed = wctx.fixedStepUpdate;
     const auto previousTime = wctx.updateTime;
+#if TC_PROFILER
+    if ((!wctx.tickActive && !wctx.profileFrameBatch) || !wctx.profileFrameRecorded) {
+        recordProfileFrame(wctx.tickActive ? wctx.tickTime : std::chrono::steady_clock::time_point{});
+        wctx.profileFrameRecorded = true;
+    }
+#endif
     beginMainUpdateCall(fixedDelta, stepTime);
     wctx.inUpdate = true;
     wctx.inCallbackClock = false;
@@ -1913,6 +2038,9 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto& ctx = currentWindowContext();
     if (ctx.tickActive) return false; // modal/native callback reentry
     ctx.tickActive = true;
+#if TC_PROFILER
+    ctx.profileFrameRecorded = false;
+#endif
     struct RestoreTick { WindowContext& ctx; ~RestoreTick() { ctx.tickActive = false; ctx.clearFrameDrawable(); } } restore{ctx};
     ctx.tickTime = now;
     ctx.tickDuration = sourceDuration;
@@ -1921,9 +2049,12 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto* window = ctx.hostWindow;
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
-    // Preserve the existing capture override even while a window is hidden.
-    const bool capturePending = forceDraw || !ctx.pendingScreenshotPaths.empty()
-        || !ctx.asyncScreenshots.pending.empty();
+#ifndef __EMSCRIPTEN__
+    const bool minimized = windowCaptureMinimized(ctx);
+#endif
+    // EVENT_DRIVEN captures request a frame; scheduled captures wait.
+    // Visibility and native draw gates below still control admission.
+    const bool capturePending = forceDraw || windowCaptureNeedsFrame(ctx);
     const auto nonPresentingExit = [&] {
         if (currentWindowCloseRecorded() || (window && !window->isVisible() && !ctx.drawWhileHidden))
             sg_tc_mtl_cancel_drawables(ctx.swapchainTarget.ownerId);
@@ -1934,6 +2065,9 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
             if (!presentation && tc_internal_gpu_frame_has_work()) endGpuFrame();
         }
 #ifndef __EMSCRIPTEN__
+        if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false, minimized);
+        // WindowEntryScope has made this window's GL context current even
+        // when native drawing is gated. Poll only existing readbacks here.
         // Expiry does not require a frame. Keep producers queued for a safe
         // readback after a later admitted frame, until their existing deadline.
         // Admission itself may block, so expiry uses a fresh clock sample.
@@ -2004,6 +2138,12 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     if (ctx.loop.redrawCount > 0) --ctx.loop.redrawCount;
     bool admitted = false;
     {
+#if TC_PROFILER
+        if (!ctx.profileFrameRecorded) {
+            recordProfileFrame(ctx.tickTime);
+            ctx.profileFrameRecorded = true;
+        }
+#endif
         EntryStackGuard guard(AppEntry::Draw);
         if (!presentation) {
             refreshWindowDrawingSize();
@@ -2031,8 +2171,13 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     { EntryStackGuard guard(AppEntry::AfterFrame); internal::currentWindowContext().coreEvents->afterFrame.notify(); }
     // Snapshot screenshot requests only after all listeners, including those
     // installed by App::setup(), have queued captures of this finished frame.
-    if (presentation) presentation->finish();
-    else drainPendingScreenshots();
+    {
+#if TC_PROFILER
+        ProfileScope profile(profileAppOwner(), ProfilePhase::Present);
+#endif
+        if (presentation) presentation->finish();
+        else drainPendingScreenshots();
+    }
     return true;
 }
 
@@ -2339,6 +2484,16 @@ SaveResult Logger::setLogFile(const fs::path& path) {
 }
 
 namespace internal {
+void logTruncatedThreadName(const std::string& name, size_t limit) {
+    if (!loggerDestroyed.load()) logWarning("Thread") << "Thread name truncated to " << limit << " bytes: " << name;
+}
+}
+
+namespace internal {
+void logThreadsUnavailable(const char* call) {
+    logError() << call << ": threads are not available on Web builds";
+}
+
 // Declared in tcThread.h, which is included before tcLog.h and cannot log.
 void logThreadNotWaited() {
     // A global or static Thread still running at exit can be destroyed after
@@ -2426,9 +2581,47 @@ bool logPoolExhaustion(const char* tag, uint32_t logItem) {
 }
 }
 
+#if defined(SOKOL_VULKAN)
+// Sokol logs synchronously during a transient write on the rendering thread.
+static thread_local bool checkingTransientUpload = false;
+static thread_local bool transientUploadOverflow = false;
+
+bool TransientUploadState::write(const sg_write_buffer_desc& desc, const char* target, int width, int height) {
+    transientUploadOverflow = false;
+    checkingTransientUpload = true;
+    sg_write_buffer_transient(&desc);
+    checkingTransientUpload = false;
+    if (transientUploadOverflow) {
+        if (skipped++ == 0) {
+            auto warning = logWarning(target);
+            warning << "Vulkan per-frame staging limit hit (" << vulkanUploadSize / (1024.0 * 1024.0)
+                    << " MiB per frame, " << vulkanUploadSize
+                    << " bytes); raise it with WindowSettings::setVulkanUploadSize() before runApp(); skipped upload (";
+            if (width > 0) warning << width << " x " << height << ", ";
+            warning << (desc.size ? desc.size : desc.src.data.size) << " bytes)";
+        }
+        return false;
+    }
+    if (skipped) {
+        const auto count = skipped;
+        skipped = 0;
+        logNotice(target) << "recovered after " << count << " skipped uploads";
+    }
+    return true;
+}
+
+#endif
+
 void sokolLog(const char* tag, uint32_t logLevel, uint32_t logItem,
               const char* message, uint32_t lineNr, const char* filename,
               void* userData) {
+#if defined(SOKOL_VULKAN)
+    if (checkingTransientUpload && tag && std::strcmp(tag, "sg") == 0 &&
+        logItem == SG_LOGITEM_VULKAN_STAGING_TRANSIENT_BUFFER_OVERFLOW) {
+        transientUploadOverflow = true;
+        return; // The target emits an edge-triggered warning after the write.
+    }
+#endif
     // A failed stream replacement gets one actionable Shader Error after the
     // allocation returns. Avoid duplicating its immediate backend errors. Fatal
     // errors, warnings and asynchronous errors on other threads keep their path.
@@ -2438,6 +2631,20 @@ void sokolLog(const char* tag, uint32_t logLevel, uint32_t logItem,
     const bool noLogger = loggerDestroyed.load();
     if (!noLogger) {
         try {
+#if defined(SOKOL_VULKAN)
+            if (tag && std::strcmp(tag, "sg") == 0 &&
+                logItem == SG_LOGITEM_VULKAN_UNIFORM_BUFFER_OVERFLOW) {
+                const bool first = !uniformFrameOverflow && uniformOverflowFrames == 0;
+                uniformFrameOverflow = true;
+                if (first) {
+                    const int bytes = sg_query_desc().uniform_buffer_size;
+                    logWarning("Vulkan") << "Vulkan per-frame uniform limit hit (" << bytes / (1024.0 * 1024.0)
+                        << " MiB per frame, " << bytes
+                        << " bytes); raise it with RuntimeSettings::reserveUniformBuffer() before runApp(); draws dropped";
+                }
+                return; // Like staging overflow, replace the repeated raw error.
+            }
+#endif
             // [TrussC] This item is emitted only after the V3D pre-resolve flush.
             // Match the tag too: other sokol modules have independent item IDs.
             if (tag && std::strcmp(tag, "sg") == 0 &&
@@ -2469,6 +2676,12 @@ void sokolLog(const char* tag, uint32_t logLevel, uint32_t logItem,
                     NonBlocking() { logNonBlocking = true; }
                     ~NonBlocking() { logNonBlocking = false; }
                 } nonBlocking;
+                if (tag && std::strcmp(tag, "sapp") == 0 &&
+                    logItem == SAPP_LOGITEM_VULKAN_NO_SUITABLE_PHYSICAL_DEVICE_FOUND) {
+                    logError("Vulkan") << "No GPU/driver meets the Vulkan backend requirements: Vulkan 1.3, "
+                        "VK_KHR_swapchain, VK_EXT_descriptor_buffer, and a graphics/compute/transfer queue "
+                        "with surface presentation support; run `trusscli update --graphics default`, then rebuild.";
+                }
                 getLogger().log(LogLevel::Fatal,
                                 sokolLogMessage(tag, logItem, message, lineNr));
             } else {
@@ -2633,6 +2846,7 @@ std::atomic<MainThreadSlot*>& mainThreadSlots() noexcept {
 }
 
 AsyncScheduler::AsyncScheduler() {
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
 #ifdef _WIN32
     // Same convention as HeadlessSleeper: Windows before 10 1803 rejects
     // the high-resolution flag, leaving the condition-variable fallback.
@@ -2644,11 +2858,12 @@ AsyncScheduler::AsyncScheduler() {
     }
 #endif
     try {
-        worker_ = std::thread([this] { run(); });
+        worker_ = std::thread([this] { setCurrentThreadName("tc-scheduler"); run(); });
     } catch (...) {
         closeWaitHandles();
         throw;
     }
+#endif
 }
 
 AsyncScheduler::~AsyncScheduler() {
@@ -3075,7 +3290,7 @@ void consumeShadowSlot(int slot) {
     const auto generation = window.shadow.storage;
     auto needsSlot = [&](const RenderTarget& target) {
         for (const auto& draw : target.deferredPbrDraws)
-            if (draw.cmd.shadowGeneration == generation && draw.cmd.fsp.shadowMapParams[1] > slot)
+            if (draw.cmd.shadowGeneration == generation && draw.cmd.shared.shadowMapParams[1] > slot)
                 return true;
         return false;
     };
@@ -3920,12 +4135,12 @@ bool suspendForImageUpload() {
 // Persistent image upload through a transient staging buffer. Copies must run
 // outside a pass; suspension flushes recorded prefixes and the existing
 // continuation policy reloads its color/depth contents on resumption.
-void uploadImageData(sg_image image, const sg_range& data, int mipLevel) {
+bool uploadImageData(sg_image image, const sg_range& data, int mipLevel, TransientUploadState* state) {
     // Bound (representation): sokol stores buffer sizes and image row/slice
     // pitches in signed int. Reject an unrepresentable staging allocation.
     if (data.size > static_cast<size_t>(INT_MAX - 3)) {
         logError("Texture") << "upload exceeds sokol buffer size representation";
-        return;
+        return false;
     }
     const auto features = sg_query_features();
     // WebGPU's CPU staging path uses QueueWriteTexture, which precedes all
@@ -3948,7 +4163,7 @@ void uploadImageData(sg_image image, const sg_range& data, int mipLevel) {
         const size_t rows = data.size / static_cast<size_t>(rowBytes);
         if (height > INT_MAX / rowPitch || rows > static_cast<size_t>((INT_MAX - 3) / rowPitch)) {
             logError("Texture") << "padded upload exceeds sokol row/slice representation";
-            return;
+            return false;
         }
         slicePitch = rowPitch * height;
         padded.assign(rows * static_cast<size_t>(rowPitch), 0);
@@ -3962,11 +4177,18 @@ void uploadImageData(sg_image image, const sg_range& data, int mipLevel) {
     // before sokol finishes the commit, so its write validation frame can differ.
     const auto stagingUpload = pool.acquire(upload.size, gpuStaging, deviceFrameCount());
     const sg_buffer staging = stagingUpload.buffer;
+    bool copied = false;
     if (sg_query_buffer_state(staging) == SG_RESOURCESTATE_VALID) {
         sg_write_buffer_desc write = {};
         write.src.data = upload;
         write.dst.buffer = staging;
-        sg_write_buffer_transient(&write);
+        TransientUploadState standaloneState;
+        const auto imageDesc = sg_query_image_desc(image);
+        if (!(state ? *state : standaloneState).write(write, "Texture", imageDesc.width, imageDesc.height)) {
+            TextureUploadStaging::release(stagingUpload);
+            if (resume) ensureCurrentPass();
+            return false;
+        }
         sg_copy_buffer_to_image_desc copy = {};
         copy.src.buffer = staging;
         copy.src.bytes_per_row = rowPitch;
@@ -3974,9 +4196,11 @@ void uploadImageData(sg_image image, const sg_range& data, int mipLevel) {
         copy.dst.image = image;
         copy.dst.mip_level = mipLevel;
         sg_copy_buffer_to_image(&copy);
+        copied = true;
     }
     TextureUploadStaging::release(stagingUpload);
     if (resume) ensureCurrentPass();
+    return copied;
 }
 
 void submitCapturePrefix() {
@@ -4198,11 +4422,11 @@ SaveResult ScreenRecorder::State::startSource(Source src, const Fbo* fbo, int w,
 void ScreenRecorder::State::onAfterFrame() {
     Delivery delivery(*this);
     if (source_ == Source::None || !writer_.isOpen()) return;
-    // Recorded Fbo was destroyed: finalize instead of reading a dangling
+    // Recorded Fbo was destroyed or moved: finalize instead of reading a dangling
     // pointer. The file stays valid up to the last captured frame.
     if (source_ == Source::Fbo && fboAlive_.expired()) {
         logWarning("ScreenRecorder")
-            << "recorded Fbo was destroyed; stopping and finalizing";
+            << "recorded Fbo was destroyed or moved; stopping and finalizing";
         stop();
         return;
     }
@@ -4275,6 +4499,9 @@ void ScreenRecorder::State::onAfterFrame() {
     if (source_ == Source::Fbo && fbo_) {
         if (writer_.recordingSizeMatches(fbo_->getWidth(), fbo_->getHeight()))
             writer_.addFrameAt(*fbo_, t);
+#if defined(SOKOL_VULKAN)
+        if (!writer_.result_) stop();
+#endif
         return;
     }
 #if TC_ASYNC_SCREEN_CAPTURE
@@ -4312,6 +4539,9 @@ void ScreenRecorder::State::onAfterFrame() {
     Pixels px;
     if (!captureWindow(px) || !px.isAllocated()) {
         writer_.rejectFrameLayout();
+#if defined(SOKOL_VULKAN)
+        stop();
+#endif
     } else if (writer_.recordingSizeMatches(px.getWidth(), px.getHeight())) {
         writer_.addFrameAt(px, t);
     }
@@ -4324,11 +4554,11 @@ void ScreenRecorder::State::onAfterFrame() {
 } // namespace trussc
 
 namespace trussc {
-void setWindowPosition(int x, int y) {
+void setWindowPos(int x, int y) {
     if (auto* w = internal::currentWindow()) internal::WindowRequestAccess::setPosition(*w, x, y, internal::WindowGeometryCall::GlobalPosition);
 }
-IVec2 getWindowPosition() {
-    if (auto* w = internal::currentWindow()) return w->getPosition();
+IVec2 getWindowPos() {
+    if (auto* w = internal::currentWindow()) return w->getPos();
     return {};
 }
 }

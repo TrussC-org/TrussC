@@ -30,7 +30,8 @@ target_include_directories(tcxCurl PUBLIC
 )
 
 if(EMSCRIPTEN)
-    # WASM: use Emscripten Fetch API
+    # Web: JavaScript streaming fetch, waited on through Asyncify
+    target_sources(tcxCurl PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/tcxCurl_web.cpp)
     target_compile_definitions(tcxCurl PUBLIC TCX_HTTP_EMSCRIPTEN=1)
     target_link_options(tcxCurl PUBLIC -sFETCH=1)
 elseif(NOT WIN32)
@@ -57,6 +58,9 @@ else()
 
     # curlの共通設定
     set(BUILD_CURL_EXE OFF CACHE BOOL "" FORCE)
+    set(ENABLE_CURL_MANUAL OFF CACHE BOOL "" FORCE)
+    set(BUILD_LIBCURL_DOCS OFF CACHE BOOL "" FORCE)
+    set(BUILD_MISC_DOCS OFF CACHE BOOL "" FORCE)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
     set(CURL_ZLIB OFF CACHE BOOL "" FORCE)

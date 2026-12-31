@@ -153,13 +153,15 @@ TC_CORE_TEST_MAIN() {
         // --- hidden window: both screenshot tools fail at once ------------
         double sec = 0;
         json r = call(*cli, "tc_get_screenshot", R"({"window":303})", &sec);
-        check("tc_get_screenshot hidden window -> error", statusOf(r) == "error", r.dump());
+        check("tc_get_screenshot hidden window -> error",
+              r.value("isError", false) && statusOf(json::parse(messageOf(r), nullptr, false)) == "error", r.dump());
         check("  names the window and why",
               contains(messageOf(r), "window 303 is not visible (the OS reports it hidden"), r.dump());
         check("  answered at once (< 2 s, not the 5 s timeout)", sec < 2.0, to_string(sec) + " s");
 
         r = call(*cli, "tc_save_screenshot", R"({"window":303,"path":)" + savePathJson + "}", &sec);
-        check("tc_save_screenshot hidden window -> error", statusOf(r) == "error", r.dump());
+        check("tc_save_screenshot hidden window -> error",
+              r.value("isError", false) && statusOf(json::parse(messageOf(r), nullptr, false)) == "error", r.dump());
         check("  names the window and why",
               contains(messageOf(r), "window 303 is not visible (the OS reports it hidden"), r.dump());
         check("  answered at once (< 2 s, not the 5 s timeout)", sec < 2.0, to_string(sec) + " s");

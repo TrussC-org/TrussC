@@ -49,9 +49,9 @@ inline std::string joinPath(const fs::path& dir, const fs::path& file) {
     return pathToUtf8(dir / file);
 }
 
-// Get absolute path
+// Resolve relative paths against the data folder; absolute paths pass through.
 inline std::string getAbsolutePath(const fs::path& path) {
-    return pathToUtf8(std::filesystem::absolute(path));
+    return pathToUtf8(path.is_absolute() ? path : fs::absolute(getDataPath(path)));
 }
 
 // =============================================================================
@@ -87,7 +87,7 @@ inline bool createDirectory(const fs::path& path) {
 
 // List files and directories in a directory
 // Returns vector of filenames (not full paths)
-std::vector<std::string> listDirectory(const fs::path& path);
+std::vector<fs::path> listDirectory(const fs::path& path);
 
 // Remove file
 inline bool removeFile(const fs::path& path) {

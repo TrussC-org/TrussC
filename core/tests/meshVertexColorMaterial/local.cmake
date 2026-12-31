@@ -1,0 +1,10 @@
+# Exercise real lit Mesh rendering without an X server on Linux/Mesa.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_library(TC_MESH_COLOR_EGL_LIBRARY EGL)
+    find_path(TC_MESH_COLOR_EGL_INCLUDE EGL/egl.h)
+    if(TC_MESH_COLOR_EGL_LIBRARY AND TC_MESH_COLOR_EGL_INCLUDE)
+        target_compile_definitions(${PROJECT_NAME} PRIVATE TC_MESH_COLOR_EGL)
+        target_include_directories(${PROJECT_NAME} PRIVATE ${TC_MESH_COLOR_EGL_INCLUDE})
+        target_link_libraries(${PROJECT_NAME} PRIVATE EGL)
+    endif()
+endif()

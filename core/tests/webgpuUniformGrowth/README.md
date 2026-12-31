@@ -86,7 +86,7 @@ Use the same Chrome/adapter and viewport on base and head. Good static scenes
 are `examples/graphics/roundedRectExample` and `examples/3d/pbrSpheresExample`.
 `colorExample` draws a live FPS readout, so it is excluded from these fixtures.
 Generate each example's CMake files with
-`tools/bin/trusscli update -p <example> --tc-root . --ide cmake`, then configure
+`tools/trusscli/bin/trusscli update -p <example> --tc-root . --ide cmake`, then configure
 with `emcmake cmake -S <example> -B <example>/build-web -DCMAKE_BUILD_TYPE=Release
 -DTC_WEB_BACKEND=WGPU` and build it. Prefix all build commands with the build
 guard on the shared builder. Serve each example's `bin` with

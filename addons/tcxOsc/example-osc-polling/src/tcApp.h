@@ -20,8 +20,8 @@ public:
 
 private:
     // OSC sender/receiver
-    OscSender sender_;
-    OscReceiver receiver_;
+    tcx::osc::Sender sender_;
+    tcx::osc::Receiver receiver_;
     // No EventListener needed for polling style
 
     // UI state
@@ -43,11 +43,11 @@ private:
     int port_ = 9001;
 
     // Bundle
-    OscBundle pendingBundle_;
+    tcx::osc::Bundle pendingBundle_;
     int bundleMessageCount_ = 0;
 
     // Helpers
-    OscMessage createMessage();
+    tcx::osc::Message createMessage();
     void sendMessage();
     void addToBundle();
     void sendBundle();

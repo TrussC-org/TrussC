@@ -1,10 +1,14 @@
+// =============================================================================
+// example-basic - View the bundled OBJ model, or a dropped one, with materials and textures.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
-    // Create a sphere mesh as default
+    // Sphere: export source ('E') and fallback when no model is loaded
     sphereMesh_ = createSphere(1.0f, 16);
     cam_.enableMouseInput();
-    cam_.setDistance(1.5f);
+    cam_.setDistance(4.0f);
 
     // Lighting
     light_.setDirectional(-1.0f, -1.0f, -1.0f);
@@ -16,12 +20,12 @@ void tcApp::setup() {
     env_.loadProcedural();
     setEnvironment(env_);
 
-    // Optionally load a local model (not bundled) and center camera on it.
+    // Load the bundled model (bin/data/pottedPlant.obj) and center camera on it.
     const auto modelPath = getDataPath("pottedPlant.obj");
     if (fs::exists(modelPath) && loader_.load(modelPath)) {
         hasModel_ = true;
         // Compute bounding box center for camera target
-        Mesh merged = loader_.getMesh();
+        Mesh merged = loader_.toMesh();
         Vec3 minP(1e9f, 1e9f, 1e9f), maxP(-1e9f, -1e9f, -1e9f);
         for (auto& v : merged.getVertices()) {
             if (v.x < minP.x) minP.x = v.x; if (v.x > maxP.x) maxP.x = v.x;
@@ -50,7 +54,7 @@ void tcApp::draw() {
     cam_.begin();
     clearLights();
     addLight(light_);
-    setCameraPosition(cam_.getPosition());
+    setCameraPos(cam_.getPos());
 
     if (hasModel_ && !loader_.getGroups().empty()) {
         for (auto& group : loader_.getGroups()) {
@@ -73,7 +77,7 @@ void tcApp::draw() {
 
 void tcApp::keyPressed(int key) {
     if (key == 'E') {
-        ObjExporter exporter;
+        tcx::obj::Exporter exporter;
         exporter.addMesh(sphereMesh_, "sphere");
         if (exporter.save("test_sphere.obj")) {
             logNotice() << "Exported to data/test_sphere.obj";
@@ -81,12 +85,12 @@ void tcApp::keyPressed(int key) {
     }
 }
 
-void tcApp::filesDropped(const vector<string>& files) {
+void tcApp::filesDropped(const vector<fs::path>& files) {
     for (auto& file : files) {
         // Find first .obj file
-        if (toLower(getFileExtension(utf8ToPath(file))) == "obj") {
+        if (toLower(getFileExtension(file)) == "obj") {
             loader_.clear();
-            if (loader_.load(utf8ToPath(file))) {  // dropped paths are UTF-8
+            if (loader_.load(file)) {
                 hasModel_ = true;
                 logNotice() << "Loaded: " << file << " (" << loader_.getNumGroups() << " groups)";
             }

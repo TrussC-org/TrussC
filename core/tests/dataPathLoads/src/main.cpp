@@ -10,20 +10,20 @@
 //     before anything else has touched the data path, give the same result
 //     as a later call on the main thread (run it under TSan where available);
 //   - Pixels::load / loadHDR, Sound::load / loadStream and tcxLut's
-//     Lut3D::load resolve a relative path against getDataPath(), not the
+//     tcx::lut::Lut3D::load resolve a relative path against getDataPath(), not the
 //     working directory (the CWD is moved elsewhere for the whole run), with
 //     no CWD fallback: a file that exists only in the CWD is not found;
 //   - Pixels::save("a.png") followed by Pixels::load("a.png") round-trips;
 //   - a UTF-8 file name in the data folder loads through Sound::load;
 //   - an absolute path is used as given.
-// Font::load and a full Lut3D::load create GPU resources, so they are not
-// run here; Lut3D is checked up to its .cube parse (the TITLE line is read
+// Font::load and a full tcx::lut::Lut3D::load create GPU resources, so they are not
+// run here; tcx::lut::Lut3D is checked up to its .cube parse (the TITLE line is read
 // from the data-folder file, then an invalid size stops it before the GPU).
 // =============================================================================
 
 #include <TrussC.h>
 #include "stb/stb_image_write.h"
-#include <tcLut.h>
+#include <tcxLut.h>
 #include "../../common/tcCoreTest.h"
 
 #include <barrier>
@@ -226,22 +226,22 @@ TC_CORE_TEST_MAIN() {
               !cs.loadStream("cwdOnly.wav").ok());
     }
 
-    // --- Lut3D (tcxLut), up to the .cube parse --------------------------------
+    // --- tcx::lut::Lut3D (tcxLut), up to the .cube parse --------------------------------
     {
         // An invalid dimension rejects the entire import before any GPU work.
-        check("Lut3D: test files written",
+        check("tcx::lut::Lut3D: test files written",
               writeText(data / "x.cube", "TITLE \"fromData\"\nLUT_3D_SIZE 1\n") &&
               writeText(cwd / "cwdOnly.cube", "TITLE \"fromCwd\"\nLUT_3D_SIZE 1\n"));
 
         tcx::lut::Lut3D lut;
         ErrorCapture cap;
-        check("Lut3D::load(\"x.cube\") opens the data-folder file",
+        check("tcx::lut::Lut3D::load(\"x.cube\") opens the data-folder file",
               !lut.load("x.cube") && lut.getTitle().empty() &&
               cap.has("invalid LUT dimensions") && !cap.has("failed to open"));
 
         tcx::lut::Lut3D c;
         ErrorCapture capC;
-        check("Lut3D::load: a file only in the CWD is not opened",
+        check("tcx::lut::Lut3D::load: a file only in the CWD is not opened",
               !c.load("cwdOnly.cube") && capC.has("failed to open"));
     }
 

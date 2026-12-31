@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SDK-free secondary settings regression; run through tcbuild.sh.
+"""SDK-free main/secondary settings regression; run through tcbuild.sh.
 
 Compile the actual complete adapter, secondary entry, shared normalization and
 native constructor. macOS translation replaces only ObjC API/type syntax; all
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(os.environ.get('TC_CREATION_SETTINGS_OUTPUT', ROOT / '.verification/creation-settings'))
 OUT.mkdir(parents=True, exist_ok=True)
 body = runpy.run_path(str(Path(__file__).with_name('native-event-fixture.py')))['body']
-NATIVE = (ROOT / 'core/include/sokol/sokol_app_tc.h').read_text(encoding='utf-8')
+NATIVE = (ROOT / 'core/include/tc/app/backend/tc_app.h').read_text(encoding='utf-8')
 HEADER = (ROOT / 'core/include/TrussC.h').read_text(encoding='utf-8')
 TEMPLATE = Path(__file__).with_name('creation-settings.cpp').read_text(encoding='utf-8')
 FILES = {'mac': 'mac/tcWindowMac.mm', 'win': 'win/tcWindowWin.cpp',
@@ -115,7 +115,8 @@ def generate(backend, variant):
         rate_helper = replace_once(rate_helper,
             'w->link.preferredFrameRateRange = CAFrameRateRangeMake(p, p, p);',
             'w->link.preferredFrameRateRange = CAFrameRateRangeMake(0, 0, 0);')
-    elif variant not in ('baseline', 'win_present', 'mac_pre_show_toggle', 'mac_desired'):
+    elif variant not in ('baseline', 'win_present', 'mac_pre_show_toggle', 'mac_desired',
+                          'mac_main_format_revert', 'mac_main_format_always_bgra8'):
         raise AssertionError(variant)
     if port == 'x11' and variant == 'fullscreen_order':
         # In this mutant mapping happens inside the fullscreen block, after
@@ -146,7 +147,15 @@ def generate(backend, variant):
         prefix = body(NATIVE, 'struct _sapp_tc_mac_window_attrs') + ';\n'
         wrapper = body(NATIVE, 'static _sapp_tc_window_t* _sapp_tc_mac_create_window(')
         rate_helper = rate_helper.replace('w->window.screen.maximumFramesPerSecond', '120.0f').replace('w->link.', 'w->link->')
-        production = prefix + rate_helper + request + reconcile + terminal + runtime + constructor + wrapper + entry
+        main_constructor = body(NATIVE, 'static bool _sapp_tc_mac_create_main_window(')
+        if variant in ('mac_main_format_revert', 'mac_main_format_always_bgra8'):
+            main_constructor = replace_once(main_constructor,
+                'native.window.transparent ? SAPP_PIXELFORMAT_BGRA8 : SAPP_PIXELFORMAT_RGB10A2',
+                'SAPP_PIXELFORMAT_RGB10A2' if variant == 'mac_main_format_revert' else 'SAPP_PIXELFORMAT_BGRA8')
+        main_constructor = replace_once(main_constructor, '(__bridge const void*)', '(const void*)')
+        main_constructor = main_constructor.replace('nil', 'nullptr')
+        pixel_format = body(NATIVE, 'static MTLPixelFormat _sapp_tc_mac_pixel_format(')
+        production = pixel_format + prefix + rate_helper + request + reconcile + terminal + runtime + constructor + wrapper + entry + main_constructor
     else:
         extra = (body(NATIVE, 'static void _sapp_tc_win32_set_fullscreen(') if backend == 'win' else
                  body(NATIVE, 'static void _sapp_tc_x11_pace_periodic(') +
@@ -177,7 +186,8 @@ def main():
             variants = ['baseline', 'adapter_fullscreen', 'adapter_interval', 'entry_fullscreen',
                         'entry_interval', 'record_interval', 'constructor_fullscreen', 'fullscreen_order']
             if backend == 'mac':
-                variants.extend(('mac_primary', 'mac_rate', 'mac_show_before_init', 'mac_pre_show_toggle', 'mac_desired'))
+                variants.extend(('mac_primary', 'mac_rate', 'mac_show_before_init', 'mac_pre_show_toggle', 'mac_desired',
+                                 'mac_main_format_revert', 'mac_main_format_always_bgra8'))
             if backend == 'win':
                 variants.append('win_present')
             for variant in variants:
@@ -186,7 +196,7 @@ def main():
                 cpp = OUT / (name + '.cpp')
                 cpp.write_text(code, encoding='utf-8')
                 binary = scratch / name
-                command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'core/include/sokol'),
+                command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-I', str(ROOT / 'core/include/sokol'), '-I', str(ROOT / 'core/include/tc/app/backend'),
                            '-DTEST_' + backend.upper(), '-D' + ('SOKOL_GLES3' if backend == 'egl' else 'SOKOL_GLCORE'),
                            str(cpp), '-o', str(binary)]
                 with (OUT / (name + '-build.log')).open('w', encoding='utf-8') as log:
@@ -199,7 +209,9 @@ def main():
                 valid = (run.returncode == 0 and failed == 0) if variant == 'baseline' else (
                     run.returncode == 1 and failed > 0 and 'creation-settings: FAIL:' in run.stdout)
                 expected = {'mac_pre_show_toggle': 'mac native fullscreen ordering',
-                            'mac_desired': 'mac deferred desired matches creation'}.get(variant)
+                            'mac_desired': 'mac deferred desired matches creation',
+                            'mac_main_format_revert': 'mac transparent main uses BGRA8',
+                            'mac_main_format_always_bgra8': 'mac opaque main keeps RGB10A2'}.get(variant)
                 if expected:
                     valid &= 'creation-settings: FAIL: ' + expected in run.stdout
                 row = dict(backend=backend, variant=variant, compiled=True, returncode=run.returncode,

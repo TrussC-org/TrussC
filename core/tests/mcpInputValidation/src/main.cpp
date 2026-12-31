@@ -48,9 +48,9 @@ bool rejectedUnchanged(const char* name, const json& args) {
     const auto pressed = ctx.mousePressed;
     const int eventsBefore = eventCalls, appBefore = appCalls;
     const auto reply = call(name, args);
-    return reply.value("id", "") == "input-test" && reply.contains("error") &&
-        reply.at("error").value("code", 0) == -32602 &&
-        !reply.at("error").value("message", "").empty() &&
+    return reply.value("id", "") == "input-test" && reply.contains("result") &&
+        reply.at("result").value("isError", false) &&
+        !reply.at("result").at("content").at(0).at("text").get<std::string>().empty() &&
         ctx.keysPressed == keys && ctx.mouseX == x && ctx.mouseY == y &&
         ctx.mouseButton == button && ctx.mousePressed == pressed &&
         eventCalls == eventsBefore && appCalls == appBefore;
@@ -64,6 +64,7 @@ std::set<int> keyDomain() {
     return keys;
 }
 struct InputApp : App {
+    void charInput(const CharEventArgs&) override { ++appCalls; }
     void keyPressed(const KeyEventArgs&) override { ++appCalls; }
     void keyReleased(const KeyEventArgs&) override { ++appCalls; }
     void mousePressed(const MouseEventArgs&) override { ++appCalls; }
@@ -101,6 +102,62 @@ TC_CORE_TEST_MAIN() {
     auto app = internal::makeConstructedApp<InputApp>();
     internal::attachCandidate(window, app);
 
+    auto parent = std::static_pointer_cast<Node>(app);
+    for (int i = 0; i < 4; ++i) {
+        auto child = std::make_shared<Node>();
+        parent->addChild(child);
+        parent = child;
+    }
+    const auto defaultTree = content(call("tc_get_node_tree", json::object()))["tree"];
+    const auto fullTree = content(call("tc_get_node_tree", {{"depth", -1}}))["tree"];
+    check("node tree defaults to two child levels", defaultTree ==
+          content(call("tc_get_node_tree", {{"depth", 2}}))["tree"] &&
+          defaultTree["children"][0]["children"][0].contains("childCount"));
+    check("node tree depth -1 includes every child level",
+          fullTree["children"][0]["children"][0]["children"][0]["children"].size() == 1);
+
+    std::vector<uint32_t> characters;
+    bool tagged = true;
+    auto textListener = events().charInput.listen([&](const CharEventArgs& e) {
+        characters.push_back(e.codepoint);
+        tagged &= e.injected && e.sourceTag == "mcp";
+        ++eventCalls;
+    });
+    const auto listedWindows = content(call("tc_list_windows", json::object()))["windows"];
+    check("Window listing includes DPI scale", listedWindows.size() == 1 &&
+          listedWindows[0]["dpiScale"] == ctx.dpiScale && listedWindows[0]["width"] == window.getWidth());
+    auto beforeApp = appCalls;
+    check("Japanese and supplementary text arrives as character input",
+          succeeded(call("tc_type_text", {{"text", "日本語😀"}})) &&
+          characters == std::vector<uint32_t>{0x65e5, 0x672c, 0x8a9e, 0x1f600} && tagged &&
+          ctx.keysPressed.empty() && appCalls == beforeApp + 4 && eventCalls == 4);
+    check("text length bound rejects before delivery", rejectedUnchanged("tc_type_text", {{"text", std::string(4097, 'a')}}));
+    check("text type is validated", rejectedUnchanged("tc_type_text", {{"text", 123}}) &&
+          rejectedUnchanged("tc_type_text", json::object()));
+    characters.clear();
+    std::string boundary;
+    for (int i = 0; i < 4096; ++i) boundary += "日";
+    check("text bound counts codepoints rather than bytes",
+          succeeded(call("tc_type_text", {{"text", boundary}})) && characters.size() == 4096);
+    for (auto level : {mcp::ToolLevel::Public, mcp::ToolLevel::ReadOnly}) {
+        mcp::setToolLevel(level);
+        check("text is rejected below Control", rejectedUnchanged("tc_type_text", {{"text", "日本語"}}));
+    }
+    mcp::setToolLevel(mcp::ToolLevel::Control);
+    const auto beforeEmpty = eventCalls;
+    check("empty text succeeds without events", succeeded(call("tc_type_text", {{"text", ""}})) && eventCalls == beforeEmpty);
+    const auto textEcho = content(call("tc_type_text", {{"text", "日本語"}}));
+    check("text echoes the applied text and resolved window", textEcho.is_object() &&
+          textEcho["text"] == "日本語" && textEcho["window"] == internal::WindowRequestAccess::creationId(window));
+    const auto moveEcho = content(call("tc_mouse_move", {{"x", 100}, {"y", 200}}));
+    const auto scrollEcho = content(call("tc_mouse_scroll", {{"dx", 1}, {"dy", -2}}));
+    check("pointer and scroll echo applied values", moveEcho["x"] == 100 && moveEcho["y"] == 200 &&
+          moveEcho["button"] == -1 && moveEcho["window"] == textEcho["window"] &&
+          scrollEcho["dx"] == 1 && scrollEcho["dy"] == -2 && scrollEcho["window"] == textEcho["window"]);
+
+    eventCalls = 0;
+    appCalls = 0;
+    maxReplyBytes = 0;
     const auto domain = keyDomain();
     check("key domain contains 120 codes", domain.size() == 120);
     auto pressed = content(call("tc_key_press", {{"key", SAPP_KEYCODE_A}, {"shift", true}}));
@@ -227,6 +284,12 @@ TC_CORE_TEST_MAIN() {
         check("two windows are open", internal::openWindows().size() == 2);
         const auto mainId = internal::WindowRequestAccess::creationId(window);
         const auto peerId = internal::WindowRequestAccess::creationId(peer);
+        characters.clear();
+        std::vector<uint32_t> peerCharacters;
+        auto peerListener = peer.events().charInput.listen([&](const CharEventArgs& e) { peerCharacters.push_back(e.codepoint); });
+        check("text reaches only the named window",
+              succeeded(call("tc_type_text", {{"window", peerId}, {"text", "日本語"}})) &&
+              peerCharacters == std::vector<uint32_t>{0x65e5, 0x672c, 0x8a9e} && characters.empty());
         bool keysOk = true;
         for (auto [id, target, other] : {std::tuple{mainId, &ctx, &peerCtx}, {peerId, &peerCtx, &ctx}}) {
             auto pressed = content(call("tc_key_press", {{"window", id}, {"key", SAPP_KEYCODE_A}, {"shift", true}}));

@@ -38,6 +38,7 @@ using json = nlohmann::json;
 #include "tcThreadChannel.h"
 #include "tcVersion.h"
 #include "tcMcpLimits.h"
+namespace trussc::internal { void advanceWindowCaptures(const void* target, bool frameAvailable); }
 namespace trussc::mcp::internal {
 // Retain only the outstanding screenshot slot through native completion.
 class WindowCaptureAdmission {
@@ -261,6 +262,7 @@ inline ReplyThunk carryCaptureAdmission(ReplyThunk work, std::shared_ptr<void> a
 struct DeferredResponse {
     json id = nullptr;  // request id retained for deferred error replies
     std::shared_ptr<std::promise<ReplyThunk>> response;  // unblocks the HTTP worker
+    std::function<bool()> ready; // optional nonblocking native completion test
     std::function<ReplyThunk()> makeEnvelope;            // main stage → worker thunk
     const void* target = nullptr;                        // explicit WindowContext to run in
     std::chrono::steady_clock::time_point deadline;      // give up without a frame after this
@@ -271,6 +273,10 @@ struct DeferredResponse {
     // about to be deleted (a guest tool capturing `this`, a status-image
     // getter). A host tool's deferral is not affected.
     const void* owner = nullptr;
+    // Window controls observe a few frames, or return current state on timeout,
+    // even when the target is occluded and never presents. No GPU work.
+    unsigned observationFrames = 0;
+    bool observeWindow = false;
     bool ownerRetired = false; // inert before capture destruction can reenter a drain
 };
 
@@ -285,9 +291,11 @@ struct DeferralState {
     json id = nullptr;  // copied into DeferredResponse when queued
     bool requested = false;                  // set by deferToolResultUntilAfterFrame()
     std::function<json()> produce;           // tool content producer (runs fully on main)
+    std::function<bool()> ready; // internal asynchronous capture readiness
     bool twoStageRequested = false;          // set by deferToolResultTwoStage()
     std::function<std::function<json()>()> produceTwoStage;  // main stage → worker stage
     const void* target = nullptr;            // explicit WindowContext after admission
+    bool observeWindow = false; // internal window-control observation, not a capture
     bool hasEnvelope = false;                // set by handleToolsCall(), read by processHttpQueue()
     std::function<ReplyThunk()> envelope;    // JSON-RPC reply builder (main part)
     // Registration owner of the code the deferred producer runs: the called
@@ -312,11 +320,16 @@ void retireDeferredTarget(const void* targetWindow) noexcept;
 inline void setDeferralOwner(const void* owner) { deferralState().owner = owner; }
 
 // Pending replies. Guard every access with deferredResponsesMutex(): the main
-// thread drains them, but std::exit on an HTTP worker answers them from
-// stopHttpServer() on that worker. Whoever takes an entry out of the list
-// answers it, outside the lock, so each promise is set exactly once.
+// thread drains them, and stopHttpServer() may answer them concurrently.
+// Whoever takes an entry out of the list answers it outside the lock,
+// so each promise is set exactly once.
 std::vector<DeferredResponse>& deferredResponses();
 std::mutex& deferredResponsesMutex();
+
+// Log capture is owned by the running MCP server; callers are on the main thread.
+void startLogCapture();
+void stopLogCapture();
+json recentLogs(const json& args);
 
 } // namespace internal
 
@@ -377,13 +390,15 @@ inline void completeRetiredResponse(DeferredResponse& entry) noexcept {
 // Run the deferred main stages aimed at an explicit WindowContext and unblock
 // their HTTP workers. Call right after that Window's present(). Only the main
 // part of each envelope runs here; the returned thunk executes on the HTTP
-// worker. A null target performs process deadline maintenance only. Non-presenting ticks use
-// frameAvailable=false: retry producers later, but still answer expired
-// requests without attempting a GPU readback.
+// worker. A null target maintains deadlines and hands off completed async
+// replies. Non-presenting ticks use frameAvailable=false: retry readback
+// producers later, but poll earlier transfers and answer completed or expired
+// requests. The target window's native context must be current for GL polling.
 inline void drainDeferredResponses(const void* targetWindow = nullptr,
                                    bool frameAvailable = true,
                                    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now(),
                                    bool expireAllTargets = true) {
+    if (targetWindow) ::trussc::internal::advanceWindowCaptures(targetWindow, frameAvailable);
     std::vector<internal::DeferredResponse> ready;
     std::vector<internal::DeferredResponse> expired;
     {
@@ -401,14 +416,19 @@ inline void drainDeferredResponses(const void* targetWindow = nullptr,
             return;
         }
         for (auto& d : list) {
-            if (frameAvailable && d.target == targetWindow) ready.push_back(std::move(d));
+            if (d.observeWindow) {
+                if (frameAvailable && d.target == targetWindow && d.observationFrames) --d.observationFrames;
+                if (!d.observationFrames || now >= d.deadline) ready.push_back(std::move(d));
+                else keep.push_back(std::move(d));
+            }
+            else if (frameAvailable && d.target == targetWindow && !d.ready) ready.push_back(std::move(d));
             else if (((expireAllTargets && !targetWindow) || d.target == targetWindow) && now >= d.deadline) expired.push_back(std::move(d));
+            else if (d.ready && d.ready()) ready.push_back(std::move(d));
             else keep.push_back(std::move(d));
         }
         list.swap(keep);
     }
-    // Answer outside the lock: a worker woken here may call std::exit, whose
-    // stopHttpServer() takes the lock to answer what is still pending.
+    // Answer outside the lock so response construction does not hold it.
     for (auto& d : ready) {
         if (d.ownerRetired) {
             completeRetiredResponse(d);
@@ -447,7 +467,10 @@ inline bool hasDeferredResponses() {
 
 inline bool hasDeferredResponsesForTarget(const void* target) {
     std::lock_guard<std::mutex> lock(internal::deferredResponsesMutex());
-    for (const auto& response : internal::deferredResponses()) if (response.target == target) return true;
+    // Native readiness predicates are polled without another frame. Pending
+    // screenshots use the draw schedule, requesting a frame only in EVENT_DRIVEN.
+    for (const auto& response : internal::deferredResponses())
+        if (response.target == target && !response.ready) return true;
     return false;
 }
 
@@ -533,9 +556,10 @@ inline void removeRegistrationsOwnedBy(const void* owner);   // after Server
 /// A named argument in a tool input schema.
 struct ToolArg {
     std::string name;
-    std::string type; // "string", "int", "float", "boolean", "object", "array"
+    std::string type; // "string", "integer", "number", "boolean", "object", "array"
     std::string description;
     bool required = true;
+    json items = nullptr; // Optional array element schema.
 };
 
 /// Tool metadata, required level and main-thread handler.
@@ -565,6 +589,7 @@ public:
                 schema["properties"][arg.name]["type"] = json::array({"string", "null"});
             if (arg.type == "string|integer")
                 schema["properties"][arg.name]["type"] = json::array({"string", "integer"});
+            if (!arg.items.is_null()) schema["properties"][arg.name]["items"] = arg.items;
             if (arg.required) {
                 schema["required"].push_back(arg.name);
             }
@@ -582,7 +607,22 @@ public:
     std::string description;
     std::function<std::string()> handler; // Returns content (text or base64)
     const void* owner = nullptr;   // see registrationOwner()
+    bool base64 = false; // Handler returns base64 binary content instead of text.
 };
+
+/// Add an initialize instruction section on the main thread, before or after server start.
+/// Connected clients receive additions on their next initialize.
+void addInstructions(const std::string& text);
+
+namespace internal {
+struct InstructionSection {
+    std::string text;
+    const void* owner = nullptr;
+    // Public means an app/addon section; other values select a standard section.
+    ToolLevel standardLevel = ToolLevel::Public;
+};
+std::vector<InstructionSection>& instructionSections();
+} // namespace internal
 
 // ---------------------------------------------------------------------------
 // MCP Server Core
@@ -614,6 +654,7 @@ public:
         Tool prepared = tool;
         prepared.owner = internal::registrationOwner();
         prepared.handler = ::trussc::internal::appOwnedCallback(tool.handler);
+        if (!tools_.count(tool.name)) toolOrder_.push_back(tool.name);
         tools_.insert_or_assign(tool.name, std::move(prepared));
     }
 
@@ -636,10 +677,14 @@ public:
     // nested retirement may have erased any other entry.
     void removeOwnedBy(const void* owner) {
         if (!owner) return;
+        std::erase_if(instructionSections(), [owner](const auto& section) {
+            return section.owner == owner;
+        });
         for (;;) {
             auto it = std::find_if(tools_.begin(), tools_.end(),
                 [owner](const auto& entry) { return entry.second.owner == owner; });
             if (it == tools_.end()) break;
+            std::erase(toolOrder_, it->first);
             auto retired = tools_.extract(it);
         }   // captures destroyed here
         for (;;) {
@@ -688,13 +733,16 @@ public:
 
 private:
     std::map<std::string, Tool> tools_;
+    std::vector<std::string> toolOrder_;
     std::map<std::string, Resource> resources_;
 
     std::string handleRequest(const json& req) {
         std::string method = req["method"];
         auto id = req.contains("id") ? req["id"] : json(json::value_t::discarded);
 
-        if (method == "initialize") {
+        if (method == "ping") {
+            return internal::makeResult(id, json::object());
+        } else if (method == "initialize") {
             return handleInitialize(req, id);
         } else if (method == "tools/list") {
             return handleToolsList(req, id);
@@ -713,23 +761,44 @@ private:
     }
 
     std::string handleInitialize(const json& req, const json& id) {
+        std::string version = "2025-06-18";
+        const auto params = req.find("params");
+        if (params != req.end() && params->is_object()) {
+            const auto requested = params->find("protocolVersion");
+            if (requested != params->end() && (*requested == "2025-06-18" ||
+                *requested == "2025-03-26" || *requested == "2024-11-05"))
+                version = requested->get<std::string>();
+        }
         json result = {
-            {"protocolVersion", "2024-11-05"},
-            {"server", {
+            {"protocolVersion", version},
+            {"serverInfo", {
                 {"name", "TrussC App"},
                 {"version", getVersion()}
             }},
             {"capabilities", {
-                {"tools", {}},
-                {"resources", {}}
+                {"tools", json::object()},
+                {"resources", json::object()}
             }}
         };
+        std::string instructions;
+        // Standard guidance precedes app sections even if an app registered first.
+        for (bool standard : {true, false}) {
+            for (const auto& section : instructionSections()) {
+                const bool isStandard = section.standardLevel != ToolLevel::Public;
+                if (isStandard != standard) continue;
+                if (isStandard && (internal::healthOnly() || section.standardLevel != getToolLevel())) continue;
+                if (!instructions.empty()) instructions += "\n\n";
+                instructions += section.text;
+            }
+        }
+        if (!instructions.empty()) result["instructions"] = std::move(instructions);
         return internal::makeResult(id, result);
     }
 
     std::string handleToolsList(const json& req, const json& id) {
         json toolList = json::array();
-        for (const auto& [name, tool] : tools_) {
+        for (const auto& name : toolOrder_) {
+            const auto& tool = tools_.at(name);
             if (tool.level > getToolLevel() || (internal::healthOnly() && name != "tc_get_health")) continue;
             json entry = json::object();
             entry["name"] = tool.name;
@@ -743,12 +812,18 @@ private:
     }
 
     std::string handleToolsCall(const json& req, const json& id) {
-        auto params = req["params"];
-        std::string name = params["name"];
-        auto args = params["arguments"];
+        const auto params = req.find("params");
+        if (params == req.end() || !params->is_object())
+            return makeError(id, -32602, "params must be an object");
+        const auto toolName = params->find("name");
+        if (toolName == params->end() || !toolName->is_string())
+            return makeError(id, -32602, "name must be a string");
+        const std::string name = toolName->get<std::string>();
+        const auto args = params->value("arguments", json::object());
+        if (!args.is_object()) return internal::toolError(id, "arguments must be an object");
 
         if (tools_.find(name) == tools_.end()) {
-            return makeError(id, -32601, "Tool not found: " + name);
+            return makeError(id, -32602, "Tool not found: " + name);
         }
 
         const auto granted = getToolLevel();
@@ -773,6 +848,8 @@ private:
                     {"text", internal::dumpReply(content)}
                 }}}};
             }
+            if (content.is_object() && content.value("status", json()) == "error")
+                result["isError"] = true;
             return internal::makeResult(id, result);
         };
 
@@ -780,6 +857,7 @@ private:
             auto& ds = internal::deferralState();
             ds.requested = false;
             ds.twoStageRequested = false;
+            ds.observeWindow = false;
             ds.id = id;
             ds.owner = tools_[name].owner;   // the handler may name another (setDeferralOwner)
 
@@ -828,7 +906,7 @@ private:
         } catch (const internal::RequestRejected& e) {
             return makeError(id, -32000, e.what());
         } catch (const InputArgumentError& e) {
-            return makeError(id, -32602, e.what());
+            return internal::toolError(id, e.what());
         } catch (const AdmissionError&) {
             return makeError(id, -32000, "MCP admission limit exceeded");
         } catch (const std::bad_alloc&) {
@@ -848,7 +926,7 @@ private:
             entry["uri"] = res.uri;
             entry["name"] = res.name;
             entry["description"] = res.description;
-            entry["mimeType"] = res.mimeType.empty() ? nullptr : json(res.mimeType);
+            if (!res.mimeType.empty()) entry["mimeType"] = res.mimeType;
             resList.push_back(std::move(entry));
         }
         json result = json::object();
@@ -857,7 +935,13 @@ private:
     }
 
     std::string handleResourcesRead(const json& req, const json& id) {
-        std::string uri = req["params"]["uri"];
+        const auto params = req.find("params");
+        if (params == req.end() || !params->is_object())
+            return makeError(id, -32602, "params must be an object");
+        const auto resourceUri = params->find("uri");
+        if (resourceUri == params->end() || !resourceUri->is_string())
+            return makeError(id, -32602, "uri must be a string");
+        const std::string uri = resourceUri->get<std::string>();
         if (internal::healthOnly())
             return makeError(id, -32000, "Resources require an explicit code opt-in (health only)");
 
@@ -871,7 +955,7 @@ private:
                 {"uri", uri},
                 {"mimeType", resources_[uri].mimeType}
             };
-            resourceContent["text"] = content;
+            resourceContent[resources_[uri].base64 ? "blob" : "text"] = content;
             return internal::makeResult(id, {{"contents", {resourceContent}}});
 
         } catch (const std::exception& e) {
@@ -1067,7 +1151,7 @@ void startHttpServerImpl(int port, const std::string& host,
 TC_PLATFORMS("macos,windows,linux,ios,android") void startHttpServer(int port = 0, const std::string& host = "127.0.0.1",
                      const std::string& token = "");
 
-// Stop HTTP server
+// Stop HTTP server. Call from the main thread.
 TC_PLATFORMS("macos,windows,linux,ios,android") void stopHttpServer();
 
 // Process HTTP request queue (call every frame from main thread)
@@ -1100,6 +1184,13 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
                 d.target = ds.target;
                 d.deadline = std::chrono::steady_clock::now() + internal::kTargetedDeferralTimeout;
                 d.owner = ds.owner;
+                d.ready = std::move(ds.ready);
+                d.observeWindow = ds.observeWindow;
+                if (d.observeWindow) {
+                    d.observationFrames = 3;
+                    // Bound (liveness): a WM may never answer, including for an occluded window.
+                    d.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+                }
                 bool closed;
                 {
                     std::lock_guard<std::mutex> lock(internal::deferredResponsesMutex());
@@ -1116,10 +1207,6 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
                 ds.hasEnvelope = false;
                 ds.target = nullptr;
                 continue;
-            }
-            if (result.empty()) {
-                // Return empty JSON-RPC response for notifications
-                result = "{}";
             }
             internal::completeResponse(req.response, [result = std::move(result)]() { return result; });
         } catch (const std::bad_alloc&) {
@@ -1212,8 +1299,12 @@ inline bool hasTool(const std::string& name) {
 // Argument Type Traits & Builder Helpers
 // ---------------------------------------------------------------------------
 
-template<typename T> struct TypeName { static constexpr const char* value = "string"; };
-template<> struct TypeName<int> { static constexpr const char* value = "integer"; };
+template<typename T> struct TypeName {
+    static_assert(std::is_integral_v<T>,
+                  "Unsupported MCP argument type: use an integral type, float, double, bool, std::string, or json");
+    static constexpr const char* value = "integer";
+};
+template<> struct TypeName<std::string> { static constexpr const char* value = "string"; };
 template<> struct TypeName<float> { static constexpr const char* value = "number"; };
 template<> struct TypeName<double> { static constexpr const char* value = "number"; };
 template<> struct TypeName<bool> { static constexpr const char* value = "boolean"; };
@@ -1337,7 +1428,13 @@ public:
         return *this;
     }
 
-    /// Register the main-thread resource text producer.
+    /// Mark the handler output as base64 binary content for the MCP blob field.
+    ResourceBuilder& base64(bool enabled = true) {
+        res_.base64 = enabled;
+        return *this;
+    }
+
+    /// Register the main-thread resource text or base64 producer.
     void bind(std::function<std::string()> func) {
         res_.handler = func;
         internal::Server::instance().registerResource(res_);

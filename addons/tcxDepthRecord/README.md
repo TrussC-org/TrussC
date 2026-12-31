@@ -1,12 +1,19 @@
 # tcxDepthRecord
 
+Public C++ names live in `tcx::depthrecord`. Compatibility names are deprecated and will be removed in v1.0.0.
+
+```cpp
+void tcApp::setup() { tcx::depthrecord::Recorder recorder; }
+```
+`tcx::depthrecord::Recorder` calls `stop()` on destruction to finalize the recording index and stream manifest.
+
 Record and replay depth recordings (`.tcdc`) for any
 [`tcxDepthCamera`](../tcxDepthCamera).
 
 > 🚧 Pre-1.0 (the `.tcdc` format may still change).
 
-Because every depth camera produces the same canonical `DepthFrame`, recording
-is camera-agnostic and a recording replays through the **same `DepthCamera`
+Because every depth camera produces the same canonical `tcx::depthcamera::Frame`, recording
+is camera-agnostic and a recording replays through the **same `tcx::depthcamera::Camera`
 interface** as live hardware — swap the constructor and the rest of your app is
 unchanged.
 
@@ -15,14 +22,14 @@ unchanged.
 using namespace tcx;
 
 // --- record ---
-DepthRecorder rec;
+tcx::depthrecord::Recorder rec;
 rec.start("clip.tcdc");
 cam->update();
 if (cam->isFrameNew()) rec.record(*cam);   // appends cam.currentFrame()
 rec.stop();                                 // writes the seek index + finalizes
 
 // --- replay (same interface as a live camera) ---
-shared_ptr<DepthCamera> p = make_shared<PlaybackDepthCamera>("clip.tcdc");
+shared_ptr<tcx::depthcamera::Camera> p = make_shared<tcx::depthrecord::PlaybackCamera>("clip.tcdc");
 p->enableDepth(); p->enableColor();
 p->setup();
 p->update();
@@ -68,13 +75,13 @@ Bones / hand tracking / etc. are NOT in the official format. An addon subclasses
 the recorder/player and uses the extension hooks:
 
 ```cpp
-struct BodyRecorder : DepthRecorder {
-    void writeExtraBlocks(const DepthCamera& cam) override {
+struct BodyRecorder : tcx::depthrecord::Recorder {
+    void writeExtraBlocks(const tcx::depthcamera::Camera& cam) override {
         // serialize as<IBodyTracking>(cam)->getBodies() ...
         writeBlock(0x80, bytes.data(), bytes.size());   // custom block type
     }
 };
-struct BodyPlayback : PlaybackDepthCamera {  // also implements the addon's IBodyTracking
+struct BodyPlayback : tcx::depthrecord::PlaybackCamera {  // also implements the addon's IBodyTracking
     bool decodesBlockType(uint8_t t) const override { return t == 0x80; }
     bool readExtraBlock(uint8_t t, const uint8_t* d, uint32_t n, double ts) override { ... }
 };
@@ -95,10 +102,21 @@ skipped); only the addon's player decodes the extra stream.
 - Infrared is not yet serialized (depth + color in v1; IR/custom via blocks later).
 - Endianness: little-endian host assumed (no byte-swap in v1).
 
-See `example-record/` (records the SyntheticDepthCamera, then plays it back).
+See `example-record/` (records the tcx::depthcamera::SyntheticCamera, then plays it back).
 
 ## License
 
 MIT. Header-only; see `LICENSES.md`.
 
 C++ OOM recovery requires Release builds, or iterator debugging off (`_ITERATOR_DEBUG_LEVEL=0` on MSVC). With iterator debugging enabled, even empty string/container construction and moves can allocate a proxy on an error path.
+
+## Recording paths
+
+`Recorder::start()` resolves relative paths in the data folder, keeps absolute
+paths, and creates missing parent folders through the core output path helper.
+Refused paths return `false` and log an Error before opening the file. Writes
+inside a macOS / iOS app bundle are refused; save recordings in the user data folder:
+
+```cpp
+void tcApp::setup() { tcx::depthrecord::Recorder rec; rec.start(tc::getUserDataPath("clip.tcdc").string()); }
+```

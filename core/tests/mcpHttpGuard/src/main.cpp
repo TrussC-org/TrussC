@@ -37,7 +37,7 @@
 #include <TrussC.h>
 #ifndef __EMSCRIPTEN__
 #include "impl/httplib.h"
-static_assert(CPPHTTPLIB_LISTEN_BACKLOG == 32);
+static_assert(CPPHTTPLIB_LISTEN_BACKLOG == 128);
 #endif
 #include "../../common/tcCoreTest.h"
 #if defined(__APPLE__)
@@ -66,6 +66,166 @@ static void check(const string& name, bool ok, const string& detail = "") {
            ok || detail.empty() ? "" : ("  -- " + detail).c_str());
     fflush(stdout);
     if (!ok) ++g_fail;
+}
+
+// Compare both exposure lines with the actual tools/list reply, including order.
+static void checkExposureLog(const LogEventArgs& e) {
+    if (e.message.find("[MCP] ToolLevel ") != 0) return;
+    const auto tools = json::parse(mcp::internal::Server::instance().processMessage(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"))["result"]["tools"];
+    const string prefix = string("[MCP] ToolLevel ") +
+        mcp::internal::toolLevelName(mcp::getToolLevel()) + ": ";
+    string names;
+    for (const auto& tool : tools) {
+        if (!names.empty()) names += ", ";
+        names += tool["name"].get<string>();
+    }
+    check("exposure level is Notice or Verbose",
+          e.level == LogLevel::Notice || e.level == LogLevel::Verbose);
+    check("exposure line matches tools/list",
+          e.message == prefix + (e.level == LogLevel::Notice
+              ? to_string(tools.size()) + " tools" : names));
+}
+
+// Exercise actual worker occupancy after complete HTTP requests, not just open sockets.
+static void testKeepAliveWorkers(int port) {
+    check("keep-alive test uses eight default workers", mcp::getAdmissionLimits().workers == 8);
+    for (const int idleCount : {7, 8}) {
+        vector<unique_ptr<httplib::Client>> idle;
+        bool ready = true;
+        for (int i = 0; i < idleCount; ++i) {
+            auto client = make_unique<httplib::Client>("127.0.0.1", port);
+            client->set_connection_timeout(2);
+            client->set_read_timeout(2);
+            client->set_keep_alive(true);
+            const auto response = client->Get("/");
+            ready = ready && response && response->status == 200 && client->is_socket_open();
+            idle.push_back(std::move(client));
+        }
+        // Refresh every connection so all workers start with a fresh idle wait.
+        for (const auto& client : idle) {
+            const auto response = client->Get("/");
+            ready = ready && response && response->status == 200;
+        }
+        check(to_string(idleCount) + " idle keep-alive connections established", ready &&
+              mcp::internal::admittedConnections() == static_cast<size_t>(idleCount));
+        httplib::Client next("127.0.0.1", port);
+        next.set_connection_timeout(2);
+        // Bound (test completion): allow CI scheduling slack, but distinguish a spare
+        // worker (<750 ms) from expiry of a full pool (<1500 ms, formerly 5 s).
+        const int budgetMs = idleCount == 7 ? 750 : 1500;
+        next.set_read_timeout(budgetMs / 1000, (budgetMs % 1000) * 1000);
+        const auto start = chrono::steady_clock::now();
+        const auto response = next.Get("/");
+        const auto elapsed = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start);
+        check(to_string(idleCount) + " idle connections -> new request within " + to_string(budgetMs) + " ms",
+              response && response->status == 200 && elapsed < chrono::milliseconds(budgetMs),
+              to_string(elapsed.count()) + " ms");
+        printf("keep-alive %d idle: %lld ms\n", idleCount, static_cast<long long>(elapsed.count()));
+        idle.clear();
+        const auto deadline = chrono::steady_clock::now() + chrono::seconds(3);
+        while (mcp::internal::admittedConnections() && chrono::steady_clock::now() < deadline)
+            this_thread::sleep_for(chrono::milliseconds(1));
+        check("idle clients release admission", mcp::internal::admittedConnections() == 0);
+    }
+    httplib::Client persistent("127.0.0.1", port);
+    persistent.set_keep_alive(true);
+    persistent.set_read_timeout(2);
+    const auto first = persistent.Get("/");
+    string address;
+    int originalPort = 0;
+    if (persistent.is_socket_open())
+        httplib::detail::get_local_ip_and_port(persistent.socket(), address, originalPort);
+    bool reused = first && first->status == 200 && originalPort > 0;
+    for (int i = 0; i < 4; ++i) {
+        this_thread::sleep_for(chrono::milliseconds(100));
+        const auto response = persistent.Get("/");
+        int currentPort = 0;
+        if (persistent.is_socket_open())
+            httplib::detail::get_local_ip_and_port(persistent.socket(), address, currentPort);
+        reused = reused && response && response->status == 200 && currentPort == originalPort;
+    }
+    check("polling within one second reuses the same TCP connection", reused);
+}
+
+// Large replies take httplib's separate header/body writes on an already-used socket.
+static void testKeepAliveLargeReplies(int port, const string& token, int kib) {
+    httplib::Client client("127.0.0.1", port);
+    // Isolate server reply latency from the client's own separate request header/body writes.
+    client.set_tcp_nodelay(true);
+    client.set_keep_alive(true);
+    client.set_connection_timeout(2);
+    client.set_read_timeout(2);
+    client.set_bearer_token_auth(token);
+    const string request = json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"},
+        {"params", {{"name", "keep_alive_large_reply_" + to_string(kib)}, {"arguments", json::object()}}}}.dump();
+    const auto warmup = client.Post("/mcp", request, "application/json");
+    string address;
+    int originalPort = 0;
+    const auto originalSocket = client.socket();
+    if (client.is_socket_open())
+        httplib::detail::get_local_ip_and_port(originalSocket, address, originalPort);
+    const string text(kib * 1024, 'x');
+    auto complete = [&](const httplib::Result& response) {
+        return response && response->status == 200 && response->body.size() > 16 * 1024 &&
+            response->body.find(text) != string::npos;
+    };
+    bool valid = complete(warmup) && originalSocket != INVALID_SOCKET && originalPort > 0;
+    const auto start = chrono::steady_clock::now();
+    for (int i = 0; i < 20; ++i) {
+#ifdef __linux__
+        // Request delayed ACKs instead of relying on Linux loopback quick-ACK heuristics.
+        const bool delayedAck = httplib::set_socket_opt(client.socket(), IPPROTO_TCP, TCP_QUICKACK, 0);
+        valid = delayedAck && valid;
+#endif
+        const auto response = client.Post("/mcp", request, "application/json");
+        int currentPort = 0;
+        if (client.is_socket_open())
+            httplib::detail::get_local_ip_and_port(client.socket(), address, currentPort);
+        valid = complete(response) && client.socket() == originalSocket &&
+            currentPort == originalPort && valid;
+    }
+    const auto elapsed = chrono::duration_cast<chrono::milliseconds>(chrono::steady_clock::now() - start);
+    printf("keep-alive 20 sequential %d KiB replies: %lld ms\n", kib, static_cast<long long>(elapsed.count()));
+    check("20 complete large replies reuse one TCP connection", valid);
+    // Bound (test completion): CI slack over normal loopback work, below 20 delayed ACKs of 20–40 ms.
+    check("20 large keep-alive replies finish within 400 ms", elapsed < chrono::milliseconds(400),
+          to_string(elapsed.count()) + " ms");
+}
+
+// Check numeric peer families through the production socket path. IPv6 may be
+// disabled by the host; the IPv4 pool checks above remain required everywhere.
+static void testLoopbackPeerTimeouts() {
+    for (const string host : {"127.0.0.1", "::1", "::ffff:127.0.0.1"}) {
+        mcp::startHttpServer(0, host, "loopback-timeout-test");
+        if (!mcp::internal::getHttpServer()) {
+            if (host == "127.0.0.1") check("IPv4 loopback listener starts", false);
+            else printf("SKIP loopback timeout for %s: listener unavailable\n", host.c_str());
+            continue;
+        }
+        {
+            httplib::Client client(host, mcp::getHttpPort());
+            client.set_keep_alive(true);
+            client.set_read_timeout(2);
+#if defined(__linux__)
+            // Exercise the whole 127/8 range, rather than only 127.0.0.1.
+            // Only Linux routes all of 127/8 by default; macOS configures 127.0.0.1 alone.
+            if (host == "127.0.0.1") client.set_interface("127.0.0.2");
+#endif
+            const auto response = client.Get("/");
+            const auto sock = client.socket();
+            check(host + " loopback connection established", response && response->status == 200 && sock != INVALID_SOCKET);
+            if (response && sock != INVALID_SOCKET) {
+                // Bound (test completion): EOF must arrive after the 1 s idle expiry,
+                // with scheduling slack, rather than the configured 5 s timeout.
+                const int readable = httplib::detail::select_read(sock, 1, 500000);
+                char byte = 0;
+                check(host + " idle loopback socket closes within 1.5 s",
+                      readable > 0 && recv(sock, &byte, 1, 0) == 0);
+            }
+        }
+        mcp::stopHttpServer();
+    }
 }
 
 // A port that is already in use. The first server listens on a port the OS
@@ -218,7 +378,8 @@ static void testConcurrentCompleteRefusals(int port, const string& name,
         vector<socket_t> sockets;
         ~SocketGroup() { for (const auto sock : sockets) httplib::detail::close_socket(sock); }
     } group;
-    // Bound (test admission): 28 refusals plus the valid request fit the default 32 outstanding slots.
+    // Bound (test admission): 28 refusals plus the valid request fit MCP's default
+    // 32 outstanding slots, independently of httplib's 128-entry listen backlog.
     constexpr int refusalCount = 28;
     for (int i = 0; i < refusalCount; ++i) {
         const auto sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -600,7 +761,7 @@ int environmentCase(const string& mode) {
         headlessSetupDone = false;
         if (mode == "headless-port") setEnv("TRUSSC_MCP_PORT", "0");
         else if (mode != "headless-dev") setEnv("TRUSSC_MCP", closed ? "0" : "1");
-        int healthNotices = 0, devWarnings = 0, exposureNotices = 0;
+        int healthNotices = 0, devWarnings = 0, exposureNotices = 0, exposureVerbose = 0;
         auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
             const bool notice = e.level == LogLevel::Notice && e.message ==
                 "[MCP] MCP: health only (ToolLevel Public). The supervisor gets logs, restart and hang detection; for screenshots and status add mcp::setToolLevel(mcp::ToolLevel::ReadOnly) in setup().";
@@ -610,15 +771,21 @@ int environmentCase(const string& mode) {
             const bool exposure = e.level == LogLevel::Notice && e.message.find("[MCP] ToolLevel ") == 0;
             if (exposure) {
                 ++exposureNotices;
-                check("exposure Notice includes tool registered after setup grant",
+            }
+            const bool verbose = e.level == LogLevel::Verbose && e.message.find("[MCP] ToolLevel ") == 0;
+            if (verbose) {
+                ++exposureVerbose;
+                check("exposure Verbose includes tool registered after setup grant",
                       e.message.find("headless_control") != string::npos);
             }
-            if (notice || warning || exposure) check("headless startup log follows setup", headlessSetupDone);
+            checkExposureLog(e);
+            if (notice || warning || exposure || verbose) check("headless startup log follows setup", headlessSetupDone);
         });
         check("headless runner succeeds", runHeadlessApp<HeadlessMcpApp>() == 0);
         check("headless health-only Notice occurs exactly once", healthNotices == (!dev && !headlessGrantInSetup && !closed ? 1 : 0));
         check("headless exposure Notice occurs exactly once when full",
               exposureNotices == (!closed && (dev || headlessGrantInSetup) ? 1 : 0));
+        check("each headless exposure Notice has a Verbose list", exposureVerbose == exposureNotices);
         check("headless dev warning occurs exactly once, even when disabled", devWarnings == (dev ? 1 : 0));
         check("headless cleanup stops HTTP", !mcp::internal::getHttpServer() && mcp::getHttpPort() == 0);
         return g_fail ? 1 : 0;
@@ -627,11 +794,11 @@ int environmentCase(const string& mode) {
     const bool closed = mode == "closed" || mode == "closed-grant" || mode == "closed-explicit";
     const bool downgrade = mode.rfind("downgrade-", 0) == 0;
     const bool grant = downgrade || mode == "grant" || mode == "grant-port" || mode == "exit-cleanup" || mode == "closed-grant";
-    const bool explicitStart = mode == "explicit" || mode == "closed-explicit" || mode == "downgrade-explicit";
-    const bool envAsk = mode == "env" || mode == "port" || mode == "upgrade" || mode == "upgrade-grant" || closed;
+    const bool explicitStart = mode == "explicit" || mode == "closed-explicit" || mode == "downgrade-explicit" || mode == "explicit-token";
+    const bool envAsk = mode == "env" || mode == "port" || mode == "upgrade" || mode == "upgrade-grant" || mode == "port-no-token" || mode == "port-empty-token" || closed;
     if (closed) setEnv("TRUSSC_MCP", "0");
     else if (mode == "env" || mode == "upgrade" || mode == "upgrade-grant" || mode == "downgrade-env") setEnv("TRUSSC_MCP", "1");
-    if (mode == "port" || mode == "downgrade-port" || closed) setEnv("TRUSSC_MCP_PORT", "0");
+    if (mode == "port" || mode == "downgrade-port" || mode == "port-no-token" || mode == "port-empty-token" || closed) setEnv("TRUSSC_MCP_PORT", "0");
     int configuredPort = 0;
     if (mode == "port" || mode == "grant-port") {
         httplib::Server probe;
@@ -643,26 +810,32 @@ int environmentCase(const string& mode) {
         probeThread.join();
         setEnv("TRUSSC_MCP_PORT", to_string(configuredPort).c_str());
     }
-    // A remote bind/token must be ignored by every default-build env path.
+    // HOST stays dev-only; TOKEN configures every native build.
     if (mode != "none") {
-        setEnv("TRUSSC_MCP_HOST", "0.0.0.0");
-        setEnv("TRUSSC_MCP_TOKEN", "environment-token");
+        setEnv("TRUSSC_MCP_HOST", mode == "port-no-token" || mode == "port-empty-token" ? "127.0.0.1" : "0.0.0.0");
+        setEnv("TRUSSC_MCP_TOKEN", mode == "port-no-token" ? nullptr :
+               mode == "port-empty-token" ? "" : "environment-token");
     }
 
     int healthNotices = 0, devWarnings = 0;
-    vector<string> exposureNotices;
+    vector<string> exposureNotices, exposureVerbose;
     auto listener = getLogger().onLog.listen([&](LogEventArgs& e) {
         if (e.level == LogLevel::Notice && e.message ==
             "[MCP] MCP: health only (ToolLevel Public). The supervisor gets logs, restart and hang detection; for screenshots and status add mcp::setToolLevel(mcp::ToolLevel::ReadOnly) in setup().") ++healthNotices;
         if (e.level == LogLevel::Warning && e.message.find("MCP development build:") != string::npos) ++devWarnings;
         if (e.level == LogLevel::Notice && e.message.find("[MCP] ToolLevel ") == 0)
             exposureNotices.push_back(e.message);
+        if (e.level == LogLevel::Verbose && e.message.find("[MCP] ToolLevel ") == 0)
+            exposureVerbose.push_back(e.message);
+        checkExposureLog(e);
+        if (e.level == LogLevel::Verbose)
+            check("each exposure Notice has a Verbose list", exposureNotices.size() == exposureVerbose.size());
     });
     mcp::resource("test://public", "public resource").bind([] { return std::string("resource"); });
     mcp::tool("public_probe", "").bind([]() -> json { return "public"; });
     mcp::tool("control_probe", "").level(mcp::ToolLevel::Control).bind([]() -> json { return "control"; });
     check("registration alone never starts HTTP", !mcp::internal::getHttpServer());
-    if (explicitStart) mcp::startHttpServer();
+    if (explicitStart) mcp::startHttpServer(0, "127.0.0.1", mode == "explicit-token" ? "code-token" : "");
     if (grant) mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
     check("code opt-in opens immediately unless disabled",
           bool(mcp::internal::getHttpServer()) == ((grant || explicitStart) && !closed));
@@ -679,16 +852,41 @@ int environmentCase(const string& mode) {
     check("main title does not duplicate marker", mcp::internal::markedWindowTitle("Test [MCP]") == "Test [MCP]");
     if (!listening) return g_fail ? 1 : 0;
     check("PORT selects the requested listener", !configuredPort || mcp::getHttpPort() == configuredPort);
-    const bool devEnvironment = dev && !explicitStart && mode != "none";
-    check("HOST/TOKEN honored only for dev auto-start", mcp::internal::mcpLoopbackOnly() == !devEnvironment &&
-          mcp::internal::mcpAuthToken() == (devEnvironment ? "environment-token" : ""));
+    const bool devEnvironment = dev && !explicitStart && mode != "none" &&
+        mode != "port-no-token" && mode != "port-empty-token";
+    const string expectedToken = mode == "explicit-token" ? "code-token" :
+        mode == "none" || mode == "port-no-token" || mode == "port-empty-token" ? "" : "environment-token";
+    check("HOST honored only for dev auto-start", mcp::internal::mcpLoopbackOnly() == !devEnvironment);
+    check("code token wins, else environment token applies", mcp::internal::mcpAuthToken() == expectedToken);
+    if (explicitStart) {
+        int errors = 0;
+        auto errorListener = getLogger().onLog.listen([&](LogEventArgs& e) {
+            if (e.level == LogLevel::Error) ++errors;
+        });
+        mcp::startHttpServer(0, "127.0.0.1", mode == "explicit-token" ? "code-token" : "");
+        check("matching effective token reuses explicit listener", errors == 0);
+    }
+
+    // Refusals happen before queueing, so these need no main-thread pump.
+    httplib::Client unauthenticated("127.0.0.1", mcp::getHttpPort());
+    unauthenticated.set_connection_timeout(5);
+    unauthenticated.set_read_timeout(5);
+    const string request = R"({"jsonrpc":"2.0","id":1,"method":"initialize"})";
+    if (!expectedToken.empty()) {
+        const auto missing = unauthenticated.Post("/mcp", request, "application/json");
+        check("environment/code token requires Authorization", missing && missing->status == 401);
+        unauthenticated.set_bearer_token_auth(mode == "explicit-token" ? "environment-token" : "wrong-token");
+        const auto wrong = unauthenticated.Post("/mcp", request, "application/json");
+        check("incorrect token is refused", wrong && wrong->status == 401);
+    }
 
     auto exchange = [](const string& method, const json& params = json::object()) {
         auto result = async(launch::async, [=] {
             httplib::Client client("127.0.0.1", mcp::getHttpPort());
             client.set_connection_timeout(5);
             client.set_read_timeout(5);
-            client.set_bearer_token_auth(mcp::internal::mcpAuthToken());
+            if (!mcp::internal::mcpAuthToken().empty())
+                client.set_bearer_token_auth(mcp::internal::mcpAuthToken());
             return client.Post("/mcp", json{{"jsonrpc", "2.0"}, {"id", 1},
                 {"method", method}, {"params", params}}.dump(), "application/json");
         });
@@ -702,6 +900,17 @@ int environmentCase(const string& mode) {
         check("native HTTP request succeeds", reply && reply->status == 200);
         return reply ? json::parse(reply->body) : json::object();
     };
+    const auto initialized = exchange("initialize")["result"];
+    check("HTTP initialize returns serverInfo", initialized.contains("serverInfo") && !initialized.contains("server"));
+    check("HTTP default instructions follow standard tool exposure",
+          initialized.contains("instructions") == (mcp::getToolLevel() >= mcp::ToolLevel::ReadOnly));
+    mcp::addInstructions("App guidance after start.");
+    mcp::addInstructions("");
+    const auto nextInstructions = exchange("initialize")["result"]["instructions"].get<string>();
+    check("instructions registered after start apply on next initialize",
+          nextInstructions == (initialized.contains("instructions")
+              ? initialized["instructions"].get<string>() + "\n\nApp guidance after start."
+              : "App guidance after start."));
     const auto listed = exchange("tools/list")["result"]["tools"];
     check("health endpoint lists exactly one tool", !healthOnly ||
           (listed.size() == 1 && listed[0]["name"] == "tc_get_health"));
@@ -721,8 +930,8 @@ int environmentCase(const string& mode) {
                                                    dev ? "environment-token" : "");
         else mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
         check("health-only to full logs exposure once", exposureNotices.size() == noticesBefore + (dev ? 0u : 1u));
-        check("exposure Notice lists app tool", !exposureNotices.empty() &&
-              exposureNotices.back().find("public_probe") != string::npos);
+        check("exposure Verbose lists app tool", !exposureVerbose.empty() &&
+              exposureVerbose.back().find("public_probe") != string::npos);
         check("upgrade opens app tools without rebinding", mcp::getHttpPort() == port &&
               !call("public_probe")["result"].value("isError", false));
         const auto afterUpgrade = exposureNotices.size();
@@ -732,7 +941,7 @@ int environmentCase(const string& mode) {
         check("repeated opt-in does not duplicate exposure Notice", exposureNotices.size() == afterUpgrade);
         mcp::setToolLevel(mcp::ToolLevel::Control);
         check("widening grant logs once", exposureNotices.size() == afterUpgrade + (dev ? 0u : 1u));
-        check("widened exposure Notice lists Control app tool", exposureNotices.back().find("control_probe") != string::npos);
+        check("widened exposure Verbose lists Control app tool", exposureVerbose.back().find("control_probe") != string::npos);
         const auto afterWidening = exposureNotices.size();
         mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
         check("narrowing grant does not log exposure", exposureNotices.size() == afterWidening);
@@ -823,7 +1032,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
 #ifdef TC_CORE_TEST_NAME
     command += " " TC_CORE_TEST_NAME;
 #endif
-    for (const char* mode : {"first-grant", "first-explicit", "first-environment", "headless", "headless-port", "headless-grant", "headless-closed", "none", "host-only", "env", "port", "grant", "grant-port", "exit-cleanup", "explicit", "upgrade", "upgrade-grant", "downgrade-explicit", "downgrade-env", "downgrade-port", "downgrade-none", "closed", "closed-grant", "closed-explicit", "alias-none", "alias-inspection", "alias-debugger", "alias-env", "alias-explicit", "alias-health"})
+    for (const char* mode : {"first-grant", "first-explicit", "first-environment", "headless", "headless-port", "headless-grant", "headless-closed", "none", "host-only", "env", "port", "port-no-token", "port-empty-token", "explicit-token", "grant", "grant-port", "exit-cleanup", "explicit", "upgrade", "upgrade-grant", "downgrade-explicit", "downgrade-env", "downgrade-port", "downgrade-none", "closed", "closed-grant", "closed-explicit", "alias-none", "alias-inspection", "alias-debugger", "alias-env", "alias-explicit", "alias-health"})
         check(string("environment case: ") + mode,
               std::system((command + " --environment " + mode).c_str()) == 0);
 
@@ -874,6 +1083,11 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
          to_string(chrono::steady_clock::now().time_since_epoch().count()) + ".log");
     check("log file opened", setLogFile(logPath).ok());
 
+    // 24 KiB also exercises a body below loopback's large MSS, where Nagle can hold the whole body.
+    for (const int kib : {64, 24}) {
+        mcp::tool("keep_alive_large_reply_" + to_string(kib), "Keep-alive large response regression")
+            .bind([kib]() -> json { return string(kib * 1024, 'x'); });
+    }
     mcp::startHttpServer(0, "127.0.0.1", kToken);
     mcp::setToolLevel(mcp::ToolLevel::ReadOnly);
     check("startup logs run on the calling thread", startupOnCaller.load());
@@ -884,6 +1098,9 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     }
     check("server bound to a port", port > 0);
     if (port <= 0) return 1;
+    logError("LogLifecycle") << "captured while running";
+    check("running MCP server captures existing logger events",
+          mcp::internal::recentLogs({{"module", "LogLifecycle"}})["entries"].size() == 1);
     const string p = to_string(port);
 
     // The port line is delivered synchronously before startHttpServer returns.
@@ -941,6 +1158,27 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
             check(name, status(response) == expected, to_string(status(response)));
         };
 
+        auto notification = cli.Post("/mcp", R"({"jsonrpc":"2.0","method":"notifications/initialized"})", "application/json");
+        check("notification -> 202 without body", notification && notification->status == 202 && notification->body.empty());
+        expectStatus("GET /mcp -> 405", cli.Get("/mcp"), 405);
+        expectStatus("DELETE /mcp -> 405", cli.Delete("/mcp"), 405);
+        expectStatus("GET /mcp rebinding Host -> 403", cli.Get("/mcp", httplib::Headers{{"Host", "evil.example"}}), 403);
+        expectStatus("DELETE /mcp foreign Origin -> 403", cli.Delete("/mcp", httplib::Headers{{"Origin", "http://evil.example"}}), 403);
+        const httplib::Headers emptyBody{{"Content-Length", "0"}};
+        expectStatus("GET /mcp Content-Length: 0 -> 405", cli.Get("/mcp", emptyBody), 405);
+        expectStatus("DELETE /mcp Content-Length: 0 -> 405", cli.Delete("/mcp", emptyBody), 405);
+        for (const auto& method : {"GET", "DELETE"}) {
+            httplib::Request request;
+            request.method = method;
+            request.path = "/mcp";
+            request.headers = emptyBody;
+            request.set_header("Host", "evil.example");
+            expectStatus(string(method) + " /mcp Content-Length: 0 bad Host -> 403", cli.send(request), 403);
+            request.headers = emptyBody;
+            request.set_header("Origin", "http://evil.example");
+            expectStatus(string(method) + " /mcp Content-Length: 0 bad Origin -> 403", cli.send(request), 403);
+        }
+
         // Content-Type
         expectStatus("Content-Type text/plain -> 415", post({}, "text/plain"), 415);
         expectStatus("Content-Type form-urlencoded -> 415", post({}, "application/x-www-form-urlencoded"), 415);
@@ -967,7 +1205,7 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
         expectStatus("Origin null -> 403", post({{"Origin", "null"}}, "application/json"), 403);
         check("own origin localhost -> 200", status(post({{"Origin", "http://localhost:" + p}}, "application/json")) == 200);
         check("own origin 127.0.0.1 -> 200", status(post({{"Origin", "http://127.0.0.1:" + p}}, "application/json")) == 200);
-        expectStatus("localhost on another port -> 403", post({{"Origin", "http://localhost:5173"}}, "application/json"), 403);
+        expectStatus("localhost on another port -> 403", post({{"Origin", "http://localhost:" + to_string(port == 65535 ? 65534 : port + 1)}}, "application/json"), 403);
 
         // Host (DNS rebinding: the page's own name, resolving to 127.0.0.1)
         expectStatus("rebinding Host -> 403", post({{"Host", "evil.example:" + p}}, "application/json"), 403);
@@ -1014,6 +1252,8 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
             check("200 responses preserve keep-alive", status(first) == 200 && status(second) == 200 &&
                   originalSocket != INVALID_SOCKET && persistent.socket() == originalSocket);
         }
+        for (const int kib : {64, 24}) testKeepAliveLargeReplies(port, kToken, kib);
+        testKeepAliveWorkers(port);
         testCompleteRefusals(port);
         testIncompleteRefusal(port);
         done = true;
@@ -1032,11 +1272,15 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     }
     worker.join();
     mcp::stopHttpServer();
+    logError("LogLifecycle") << "not captured after stop";
+    check("stopping MCP server releases log capture",
+          mcp::internal::recentLogs(json::object())["entries"].empty());
     logListener.disconnect();
 
     testPortInUse();
     testDefaultHost();
     testPortLogOutputs();
+    testLoopbackPeerTimeouts();
 
     printf("\n%s (%d failure%s)\n", g_fail ? "FAILED" : "OK", g_fail, g_fail == 1 ? "" : "s");
     return g_fail ? 1 : 0;

@@ -39,7 +39,7 @@ namespace bitmapfont {
 constexpr int CHAR_HEIGHT       = 13;
 constexpr int GLYPH_WIDTH_HALF  = 8;
 constexpr int GLYPH_WIDTH_FULL  = 16;
-constexpr int GLYPH_WIDTH       = GLYPH_WIDTH_HALF;  // legacy name
+constexpr int GLYPH_WIDTH [[deprecated("Use GLYPH_WIDTH_HALF instead. Will be removed in v1.0.0")]]       = GLYPH_WIDTH_HALF;  // legacy name
 
 constexpr int CELL_W            = 8;
 constexpr int CELL_H            = 16;   // 13 px glyph + 3 px padding
@@ -51,14 +51,14 @@ constexpr int CELLS_PER_COL     = ATLAS_HEIGHT / CELL_H;  // 32
 constexpr int TOTAL_CELLS       = CELLS_PER_ROW * CELLS_PER_COL;
 
 // Legacy names kept for code that pre-dates the cell-based design
-constexpr int CHAR_TEX_WIDTH    = CELL_W;
-constexpr int CHAR_TEX_HEIGHT   = CELL_H;
-constexpr int CHARS_PER_ROW     = CELLS_PER_ROW;
+constexpr int CHAR_TEX_WIDTH [[deprecated("Use CELL_W instead. Will be removed in v1.0.0")]]    = CELL_W;
+constexpr int CHAR_TEX_HEIGHT [[deprecated("Use CELL_H instead. Will be removed in v1.0.0")]]   = CELL_H;
+constexpr int CHARS_PER_ROW [[deprecated("Use CELLS_PER_ROW instead. Will be removed in v1.0.0")]]     = CELLS_PER_ROW;
 
 constexpr float TEX_CELL_W      = (float)CELL_W  / ATLAS_WIDTH;
 constexpr float TEX_CELL_H      = (float)CELL_H  / ATLAS_HEIGHT;  // fallback only
-constexpr float TEX_CHAR_WIDTH  = TEX_CELL_W;
-constexpr float TEX_CHAR_HEIGHT = TEX_CELL_H;
+constexpr float TEX_CHAR_WIDTH [[deprecated("Use TEX_CELL_W instead. Will be removed in v1.0.0")]]  = TEX_CELL_W;
+constexpr float TEX_CHAR_HEIGHT [[deprecated("Use TEX_CELL_H instead. Will be removed in v1.0.0")]] = TEX_CELL_H;
 
 // Reserved cell shown for any codepoint not in ASCII and not registered.
 constexpr int TOFU_CELL              = 95;
@@ -541,10 +541,12 @@ inline unsigned char* generateAtlasPixels() {
 // -----------------------------------------------------------------------------
 // Legacy helpers (kept so older code paths compile)
 // -----------------------------------------------------------------------------
+[[deprecated("Use asciiGlyph() instead. Will be removed in v1.0.0")]]
 inline const unsigned char* getCharBitmap(char c) {
     return asciiGlyph((unsigned char)c);
 }
 
+[[deprecated("Use lookupGlyph() and TEX_CELL_W/TEX_CELL_H instead. Will be removed in v1.0.0")]]
 inline void getCharTexCoord(char c, float& u, float& v) {
     GlyphCell g = lookupGlyph((unsigned char)c);
     u = g.atlasCellX * TEX_CELL_W;
