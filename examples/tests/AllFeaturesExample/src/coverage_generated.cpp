@@ -34,7 +34,9 @@ static void cover_audioengine() {
 
 static void cover_console() {
     (void)console::isEnabled();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
     (void)console::start();
+#endif
     (void)console::stop();
 }
 
@@ -418,7 +420,9 @@ static void cover_mcp() {
 #endif
     (void)mcp::resource(af::val<const std::string>(), af::val<const std::string>());
     (void)mcp::setAdmissionLimits(af::val<const mcp::AdmissionLimits>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID) || defined(AF_WEB)
     (void)mcp::setToolLevel(af::val<mcp::ToolLevel>());
+#endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID)
     (void)mcp::startHttpServer(af::val<int>(), af::val<const std::string>(), af::val<const std::string>());
 #endif
@@ -560,13 +564,15 @@ static void cover_platform() {
 #if defined(AF_ANDROID) || defined(AF_IOS)
     (void)getImmersiveMode();
 #endif
-#if defined(AF_MACOS) || defined(AF_ANDROID) || defined(AF_IOS)
+#if defined(AF_MACOS) || defined(AF_IOS)
     (void)getLocation();
 #endif
 #if defined(AF_MACOS) || defined(AF_ANDROID) || defined(AF_IOS)
     (void)getSystemBrightness();
 #endif
+#if defined(AF_MACOS) || defined(AF_ANDROID) || defined(AF_IOS)
     (void)getSystemVolume();
+#endif
 #if defined(AF_MACOS) || defined(AF_IOS) || defined(AF_ANDROID)
     (void)getThermalState();
 #endif
@@ -580,10 +586,12 @@ static void cover_platform() {
 #if defined(AF_ANDROID) || defined(AF_IOS)
     (void)setImmersiveMode(af::val<bool>());
 #endif
-#if defined(AF_MACOS) || defined(AF_ANDROID) || defined(AF_IOS)
+#if defined(AF_MACOS) || defined(AF_IOS)
     (void)setSystemBrightness(af::val<float>());
 #endif
+#if defined(AF_MACOS) || defined(AF_ANDROID)
     (void)setSystemVolume(af::val<float>());
+#endif
 }
 
 static void cover_scene_graph() {
@@ -762,16 +770,20 @@ static void cover_video() {
 }
 
 static void cover_window_input() {
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_WEB)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_WEB)
     (void)alertDialog(af::val<const std::string>(), af::val<const std::string>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
     (void)alertDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<std::function<void ()>>());
+#endif
     (void)bindCursorImage(af::val<Cursor>(), af::val<int>(), af::val<int>(), af::val<const unsigned char *>(), af::val<int>(), af::val<int>());
     (void)bindCursorImage(af::val<Cursor>(), af::val<const Image>(), af::val<int>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_WEB)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_WEB)
     (void)confirmDialog(af::val<const std::string>(), af::val<const std::string>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
     (void)confirmDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<std::function<void (bool)>>());
+#endif
     (void)events();
     (void)getCursor();
     (void)getGlobalMousePos();
@@ -796,18 +808,22 @@ static void cover_window_input() {
     (void)isOverlayHovered();
     (void)isShiftPressed();
     (void)isSuperPressed();
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
     (void)loadDialog(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<bool>());
     (void)loadDialog(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<bool>(), af::val<const std::vector<std::string>>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
     (void)loadDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<bool>(), af::val<std::function<void (const FileDialogResult &)>>());
     (void)loadDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<bool>(), af::val<const std::vector<std::string>>(), af::val<std::function<void (const FileDialogResult &)>>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
     (void)saveDialog(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>());
     (void)saveDialog(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<const std::vector<std::string>>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<const std::vector<std::string>>(), af::val<std::function<void (const FileDialogResult &)>>());
+#endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
     (void)saveFileDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
 #endif
@@ -854,7 +870,9 @@ static void cover_window_system() {
 #if defined(AF_ANDROID) || defined(AF_IOS)
     (void)setOrientation(af::val<Orientation>());
 #endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
     (void)setWindowDecorated(af::val<bool>());
+#endif
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
     (void)setWindowPos(af::val<int>(), af::val<int>());
 #endif
@@ -887,9 +905,7 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<App>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<App>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<App>().cancelAllAsyncTimers();
-#endif
         (void)af::val<App>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<App>().cancelAsyncTimer(af::val<uint64_t>());
@@ -1237,9 +1253,7 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<CameraNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<CameraNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<CameraNode>().cancelAllAsyncTimers();
-#endif
         (void)af::val<CameraNode>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<CameraNode>().cancelAsyncTimer(af::val<uint64_t>());
@@ -2331,9 +2345,7 @@ struct Cover_LayerNode : af::Scope<LayerNode> {
         (void)af::val<LayerNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<LayerNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<LayerNode>().cancelAllAsyncTimers();
-#endif
         (void)af::val<LayerNode>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<LayerNode>().cancelAsyncTimer(af::val<uint64_t>());
@@ -2950,9 +2962,7 @@ struct Cover_Node : af::Scope<Node> {
         (void)af::val<Node>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<Node>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Node>().cancelAllAsyncTimers();
-#endif
         (void)af::val<Node>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Node>().cancelAsyncTimer(af::val<uint64_t>());
@@ -3526,9 +3536,7 @@ struct Cover_RectNode : af::Scope<RectNode> {
         (void)af::val<RectNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<RectNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<RectNode>().cancelAllAsyncTimers();
-#endif
         (void)af::val<RectNode>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<RectNode>().cancelAsyncTimer(af::val<uint64_t>());
@@ -3658,9 +3666,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<RectNodeButton>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<RectNodeButton>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<RectNodeButton>().cancelAllAsyncTimers();
-#endif
         (void)af::val<RectNodeButton>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<RectNodeButton>().cancelAsyncTimer(af::val<uint64_t>());
@@ -3880,9 +3886,7 @@ struct Cover_Scene3D : af::Scope<Scene3D> {
         (void)af::val<Scene3D>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<Scene3D>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Scene3D>().cancelAllAsyncTimers();
-#endif
         (void)af::val<Scene3D>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Scene3D>().cancelAsyncTimer(af::val<uint64_t>());
@@ -4032,9 +4036,7 @@ struct Cover_ScrollBar : af::Scope<ScrollBar> {
         (void)af::val<ScrollBar>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<ScrollBar>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<ScrollBar>().cancelAllAsyncTimers();
-#endif
         (void)af::val<ScrollBar>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<ScrollBar>().cancelAsyncTimer(af::val<uint64_t>());
@@ -4171,9 +4173,7 @@ struct Cover_ScrollContainer : af::Scope<ScrollContainer> {
         (void)af::val<ScrollContainer>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<ScrollContainer>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<ScrollContainer>().cancelAllAsyncTimers();
-#endif
         (void)af::val<ScrollContainer>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<ScrollContainer>().cancelAsyncTimer(af::val<uint64_t>());
@@ -4790,87 +4790,87 @@ struct Cover_TcpSendCompleteEventArgs : af::Scope<TcpSendCompleteEventArgs> {
 struct Cover_TcpServer : af::Scope<TcpServer> {
     ~Cover_TcpServer(); // Never instantiated.
     static void run() {
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)TcpServer();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().broadcast(af::val<const void *>(), af::val<size_t>());
         (void)af::val<TcpServer>().broadcast(af::val<const std::vector<char>>());
         (void)af::val<TcpServer>().broadcast(af::val<const std::string>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().broadcastAsync(af::val<const void *>(), af::val<size_t>());
         (void)af::val<TcpServer>().broadcastAsync(af::val<const std::vector<char>>());
         (void)af::val<TcpServer>().broadcastAsync(af::val<const std::string>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().disconnectAllClients();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().disconnectClient(af::val<int>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().getClient(af::val<int>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().getClientCount();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().getClientIds();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().getPort();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().getSendAsyncBufferSize();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().getSendAsyncPendingBytes(af::val<int>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<const TcpServer>().isRunning();
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().onClientConnect;
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().onClientDisconnect;
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().onError;
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().onReceive;
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().onSendComplete;
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().send(af::val<int>(), af::val<const void *>(), af::val<size_t>());
         (void)af::val<TcpServer>().send(af::val<int>(), af::val<const std::vector<char>>());
         (void)af::val<TcpServer>().send(af::val<int>(), af::val<const std::string>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().sendAsync(af::val<int>(), af::val<const void *>(), af::val<size_t>());
         (void)af::val<TcpServer>().sendAsync(af::val<int>(), std::move(af::val<std::vector<char>>()));
         (void)af::val<TcpServer>().sendAsync(af::val<int>(), af::val<const std::string>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().setBindAddress(af::val<const std::string>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().setReceiveBufferSize(af::val<size_t>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().setSendAsyncBufferSize(af::val<size_t>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().setSendTimeout(af::val<float>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().start(af::val<int>(), af::val<int>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TcpServer>().stop();
 #endif
     }
@@ -4972,9 +4972,7 @@ struct Cover_TextureNode : af::Scope<TextureNode> {
         (void)af::val<TextureNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<TextureNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TextureNode>().cancelAllAsyncTimers();
-#endif
         (void)af::val<TextureNode>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<TextureNode>().cancelAsyncTimer(af::val<uint64_t>());
@@ -6068,9 +6066,7 @@ struct Cover_ViewportNode : af::Scope<ViewportNode> {
         (void)af::val<ViewportNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
 #endif
         (void)af::val<ViewportNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<ViewportNode>().cancelAllAsyncTimers();
-#endif
         (void)af::val<ViewportNode>().cancelAllTimers();
 #if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<ViewportNode>().cancelAsyncTimer(af::val<uint64_t>());
@@ -6227,7 +6223,9 @@ struct Cover_Window : af::Scope<Window> {
         (void)af::val<Window>().setSize(af::val<int>(), af::val<int>());
         (void)af::val<Window>().setTitle(af::val<const std::string>());
         (void)af::val<Window>().setUpdateWhileHidden(af::val<bool>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX)
         (void)af::val<Window>().setVisible(af::val<bool>());
+#endif
         (void)af::val<Window>().toggleFullscreen();
     }
 };

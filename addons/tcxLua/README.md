@@ -188,6 +188,14 @@ uncaught exception ends the app.
 and logs runtime errors once per compiled expression with `OnceGate`; it keeps
 trying each frame, and editing the expression resets the log gate.
 
+## Platform availability
+
+Generated Lua functions and members exist on every platform where their C++
+declarations exist, regardless of `TC_PLATFORMS`. Calls on unsupported platforms
+report the same failure as C++ (for example, `getSystemVolume()` returns `-1` on
+Windows, Linux and Web). Reference platform badges describe runtime support.
+A binding is guarded only when the C++ declaration itself is compiled out.
+
 ## Threads
 
 Lua functions only run on the main thread. A `lua_State` must not be entered

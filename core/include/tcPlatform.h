@@ -155,7 +155,7 @@ void setSingleWindowSizeFractionalX11(double width, double height);
 // Windows, macOS and X11 keep the client (drawable) size, including when a
 // change requested in fullscreen takes effect after returning to windowed mode.
 // Desktop only; no-op on mobile/web.
-void setWindowDecorated(bool decorated);
+TC_PLATFORMS("macos,windows,linux") void setWindowDecorated(bool decorated);
 
 // Change the current window content size in logical units (no pixelPerfect conversion).
 void setWindowSizeLogical(int width, int height);
@@ -256,8 +256,8 @@ SaveResult writeScreenshotPixels(const Pixels& pixels, const std::filesystem::pa
 // ---------------------------------------------------------------------------
 // System volume (0.0 - 1.0)
 // ---------------------------------------------------------------------------
-float getSystemVolume();
-void setSystemVolume(float volume);  // iOS: logs warning (not supported by OS)
+TC_PLATFORMS("macos,android,ios") float getSystemVolume();
+TC_PLATFORMS("macos,android") void setSystemVolume(float volume);  // iOS: logs warning (not supported by OS)
 
 // ---------------------------------------------------------------------------
 // Screen brightness (0.0 - 1.0)
@@ -269,7 +269,7 @@ void setSystemVolume(float volume);  // iOS: logs warning (not supported by OS)
 //   Desktop: returns -1 (not supported)
 // ---------------------------------------------------------------------------
 TC_PLATFORMS("macos,android,ios") float getSystemBrightness();
-TC_PLATFORMS("macos,android,ios") void setSystemBrightness(float brightness);
+TC_PLATFORMS("macos,ios") void setSystemBrightness(float brightness);
 
 // ---------------------------------------------------------------------------
 // Thermal monitoring
@@ -300,7 +300,7 @@ TC_PLATFORMS("android,ios") bool isProximityClose();
 // Location (GPS / WiFi)
 // Starts location updates on first call. Returns most recent fix.
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("macos,android,ios") Location getLocation();
+TC_PLATFORMS("macos,ios") Location getLocation();
 
 // ---------------------------------------------------------------------------
 // Internal — called by the framework, not user code

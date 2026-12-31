@@ -107,7 +107,7 @@ public:
 
     // Hide/show without closing. Hidden windows keep updating and pause drawing
     // by default. Desktop only; unsupported platforms log a Notice.
-    void setVisible(bool visible);
+    TC_PLATFORMS("macos,windows,linux") void setVisible(bool visible);
     // Requested visibility, independent of minimization/occlusion and pending
     // X11 mapping. False before native creation and after closing.
     bool isVisible() const;
