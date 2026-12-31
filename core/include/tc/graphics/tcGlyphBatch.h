@@ -27,8 +27,12 @@ public:
     void setFont(const Font& font) {
         clear();
         font_ = font;
+        updateSingleFaceBaseline();
     }
-    void setAlign(Direction h, Direction v) { alignH_ = h; alignV_ = v; }
+    void setAlign(Direction h, Direction v) {
+        alignH_ = h; alignV_ = v;
+        updateSingleFaceBaseline();
+    }
     void setAlignToInk(bool enabled) { alignToInk_ = enabled; }
     void setWritingMode(WritingMode mode) { font_.setWritingMode(mode); }
 
@@ -177,7 +181,8 @@ private:
         } else {
             if (alignH_ == Direction::Center) x = -glyph->getAdvance() * s / 2;
             if (alignH_ == Direction::Right) x = -glyph->getAdvance() * s;
-            baseline = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
+            if constexpr (UseFallbacks) baseline = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
+            else baseline = singleFaceBaseline_;
             // Grid fit uses the final model, including the batch transform.
             if (font_.gridFitLands(matrix)) baseline = std::round(baseline);
         }
@@ -339,16 +344,22 @@ private:
             runs_[activeRuns_].face = face;
             runs_[activeRuns_++].atlasIndex = index;
         }
-        auto& page = runs_[activeRuns_ - 1];
-        const auto& atlas = face->getAtlas(index);
+        appendQuad(runs_[activeRuns_ - 1], *face, *glyph, placed, matrix, color);
+    }
+    // Geometry is identical for both face-selection specializations. Keeping
+    // one copy also lets the compiler inline the padded-quad calculation.
+    void appendQuad(Run& page, const internal::FontAtlasManager& face,
+                    const internal::GlyphInfo& glyph, const Font::PlacedGlyph& placed,
+                    const Mat4& matrix, const Color& color) {
+        const auto& atlas = face.getAtlas(glyph.getAtlasIndex());
         const float s = 1.0f / font_.dpiScale_;
         // Padded quad shared with Font::drawString (internal::paddedGlyphQuad).
         // Texel coordinates survive atlas expansion; normalize in the shader
         // using the current page dimensions at draw time.
-        const internal::GlyphQuad q = internal::paddedGlyphQuad(*glyph,
-            placed.drawX + glyph->getXoff() * s * placed.scaleX, placed.baselineY + glyph->getYoff() * s,
-            glyph->getWidth() * s * placed.scaleX, glyph->getHeight() * s,
-            (float)atlas.getWidth(), (float)atlas.getHeight(), face->getGlyphGap());
+        const internal::GlyphQuad q = internal::paddedGlyphQuad(glyph,
+            placed.drawX + glyph.getXoff() * s * placed.scaleX, placed.baselineY + glyph.getYoff() * s,
+            glyph.getWidth() * s * placed.scaleX, glyph.getHeight() * s,
+            (float)atlas.getWidth(), (float)atlas.getHeight(), face.getGlyphGap());
         const Vec2 corners[] = {{q.x,q.y}, {q.x+q.w,q.y}, {q.x+q.w,q.y+q.h}, {q.x,q.y+q.h}};
         const Vec2 uv[] = {{q.u0,q.v0}, {q.u1,q.v0}, {q.u1,q.v1}, {q.u0,q.v1}};
         const float c = std::cos(placed.rotationCw), si = std::sin(placed.rotationCw);
@@ -359,6 +370,15 @@ private:
         }
         page.dirty = true;
     }
+    void updateSingleFaceBaseline() {
+        // This batch owns a committed Font copy: only setFont/setAlign can
+        // change its single-face baseline. Keep it unrounded; grid fitting
+        // still depends on each add's matrix. Arriving fallback faces continue
+        // to use live metrics and replay their retained inputs.
+        if (font_.fallbacks_.empty())
+            singleFaceBaseline_ = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
+    }
+    float singleFaceBaseline_ = 0;
     Mat4 transform_ = Mat4::identity();
     Color color_{1, 1, 1, 1};
     Font font_;
