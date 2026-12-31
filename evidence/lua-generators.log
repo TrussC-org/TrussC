@@ -1,7 +1,0 @@
-Lua generators: resolved entry guards, inherited members, inherited TYPE omission and base inclusion PASS
-bindcheck: expected names follow resolved platforms PASS
-add: trussctype_generated_10.cpp; aggregator unchanged
-remove: trussctype_generated_05.cpp; aggregator unchanged
-rename: trussctype_generated_00.cpp, trussctype_generated_05.cpp; aggregator unchanged
-grow: trussctype_generated_05.cpp; aggregator unchanged
-Stable Lua shards: deterministic assignment, stability, retained names and imbalance diagnostics PASS
