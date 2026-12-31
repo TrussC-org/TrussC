@@ -225,15 +225,18 @@ static CaptureResult captureCommand(const string& cmd) {
 #endif
 }
 
-static CaptureResult captureCommand(const vector<string>& argv) {
+static CaptureResult captureCommand(const vector<string>& argv,
+                                    projectOps::ProcessOptions options = {}) {
     auto closeFile = [](FILE* file) { fclose(file); };
     unique_ptr<FILE, decltype(closeFile)> errors(fopen(TC_DEV_NULL, "w"), closeFile);
     if (!errors) return {-1, ""};
+    options.stderrFile = errors.get();
     string output;
-    const int code = runCaptured(argv, [&](const char* data, size_t size) {
+    const auto result = projectOps::runProcess(argv, [&](const char* data, size_t size) {
         output.append(data, size);
-    }, errors.get());
-    return {code, std::move(output)};
+    }, options);
+    if (result.stopped || result.timedOut) return {-1, ""};
+    return {result.exitCode, std::move(output)};
 }
 
 enum class CheckStatus { OK, Warning, Error, Skipped };
@@ -529,9 +532,14 @@ static SemverParts parseSemver(const string& s) {
 // Run `git describe` against a TrussC root. Empty string on failure.
 static string queryTrussCVersion(const string& tcRoot) {
     if (tcRoot.empty()) return "";
+    projectOps::ProcessOptions options;
+    options.timeout = chrono::seconds(5);
+#ifdef _WIN32
+    options.noConsole = true;
+#endif
     // Match only proper version tags (v1.2.3) to avoid stray tags
     auto [code, out] = captureCommand(
-        vector<string>{"git", "-C", tcRoot, "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"});
+        vector<string>{"git", "-C", tcRoot, "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"}, options);
     if (code != 0) return "";
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
     return out;
