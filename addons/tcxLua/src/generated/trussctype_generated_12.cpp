@@ -46,6 +46,7 @@ void tcxLuaGenShard_12(const std::shared_ptr<sol::state>& lua) {
         >();
         sol::usertype<trussc::Font> t = lua->new_usertype<trussc::Font>("Font", constructors, sol::call_constructor, constructors);
         t["onLoad"] = tcx_lua_detail::eventProperty<trussc::Font>(&trussc::Font::onLoad);
+        t["addFallback"] = sol::overload([](trussc::Font& self, const fs::path & nameOrPath) { return self.addFallback(nameOrPath); }, [](trussc::Font& self, const fs::path & nameOrPath, int faceIndex) { return self.addFallback(nameOrPath, faceIndex); });
         t["clearAtlas"] = &trussc::Font::clearAtlas;
         t["compactAtlas"] = &trussc::Font::compactAtlas;
         t["drawString"] = sol::overload([](trussc::Font& self, const std::string & text, float x, float y) { return self.drawString(text, x, y); }, [](trussc::Font& self, const std::string & text, float x, float y, trussc::Direction h, trussc::Direction v) { return self.drawString(text, x, y, h, v); });

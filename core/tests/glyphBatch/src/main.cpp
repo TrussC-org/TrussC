@@ -236,6 +236,40 @@ class GlyphApp : public App {
         });
         check("consecutive glyphs on one page issue one draw", sg_query_stats().cur_frame.num_draw - singleBefore == 1);
     }
+    void singleFaceRebuildChecks() {
+        Font font = font_;
+        GlyphBatch batch;
+        for (int spacing = 0; spacing < 3; ++spacing) {
+            font.resetLineHeight();
+            if (spacing == 1) font.setLineHeightEm(1.5f);
+            if (spacing == 2) font.setLineHeight(40);
+            batch.setFont(font);
+            for (auto v : {Direction::Top, Direction::Center, Direction::Bottom, Direction::Baseline}) {
+                batch.setAlign(Direction::Left, v);
+                for (int frame = 0; frame < 2; ++frame) {
+                    const auto matrix = [&](int i) {
+                        return Mat4::translate(12 + (i % 10) * 17, 25 + ((i / 10 + frame) % 8) * 20, 0)
+                            * Mat4::scale(0.5f);
+                    };
+                    const std::string letters = "Agyp";
+                    const auto expected = render(reference_, [&] {
+                        for (int i = 0; i < 3463; ++i) {
+                            pushMatrix(); setMatrix(matrix(i));
+                            font.drawString(letters.substr(i % letters.size(), 1), 0, 0, Direction::Left, v);
+                            popMatrix();
+                        }
+                    });
+                    const auto actual = render(actual_, [&] {
+                        batch.clear();
+                        for (int i = 0; i < 3463; ++i)
+                            batch.add(uint32_t(letters[i % letters.size()]), matrix(i), tint);
+                        batch.draw();
+                    });
+                    compare("single-face clear and rebuild 3463 independent glyphs", expected, actual);
+                }
+            }
+        }
+    }
     void layoutChecks() {
         const std::string text = "Ag 12\nxy";
         for (auto mode : {WritingMode::Horizontal, WritingMode::VerticalRL}) {
@@ -752,6 +786,7 @@ public:
         if (onlyEasycam) { cameraCheck(); completed = true; return; }
         scissorChecks(); pageOrderChecks(); layoutChecks(); verticalAnchorChecks(); stringPositionChecks(); batchSettingsChecks(); cameraCheck();
         streamChecks(); growthAndTransform(); targetAndBlendChecks();
+        singleFaceRebuildChecks();
         reference_.allocate(extent, extent); retain(true);
         for (int frame = 0; frame < 2; ++frame) {
             sg_commit(); internal::drainPendingGpuDestroys(); retain(false);
@@ -771,6 +806,7 @@ public:
         if (frame_ == 0) {
             scissorChecks(); pageOrderChecks(); layoutChecks(); verticalAnchorChecks(); stringPositionChecks(); batchSettingsChecks(); cameraCheck();
         streamChecks(); growthAndTransform(); targetAndBlendChecks();
+            singleFaceRebuildChecks();
             reference_.allocate(extent, extent);
             retain(true);
         } else {
