@@ -1,3 +1,7 @@
+// =============================================================================
+// exampleMath - Use TrussC math functions in Lua to animate a rotating wireframe box.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

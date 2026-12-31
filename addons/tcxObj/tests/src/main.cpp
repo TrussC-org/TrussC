@@ -43,6 +43,8 @@ static_assert(requires { static_cast<VendorStreamLoader>(&tinyobj::LoadObj); });
 #include "../../../../core/tests/common/tcDisplayTest.h"
 #endif
 
+#include <cstdlib>
+#include <cstring>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -249,6 +251,122 @@ static void testExporterSaves() {
           rgbRoundTrip.getGroups()[0].mesh.getColors()[0].r == 1);
     check("export: geometry without material leaves no MTL or temporary",
           !fs::exists(g_dir / "geometry.mtl") && !fs::exists(tempPath(geometryPath)));
+}
+
+// #2137: the two sloped faces share positions 2 and 3, even when
+// materials, UVs or authored normals require distinct output vertices.
+static void testShapeNormals() {
+    ofstream(g_dir / "normals.mtl") << "newmtl a\nKd 0.8 0.7 0.6\n"
+                                       "newmtl b\nKd 0.6 0.7 0.8\n";
+    const string geometry = "mtllib normals.mtl\no surface\n"
+        "v 0 0 0\nv 96 0 0\nv 0 96 0\nv 96 96 72\n"
+        "vt 0 0\nvt 1 0\nvt 0 1\nvt 1 1\nvt 0.5 0\nvt 0 0.5\n";
+    auto expected = [](const Vec3& p) {
+        if (p.x == 0 && p.y == 0) return Vec3(0, 0, 1);
+        Vec3 sum = p.x == 96 && p.y == 96 ? Vec3(-6912, -6912, 9216)
+                                                        : Vec3(-6912, -6912, 18432);
+        return sum / sum.length();
+    };
+    for (int variant = 0; variant < 5; ++variant) {
+        const bool seam = variant != 0;
+        const bool authored = variant == 3;
+        const bool mixed = variant == 4;
+        const string first = authored ? "f 1/1/1 2/2/1 3/3/1\n" : "f 1/1 2/2 3/3\n";
+        const string second = authored || mixed ? "f 2/5/1 4/4/1 3/6/1\n" :
+            (seam ? "f 2/5 4/4 3/6\n" : "f 2/2 4/4 3/3\n");
+        Loader loader;
+        check("shape normals: fixture loads", loader.load(writeObj(geometry + (authored || mixed ? "vn 2 0 0\n" : "") + "usemtl a\n" +
+              first + (variant == 1 ? "" : "usemtl b\n") + second)).ok());
+        auto& groups = loader.getGroups();
+        bool correct = groups.size() == (variant == 1 ? 1u : 2u);
+        size_t vertices = 0;
+        for (size_t gi = 0; gi < groups.size(); ++gi) {
+            auto& mesh = groups[gi].mesh;
+            vertices += mesh.getVertices().size();
+            correct &= mesh.getNumNormals() == mesh.getNumVertices();
+            for (int i = 0; i < mesh.getNumVertices(); ++i) {
+                const Vec3 n = authored || (mixed && gi == 1) ? Vec3(2, 0, 0) : expected(mesh.getVertices()[i]);
+                correct &= vecNear(mesh.getNormal(i), n.x, n.y, n.z);
+            }
+            const vector<unsigned int> indices = variant == 1 ? vector<unsigned int>{0, 1, 2, 3, 4, 5}
+                                                              : vector<unsigned int>{0, 1, 2};
+            correct &= mesh.getIndices() == indices;
+        }
+        check("shape normals: boundary/UV/mixed expected normals and topology " + to_string(variant),
+              correct && vertices == 6);
+        if (authored && groups.size() == 2) {
+            const Vec3 positions[] = {{0,0,0}, {96,0,0}, {0,96,0}, {96,0,0}, {96,96,72}, {0,96,0}};
+            const Vec3 normals[] = {{2,0,0}, {2,0,0}, {2,0,0}};
+            if (const char* output = getenv("TCX_OBJ_PICTURES")) {
+                fs::create_directories(output);
+                ofstream arrays(fs::path(output) / "authored-arrays.bin", ios::binary);
+                for (const auto& group : groups) {
+                    arrays.write(reinterpret_cast<const char*>(group.mesh.getVertices().data()), 3 * sizeof(Vec3));
+                    arrays.write(reinterpret_cast<const char*>(group.mesh.getNormals().data()), 3 * sizeof(Vec3));
+                }
+                check("authored normals: array evidence saved", arrays.good());
+            }
+            for (size_t gi = 0; gi < groups.size(); ++gi) {
+                check("authored normals: exact vertex and normal array bytes",
+                      groups[gi].mesh.getNumVertices() == 3 &&
+                      memcmp(groups[gi].mesh.getVertices().data(), positions + 3 * gi, 3 * sizeof(Vec3)) == 0 &&
+                      memcmp(groups[gi].mesh.getNormals().data(), normals, sizeof(normals)) == 0);
+            }
+        }
+#ifdef TCX_OBJ_TEST_GPU
+        // The expected image uses the same positions/indices/materials with
+        // independently calculated normals. Exact Fbo equality catches seams.
+        auto render = [&](bool reference) {
+            setDefaultScreenFov(0);
+            Fbo target;
+            target.allocate(128, 128);
+            target.begin(0, 0, 0, 1);
+            Light light;
+            light.setDirectional(0.3f, 0.5f, -1);
+            light.setAmbient(0.05f, 0.05f, 0.05f);
+            light.setSpecular(0, 0, 0);
+            clearLights();
+            addLight(light);
+            setColor(1, 1, 1);
+            pushMatrix();
+            translate(16, 16);
+            for (size_t gi = 0; gi < groups.size(); ++gi) {
+                Mesh mesh = groups[gi].mesh;
+                if (reference && !authored) {
+                    for (int i = 0; i < mesh.getNumVertices(); ++i)
+                        mesh.setNormal(i, mixed && gi == 1 ? Vec3(2, 0, 0) : expected(mesh.getVertices()[i]));
+                }
+                setMaterial(groups[gi].material);
+                mesh.draw();
+                clearMaterial();
+            }
+            popMatrix();
+            target.end();
+            clearLights();
+            Pixels pixels;
+            check("shape normals: Fbo readback", target.readPixels(pixels));
+            return pixels;
+        };
+        auto actual = render(false);
+        auto reference = render(true);
+        check("shape normals: lit pixels match smooth reference " + to_string(variant),
+              actual.getTotalBytes() > 0 && actual.getTotalBytes() == reference.getTotalBytes() &&
+              memcmp(actual.getData(), reference.getData(), actual.getTotalBytes()) == 0);
+        check("shape normals: lit fixture is visible", actual.getColor(32, 32).r > 0.05f);
+        if (const char* output = getenv("TCX_OBJ_PICTURES")) {
+            fs::create_directories(output);
+            check("shape normals: picture saved", actual.save(fs::path(output) / ("normals-" + to_string(variant) + ".png")).ok());
+        }
+#endif
+    }
+    // A rejected face must not tilt the good face's computed normals.
+    auto invalid = loadObjText(geometry + "f 1 2 3\nf 2/99 4/4 3/3\n");
+    bool validOnly = invalid.ok && invalid.skippedWarnings == 1 && invalid.mesh.getNumNormals() == 3;
+    for (const auto& n : invalid.mesh.getNormals()) validOnly &= vecNear(n, 0, 0, 1);
+    check("shape normals: rejected face does not contribute", validOnly);
+    auto shapes = loadObjText(geometry + "f 1 2 3\no separate\nf 2 4 3\n");
+    check("shape normals: separate shapes do not smooth together", shapes.ok &&
+          shapes.groups == 2 && vecNear(shapes.mesh.getNormal(1), 0, 0, 1));
 }
 
 static int runTests() {
@@ -521,6 +639,7 @@ static int runTests() {
     }
 
     testExporterSaves();
+    testShapeNormals();
 
     // ----- UTF-8 model, material and texture paths ----------------------------
     {
@@ -719,14 +838,14 @@ static int runTests() {
     }
     {
         // Two missing-normal faces share vertices with a 1:4 area ratio.
-        // A third, authored face ensures this exercises the mixed path.
+        // A third, authored face contributes geometry to missing normals too.
         auto r = loadObjText("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 4\n"
                              "vn 2 0 0\nf 1 2 3\nf 1 4 2\nf 1//1 2//1 3//1\n");
-        const float invLen = 1.0f / sqrt(17.0f);
+        const float invLen = 1.0f / sqrt(20.0f);
         check("mixed normals: shared vertices use area weighting",
               r.ok && r.mesh.getNumVertices() == 7 && r.mesh.getNumNormals() == 7 &&
-              vecNear(r.mesh.getNormal(0), 0, 4 * invLen, invLen) &&
-              vecNear(r.mesh.getNormal(1), 0, 4 * invLen, invLen) &&
+              vecNear(r.mesh.getNormal(0), 0, 4 * invLen, 2 * invLen) &&
+              vecNear(r.mesh.getNormal(1), 0, 4 * invLen, 2 * invLen) &&
               vecNear(r.mesh.getNormal(2), 0, 0, 1) &&
               vecNear(r.mesh.getNormal(3), 0, 1, 0));
         check("mixed normals: authored face keeps non-unit normal",

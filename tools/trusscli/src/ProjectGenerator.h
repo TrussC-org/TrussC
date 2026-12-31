@@ -18,6 +18,7 @@ struct ProjectSettings {
     std::vector<int> addonSelected;
     IdeType ideType = IdeType::VSCode;
     bool generateWebBuild = false;
+    bool deferMissingWebSdk = false;
     bool generateAndroidBuild = false;
     bool generateIosBuild = false;
     // Empty keeps the saved choice; "default" explicitly selects the platform default.

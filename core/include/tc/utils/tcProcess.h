@@ -129,7 +129,7 @@ public:
     // running, could not be started, or the platform has no processes.
     // A finished Process can be started again. Not from its own listeners
     // that run on the worker thread (Deliver::Inline): that returns false.
-    bool startAsync(const std::vector<std::string>& args, const fs::path& workingDir = {});
+    TC_PLATFORMS("macos,windows,linux") bool startAsync(const std::vector<std::string>& args, const fs::path& workingDir = {});
 
     // Changes apply to every later startAsync(), including restarts, until
     // changed or clearEnv(). The running child and parent are never modified.

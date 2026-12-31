@@ -82,7 +82,7 @@ function variantsOf(args) {
     return out;
 }
 
-const { platformGuard } = require('../platform-guards');
+const { declarationGuard } = require('../platform-guards');
 
 function emit(e) {
     if (e.tparams && e.tparams.length) { skip.template++; return ''; }
@@ -128,7 +128,7 @@ for (const id of Object.keys(data)) {
     if (e.ns) { skip.ns++; continue; }           // sub-namespaced -> Phase 2 (Lua tables)
     const s = emit(e);
     if (s) {
-        const guard = platformGuard(e.platforms);
+        const guard = declarationGuard(e);
         body += guard ? `#if ${guard}\n${s}#endif\n` : s;
         count++;
     }

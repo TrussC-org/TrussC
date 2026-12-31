@@ -1,3 +1,9 @@
+// =============================================================================
+// examplePath - Build and rotate a star-shaped path in Lua.
+//
+// Move the mouse to position the star.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

@@ -89,3 +89,11 @@ per-call merge warnings, and absent/authored vertex colors (including points).
 Optional `TCX_OBJ_TEST_GPU` mode also reads back exact red/green Fbo pixels:
 `setColor()` tints colorless OBJ geometry and authored RGB still wins. No
 existing renderRegression scene or reference image changes.
+
+Issue #2137 checks area-weighted normals across material boundaries, UV seams,
+and both together, exact authored vertex/normal array bytes, mixed authored and
+missing normals, rejected faces, and shape isolation. The mixed-normal area
+weighting expectation includes geometry from authored faces. Optional GPU mode
+compares directional-lit Fbo pixels against independently computed smooth
+normals; set `TCX_OBJ_PICTURES` to a directory to save the five fixtures.
+No existing renderRegression scenes or reference images change.

@@ -1,9 +1,9 @@
 # luagen
 
 Generate tcxLua (Sol2) Lua bindings from `docs/reference/reference-data.json`
-(the canonical AST-derived artifact). **Fully data-driven — no heuristics, no
-denylist, no npm deps.** Correctness is verified by COMPILING the output against
-the real headers (witness).
+(the canonical AST-derived artifact), with source-condition exceptions in
+`../platform-guards.js`. No heuristics or npm dependencies. Correctness is verified
+by COMPILING the output against the real headers (witness).
 
 ## Run
 Regenerate on macOS from the repository root:
@@ -32,15 +32,20 @@ all outputs and the CI freshness check.
 
 ## Status
 **In production** — 460 free functions generated from reference-data.json (including
-platform-guarded registrations), adopted
+registrations on every platform with a C++ declaration), adopted
 as the real bindings (`src/generated/trussc_generated.cpp`, called from
 `setBindings()`). Skipped: type members (→ `tools/luagen-types`), sub-namespaced
 fns, templates, unbindable args (out-params / raw pointers / C arrays), and
 `hidden` symbols. Zero heuristics, zero denylist — every decision is read from
-the data.
+the data, except source declaration guards in `../platform-guards.js`.
 
 ## Verify after regenerating
 1. Compile witness: build any tcxLua app/example (compiling the generated file IS
    the structural check).
 2. Runtime check: `cd ../../bindcheck && ./run_bindcheck.sh --regen` — asserts every
    binding is reachable from Lua and key calls work. See `bindcheck/README.md`.
+
+`TC_PLATFORMS` does not control Lua binding existence. An unsupported call uses
+C++ runtime failure behavior. Only declarations actually compiled out of the
+headers receive a source-audited guard; see `../platform-guards.js`. The reference
+generator and documentation badges still use `TC_PLATFORMS` as before.

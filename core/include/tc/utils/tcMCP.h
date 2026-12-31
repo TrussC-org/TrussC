@@ -108,7 +108,7 @@ enum class ToolLevel {
 // Defined in tcMCP.cpp: one host setting shared with hot reload guests.
 // The level API and list/call checks apply on every platform.
 /// Set the host grant; ReadOnly/Control opens loopback HTTP unless the environment closes it.
-void setToolLevel(ToolLevel level);
+TC_PLATFORMS("macos,windows,linux,ios,android,web") void setToolLevel(ToolLevel level);
 /// Return the current host grant (shared across hot reloads).
 ToolLevel getToolLevel();
 
@@ -1223,7 +1223,7 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline int getHttpPort() {
 
 // Legacy no-op kept for source compatibility.
 [[deprecated("use setToolLevel(ToolLevel::Control); will be removed in v1.0.0")]]
-TC_PLATFORMS("macos,windows,linux,ios,android") inline void enableDebugger() {}
+TC_PLATFORMS("") inline void enableDebugger() {}
 
 #endif // __EMSCRIPTEN__
 

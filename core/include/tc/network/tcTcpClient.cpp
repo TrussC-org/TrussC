@@ -274,6 +274,7 @@ bool TcpClient::State::connectSocket(const std::string& host, int port) {
             created = socket_ != INVALID_SOCKET;
             if (created) {
                 internal::setNoSigpipe(socket_);
+                if (noDelay_) internal::setTcpNoDelay(socket_, true);
                 connectStart_ = std::chrono::steady_clock::now();
                 nonBlocking = setNonBlocking(socket_);
                 ret = nonBlocking ? ::connect(socket_, result->ai_addr, static_cast<int>(result->ai_addrlen)) : SOCKET_ERROR;
@@ -823,6 +824,13 @@ void TcpClient::State::setSendTimeout(float seconds) {
 void TcpClient::State::setConnectTimeout(float seconds) {
     connectTimeout_ = seconds > 0 ? seconds : 0;
 }
+void TcpClient::State::setNoDelay(bool noDelay) {
+    // The socket is created under this mutex too, so a connect on another
+    // thread either sees the new value or has its socket updated here.
+    std::lock_guard<std::mutex> lock(socketMutex_);
+    noDelay_ = noDelay;
+    if (socket_ != INVALID_SOCKET) internal::setTcpNoDelay(socket_, noDelay);
+}
 void TcpClient::State::setSendAsyncBufferSize(size_t bytes) {
     sendAsyncBufferSize_ = bytes;
     if (auto ch = sendChannel()) ch->room.notify_all();
@@ -1069,6 +1077,7 @@ void TcpClient::freshState() {
     next->useThread_ = previous->useThread_.load();
     next->sendTimeout_ = previous->sendTimeout_.load();
     next->connectTimeout_ = previous->connectTimeout_.load();
+    next->noDelay_ = previous->noDelay_.load();
     next->sendAsyncBufferSize_ = previous->sendAsyncBufferSize_.load();
     next->nextSendId_ = previous->nextSendId_.load();
     next->remoteHost_ = previous->getRemoteHost();
@@ -1306,6 +1315,10 @@ void TcpClient::setSendTimeout(float seconds) {
 void TcpClient::setConnectTimeout(float seconds) {
     auto state = internal::sharedLoad(state_);
     state->setConnectTimeout(seconds);
+}
+void TcpClient::setNoDelay(bool noDelay) {
+    auto state = internal::sharedLoad(state_);
+    state->setNoDelay(noDelay);
 }
 void TcpClient::setSendAsyncBufferSize(size_t bytes) {
     auto state = internal::sharedLoad(state_);

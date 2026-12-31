@@ -1,3 +1,9 @@
+// =============================================================================
+// exampleJsonXml - Create, save, and load JSON and XML from Lua and display the results.
+//
+// Press J to test JSON or X to test XML.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
