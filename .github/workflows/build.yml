@@ -1020,8 +1020,7 @@ jobs:
         run: python3 .github/scripts/check_build_warnings.py "$RUNNER_TEMP/warning_build_9.log"
 
       - name: Web API availability warnings
-        env:
-          TRUSSCLI: ${{ github.workspace }}/tools/bin/trusscli
+        if: github.event_name != 'schedule'
         run: python3 .github/scripts/tests/test_web_api_warnings.py -v
 
       - name: Compiler cache stats

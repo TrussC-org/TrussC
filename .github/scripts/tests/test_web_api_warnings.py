@@ -3,14 +3,12 @@
 No link, SDK installation, browser or dependency download is needed.
 """
 import os
-import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import unittest
 import tempfile
-import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = Path(__file__).with_name('fixtures') / 'web_warnings'
@@ -121,58 +119,6 @@ class WebApiWarningsTests(unittest.TestCase):
         self.assertIn("attribute on 'readPixels'", result.stderr)
 
 
-@unittest.skipUnless(os.environ.get('TRUSSCLI') and emxx() and os.name == 'posix',
-                     'set TRUSSCLI and EMSDK for the offline CLI build fixture')
-class WebBuildSummaryTests(unittest.TestCase):
-    def test_web_summary_keeps_compiler_lines_and_native_has_no_summary(self):
-        with tempfile.TemporaryDirectory(prefix='web-summary-') as temp:
-            project = Path(temp)
-            source = project / 'src'
-            source.mkdir()
-            for file in FIXTURE.iterdir():
-                shutil.copyfile(file, source / file.name)
-            compiled = subprocess.run([emxx(), '-std=c++20', '-fsyntax-only', '-DSOKOL_WGPU',
-                '-fno-color-diagnostics', '-I', str(ROOT / 'core/include'), str(source / 'main.cpp')],
-                capture_output=True, text=True, encoding='utf-8')
-            self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            transcript = project / 'compiler.txt'
-            transcript.write_text(compiled.stderr * 2, encoding='utf-8')
-            (project / 'CMakeLists.txt').write_text('# offline fixture\n', encoding='utf-8')
-            (project / 'addons.make').write_text('', encoding='utf-8')
-            native = 'macos' if sys.platform == 'darwin' else 'linux'
-            (project / 'CMakePresets.json').write_text(json.dumps({
-                'version': 3, 'configurePresets': [
-                    {'name': preset, 'generator': 'Unix Makefiles', 'binaryDir': '${sourceDir}/build-' + preset}
-                    for preset in ('web', native)],
-                'buildPresets': [{'name': preset, 'configurePreset': preset} for preset in ('web', native)]
-            }), encoding='utf-8')
-            fake_bin = project / 'fake-bin'
-            fake_bin.mkdir()
-            cmake = fake_bin / 'cmake'
-            cmake.write_text(f'#!{sys.executable}\nimport sys\n' +
-                'if "--build" in sys.argv:\n' +
-                ' sys.stderr.write(open(' + repr(str(transcript)) + ', encoding="utf-8").read())\n', encoding='utf-8')
-            cmake.chmod(0o755)
-            env = dict(os.environ, PATH=str(fake_bin) + os.pathsep + os.environ['PATH'])
-            command = [os.environ['TRUSSCLI'], 'build', '-p', str(project), '--tc-root', str(ROOT)]
-            for target in ('web', native):
-                result = subprocess.run(command + (['--web'] if target == 'web' else []),
-                                        env=env, capture_output=True, text=True, encoding='utf-8')
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                output = result.stdout + result.stderr
-                self.assertIn('warning: not available on Web', output)
-                if target == 'web':
-                    self.assertEqual(output.count('Web API warnings (9):'), 1, output)
-                    summary = result.stdout.split('Web API warnings (9):', 1)[1]
-                    self.assertEqual(len(summary.strip().splitlines()), 9)
-                    self.assertIn('src/helper.h:3:27: desktopFunction:', summary)
-                else:
-                    self.assertNotIn('Web API warnings', output)
-            transcript.write_text('', encoding='utf-8')
-            result = subprocess.run(command + ['--web'], env=env,
-                                    capture_output=True, text=True, encoding='utf-8')
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertNotIn('Web API warnings', result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

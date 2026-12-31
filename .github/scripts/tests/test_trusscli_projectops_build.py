@@ -162,23 +162,16 @@ class BuildOperationTests(unittest.TestCase):
         self.assertTrue((sdk / '.last-used').is_file())
 
     def test_web_build_returns_deduplicated_app_api_warnings(self):
-        from test_web_api_warnings import emxx, FIXTURE
-        compiler = emxx()
-        if not compiler:
-            self.skipTest('Emscripten unavailable (set EMSDK or EMXX)')
+        from test_trusscli_web_warnings import compiler_transcript, FIXTURE
         source = self.project / 'src'
         source.mkdir(exist_ok=True)
         for file in FIXTURE.iterdir():
             shutil.copyfile(file, source / file.name)
-        compiled = subprocess.run([compiler, '-std=c++20', '-fsyntax-only', '-DSOKOL_WGPU',
-            '-fno-color-diagnostics', '-I', str(ROOT / 'core/include'), str(source / 'main.cpp')],
-            capture_output=True, text=True, encoding='utf-8')
-        self.assertEqual(compiled.returncode, 0, compiled.stderr)
         _, _, _ = self.web_sdk_fixture(True)
         transcript = self.base / 'diagnostics.txt'
         external = str(self.project / 'addons/tcxExternal/internal.h')
         # Model repeated TUs, an addon-internal call, and an unrelated warning.
-        transcript.write_text(compiled.stderr * 2 +
+        transcript.write_text(compiler_transcript(source) * 2 +
             external + ':3:5: warning: not available on Web (works on: linux) [-Wuser-defined-warnings]\n' +
             external + ":1:1: note: from 'diagnose_if' attribute on 'external'\n" +
             str(source / 'main.cpp') + ':1:1: warning: unrelated [-Wunused-variable]\n', encoding='utf-8')
