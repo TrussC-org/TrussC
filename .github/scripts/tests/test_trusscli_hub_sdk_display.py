@@ -79,7 +79,7 @@ class HubSdkDisplayTests(unittest.TestCase):
         script = self.base / 'hub-install.cmake'
         script.write_text(worker.replace(
             '    set(tree "${scratch}/${kind}-unpacked")',
-            '    while(NOT EXISTS "' + str(self.unpack_release) + '")\n'
+            '    while(kind STREQUAL "node" AND NOT EXISTS "' + str(self.unpack_release) + '")\n'
             '        execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 0.1)\n'
             '    endwhile()\n    set(tree "${scratch}/${kind}-unpacked")'), encoding='utf-8')
         self.unpack_release.touch()
@@ -355,8 +355,19 @@ else:
         self.click(95, 246)
         self.shot('retry-dialog')
         self.dialog_click(True)
-        self.wait_for(lambda: 'Unpacking Emscripten SDK (1 of 2)' in self.transcript())
-        self.shot('unpack-progress')
+        self.wait_for(lambda: 'Unpacking Emscripten SDK (2 of 2)' in self.transcript())
+        image = self.shot('unpack-progress')
+        # One of two archives is complete; extraction itself has no percent.
+        # A filled half bar distinguishes archive-count progress from the old 0%.
+        pixels = image.convert('RGB')
+        accent = pixels.getpixel((50, 94))
+        background = pixels.getpixel((300, 94))
+        self.assertNotEqual(accent, background)
+        for y in range(92, 97):
+            filled = [x for x in range(25, 374) if pixels.getpixel((x, y)) == accent]
+            self.assertAlmostEqual(len(filled), 175, delta=2)
+            self.assertEqual(filled, list(range(25, 25 + len(filled))))
+
         self.unpack_release.touch()
         self.wait_for(lambda: 'fixture-serving' in self.transcript())
         self.shot('build-continued')

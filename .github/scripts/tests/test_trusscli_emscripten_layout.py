@@ -45,6 +45,9 @@ class ArchiveLayoutTests(unittest.TestCase):
                     required.remove('python/bin/python3')  # Linux deliberately uses system python3.
                 for path in required:
                     self.assertIn(path, actual, (host, path, actual))
+                self.assertIn('upstream/emscripten/emrun' + ('.exe' if host.startswith('windows') else ''), actual)
+                self.assertIn('upstream/emscripten/emrun.py', actual)
+                self.assertNotIn('upstream/emscripten/emrun.bat', actual)
                 for wrapper in ('emcc', 'em++', 'emcmake'):
                     self.assertIn('upstream/emscripten/' + wrapper + ('.exe' if host.startswith('windows') else ''), required)
         self.assertEqual(used, set(listings))

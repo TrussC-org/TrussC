@@ -3175,7 +3175,11 @@ class HubApp : public App {
         } else if (operation.valid() && sdkAcquiring && cancel && !cancel->stopRequested()) {
             gui2::SdkProgress progress;
             { std::lock_guard<std::mutex> lock(logMutex); progress = sdkProgress; }
-            ImGui::ProgressBar(progress.percent / 100.f, ImVec2(-1, 10), "");
+            // CMake reports no extraction percentage. Count only fully
+            // unpacked archives, without estimating work inside this archive.
+            const float fraction = progress.unpacking ? float(progress.archive - 1) / progress.count
+                                                      : progress.percent / 100.f;
+            ImGui::ProgressBar(fraction, ImVec2(-1, 10), "");
             char label[256];
             std::snprintf(label, sizeof(label), text(progress.unpacking ? "sdk.unpacking" : "sdk.downloading"), progress.archive, progress.count);
             captionText(label);

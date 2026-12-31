@@ -67,9 +67,13 @@ static pair<int, string> executeCommand(const vector<string>& argv,
 static pair<int, string> executeInProject(const vector<string>& argv, const string& path) {
     projectOps::ProcessOptions options;
     options.workingDirectory = path;
-    if (std::find(argv.begin(), argv.end(), "web") != argv.end())
+    auto command = argv;
+    if (std::find(argv.begin(), argv.end(), "web") != argv.end()) {
         options.environment = emscriptenSdk::environment(ProjectGenerator::detectEmscriptenToolchain());
-    return executeCommand(argv, options);
+        if (std::find(argv.begin(), argv.end(), "--build") == argv.end())
+            emscriptenSdk::configurePython(command, options.environment);
+    }
+    return executeCommand(command, options);
 }
 
 // Toolchain files CMake resolves from the environment at configure time,
@@ -1099,7 +1103,8 @@ void ProjectGenerator::generateWebBuildFiles(const string& path) {
     file << "echo.\n";
     file << "echo Build complete! Output files are in bin\\\n";
     file << "echo To test locally:\n";
-    file << "echo   cd bin ^&^& python -m http.server 8080\n";
+    file << "if not defined EMSDK_PYTHON set EMSDK_PYTHON=python3\n";
+    file << "echo   cd bin ^&^& \"%EMSDK_PYTHON%\" -m http.server 8080\n";
     file << "echo   Open http://localhost:8080/" << projectName << ".html\n";
     writeGeneratedFile(scriptPath, file.str());
 #elif defined(__APPLE__)
@@ -1124,7 +1129,7 @@ void ProjectGenerator::generateWebBuildFiles(const string& path) {
     file << "echo \"\"\n";
     file << "echo \"Build complete! Output files are in bin/\"\n";
     file << "echo \"To test locally:\"\n";
-    file << "echo \"  cd bin && python3 -m http.server 8080\"\n";
+    file << "echo \"  cd bin && \\\"${EMSDK_PYTHON:-python3}\\\" -m http.server 8080\"\n";
     file << "echo \"  Open http://localhost:8080/" << projectName << ".html\"\n";
     writeGeneratedFile(scriptPath, file.str());
     chmod(scriptPath.c_str(), 0755);
@@ -1150,7 +1155,7 @@ void ProjectGenerator::generateWebBuildFiles(const string& path) {
     file << "echo \"\"\n";
     file << "echo \"Build complete! Output files are in bin/\"\n";
     file << "echo \"To test locally:\"\n";
-    file << "echo \"  cd bin && python3 -m http.server 8080\"\n";
+    file << "echo \"  cd bin && \\\"${EMSDK_PYTHON:-python3}\\\" -m http.server 8080\"\n";
     file << "echo \"  Open http://localhost:8080/" << projectName << ".html\"\n";
     writeGeneratedFile(scriptPath, file.str());
     chmod(scriptPath.c_str(), 0755);

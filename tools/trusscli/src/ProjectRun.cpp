@@ -4,6 +4,7 @@
 #include "GeneratedFile.h"
 #include "ProjectName.h"
 #include "ProjectGenerator.h"
+#include "EmscriptenSdk.h"
 #include "PresetRoot.h"
 #include <deque>
 #include <functional>
@@ -321,13 +322,39 @@ static void runWeb(const RunInput& input, const string& project, const string& n
     const auto html = (fs::path(project) / "bin" / (name + ".html")).string();
     if (!fs::exists(html)) throw runtime_error("built HTML not found at " + html);
     emit("Launching web server for " + html + " ...\n", MessageKind::Output);
-    const auto emrun = findExecutable("emrun");
-    const int port = emrun.empty() ? 8000 : 6931;
+    const auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
+        readPresetState(project).webToolchainFile, "");
+    const auto webEnvironment = emscriptenSdk::environment(detected);
+    const auto runtime = webEnvironment.find("EMSDK_PYTHON");
+    const string python = runtime == webEnvironment.end() ? "python3" : runtime->second;
+    vector<string> server;
+    if (!detected.empty()) {
+        // 6.0.2 ships emrun.exe + emrun.py on Windows, and emrun + emrun.py
+        // on Unix. Run the script explicitly so its env-python shebang cannot
+        // bypass the SDK runtime. No emrun.bat is shipped.
+        const auto directory = fs::path(detected).parent_path().parent_path().parent_path().parent_path();
+        if (fs::is_regular_file(directory / "emrun.py"))
+            server = {python, (directory / "emrun.py").string()};
+        else {
+            const auto executable = findExecutable((directory / "emrun").string());
+            if (!executable.empty()) server = {executable};
+        }
+    }
+    if (server.empty()) {
+        const auto executable = findExecutable("emrun");
+        if (!executable.empty()) {
+            const auto script = fs::path(executable).parent_path() / "emrun.py";
+            server = fs::is_regular_file(script) ? vector<string>{python, script.string()}
+                                               : vector<string>{executable};
+        }
+    }
+    const bool fallback = server.empty();
+    const int port = fallback ? 8000 : 6931;
     string browserHost = input.host == "0.0.0.0" || input.host == "::" ? "localhost" : input.host;
     if (browserHost.find(':') != string::npos) browserHost = "[" + browserHost + "]";
     const string browserUrl = "http://" + browserHost + ":8000/" + name + ".html";
-    if (emrun.empty()) {
-        emit("emrun not found, using python3 http.server ...\n", MessageKind::Output);
+    if (fallback) {
+        emit("emrun not found, using " + python + " http.server ...\n", MessageKind::Output);
         emit("Open " + browserUrl + " in your browser.\n", MessageKind::Output);
     }
     for (auto address : webAddresses(input.host)) {
@@ -336,13 +363,14 @@ static void runWeb(const RunInput& input, const string& project, const string& n
     }
     ProcessOptions options;
     options.cancel = cancel;
+    options.environment = webEnvironment;
     options.hideConsole = true;
     options.started = [&] {
         if (input.build.phase) input.build.phase(OperationPhase::Running);
     };
     CancelHandle openerCancel;
     std::jthread opener;
-    if (emrun.empty()) {
+    if (fallback) {
         // Give http.server time to bind before asking the desktop to open it.
         opener = std::jthread([&](std::stop_token stop) {
             for (int i = 0; i < 5 && !openerCancel.stopRequested() && !stop.stop_requested(); ++i)
@@ -374,9 +402,13 @@ static void runWeb(const RunInput& input, const string& project, const string& n
             this_thread::sleep_for(chrono::milliseconds(50));
         }
     });
-    const vector<string> command = emrun.empty()
-        ? vector<string>{"python3", "-m", "http.server", "8000", "--bind", input.host, "-d", (fs::path(project) / "bin").string()}
-        : vector<string>{emrun, "--hostname", input.host, html};
+    vector<string> command;
+    if (fallback)
+        command = {python, "-m", "http.server", "8000", "--bind", input.host, "-d", (fs::path(project) / "bin").string()};
+    else {
+        command = server;
+        command.insert(command.end(), {"--hostname", input.host, html});
+    }
     const auto child = runProcess(command, [&](const char* data, size_t size) {
         emit(string(data, size), MessageKind::Output);
     }, options);

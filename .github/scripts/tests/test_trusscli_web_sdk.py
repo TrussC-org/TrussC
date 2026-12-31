@@ -2,6 +2,10 @@
 import json
 import os
 import platform
+from pathlib import Path
+import shutil
+import subprocess
+import sys
 import unittest
 
 import test_trusscli_new_output as output
@@ -103,6 +107,80 @@ class WebSdkTests(output.OutputFixture):
                               (self.project / 'cmake-calls').read_text(encoding='utf-8'))
                 self.env.pop('EMSDK', None)
                 (self.base / 'fake-bin/emcc').unlink(missing_ok=True)
+
+    def test_sdk_python_configures_and_packages_without_path_python(self):
+        # Execute real FindPython3 and the real data-packaging custom command.
+        # POSIX scripts model both shipped layouts without executing foreign code.
+        cmake = shutil.which('cmake')
+        make = shutil.which('make')
+        for layout in ('python/bin/python3', 'python/python.exe'):
+            for path_python in (False, True):
+                with self.subTest(layout=layout, path_python=path_python):
+                    sdk = self.base / ('sdk-' + str(path_python) + layout.replace('/', '-'))
+                    toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+                    toolchain.parent.mkdir(parents=True)
+                    toolchain.touch()
+                    python = sdk / layout
+                    python.parent.mkdir(parents=True)
+                    record = sdk / 'python-calls'
+                    python.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "' + str(record) +
+                                      '"\nexec "' + sys.executable + '" "$@"\n', encoding='utf-8')
+                    python.chmod(0o755)
+                    trap = self.base / 'fake-bin/python3'
+                    trap.write_text('#!/bin/sh\necho wrong-python >> "' + str(sdk / 'wrong-python') +
+                                    '"\nexit 99\n', encoding='utf-8')
+                    trap.chmod(0o755)
+                    for alias in ('python', 'py'):
+                        other = trap.with_name(alias)
+                        other.unlink(missing_ok=True)
+                        if path_python:
+                            other.symlink_to(trap)
+                    if not path_python:
+                        trap.unlink()
+                    # Use real CMake, a fixed make path, and no other PATH tools.
+                    fake_cmake = self.base / 'fake-bin/cmake'
+                    fake_cmake.unlink()
+                    fake_cmake.symlink_to(cmake)
+                    self.env.update(PATH=str(fake_cmake.parent), EMSDK=str(sdk), EMSDK_PYTHON=str(python))
+                    packager = sdk / 'upstream/emscripten/tools/file_packager.py'
+                    packager.parent.mkdir()
+                    packager.write_text('import pathlib, sys\npathlib.Path(sys.argv[1]).write_text("data")\nprint("// loader")\n', encoding='utf-8')
+                    (self.project / 'data').mkdir(exist_ok=True)
+                    (self.project / 'data/test.txt').write_text('fixture', encoding='utf-8')
+                    (self.project / 'bin').mkdir(exist_ok=True)
+                    (self.project / 'CMakeLists.txt').write_text(
+                        'cmake_minimum_required(VERSION 3.20)\nproject(probe NONE)\n# TRUSSC_DIR\n'
+                        'add_custom_target(probe ALL)\n'
+                        # No compiler needed; only isolate the unrelated linker setup.
+                        'function(target_link_options)\nendfunction()\n'
+                        'include("' + str(output.ROOT / 'core/cmake/tc_web_data.cmake') + '")\n'
+                        'set(EMSCRIPTEN_ROOT_PATH "' + str(packager.parent.parent) + '")\n'
+                        'tc_web_data(probe "${CMAKE_SOURCE_DIR}/data")\n', encoding='utf-8')
+                    presets = json.loads((self.project / 'CMakePresets.json').read_text(encoding='utf-8'))
+                    web = next(p for p in presets['configurePresets'] if p['name'] == 'web')
+                    web['generator'] = 'Unix Makefiles'
+                    web.setdefault('cacheVariables', {})['CMAKE_MAKE_PROGRAM'] = make
+                    (self.project / 'CMakePresets.json').write_text(json.dumps(presets), encoding='utf-8')
+                    shutil.rmtree(self.project / 'build-web', ignore_errors=True)
+                    result = self.cli('build', '--web', '--verbose', cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    cache = (self.project / 'build-web/CMakeCache.txt').read_text(encoding='utf-8')
+                    self.assertIn('Python3_EXECUTABLE:UNINITIALIZED=' + str(python), cache)
+                    self.assertIn(str(packager), record.read_text(encoding='utf-8'))
+                    self.assertFalse((sdk / 'wrong-python').exists())
+                    # Direct CMake must override a stale explicit Python cache too.
+                    env = dict(self.env)
+                    direct = subprocess.run([cmake, '-S', str(self.project), '-B', str(sdk / 'direct'),
+                                             '-G', 'Unix Makefiles', '-DCMAKE_MAKE_PROGRAM=' + make,
+                                             '-DPython3_EXECUTABLE=' + str(trap)], env=env,
+                                            capture_output=True, text=True, encoding='utf-8')
+                    self.assertEqual(direct.returncode, 0, direct.stdout + direct.stderr)
+                    self.assertIn('Found Python3: ' + str(python), direct.stdout)
+                    direct_build = subprocess.run([cmake, '--build', str(sdk / 'direct')], env=env,
+                                                  capture_output=True, text=True, encoding='utf-8')
+                    self.assertEqual(direct_build.returncode, 0, direct_build.stdout + direct_build.stderr)
+                    self.assertGreaterEqual(record.read_text(encoding='utf-8').count(str(packager)), 2)
+                    self.assertFalse((sdk / 'wrong-python').exists())
 
     def test_cached_sdk_configures_an_environment_fallback_preset_with_real_cmake(self):
         # Metadata may predate SDK installation. Exercise the actual CMake

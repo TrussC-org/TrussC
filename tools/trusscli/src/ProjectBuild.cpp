@@ -183,12 +183,14 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         // that child boundary too, never merely because Web files are generated.
         if (input.targetPreset == "web") {
             const auto preset = find(argv.begin(), argv.end(), "--preset");
-            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web")
+            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web") {
                 argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + prepareWebToolchain(options.workingDirectory));
+                emscriptenSdk::configurePython(argv, processOptions.environment);
+            }
         }
         options.cancel = processOptions.cancel;
         options.hideConsole = processOptions.hideConsole;
-        for (const auto& item : processOptions.environment) options.environment.insert(item);
+        for (const auto& item : processOptions.environment) options.environment[item.first] = item.second;
         const auto child = runProcess(argv, [&](const char* data, size_t size) {
             output.append(data, size);
         }, options);
@@ -487,6 +489,10 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         // metadata bootstrap. A saved user toolchain is usable without EMSDK.
         const auto detected = prepareWebToolchain(projectPath);
         cfg.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
+        emscriptenSdk::configurePython(cfg, processOptions.environment);
+        const auto python = processOptions.environment.find("EMSDK_PYTHON");
+        if (python != processOptions.environment.end())
+            needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE") != python->second;
         needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE") != detected;
     }
     const string addonPathsJson = Json(resolvedAddonPaths).dump();

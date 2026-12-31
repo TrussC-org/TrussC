@@ -316,12 +316,24 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
 }
 inline std::map<std::string, std::string> environment(const std::string& detected) {
     const auto sdk = cachePath(version());
-    if (!complete(sdk, version()) || toolchain(sdk) != fs::path(detected)) return {};
+    if (!complete(sdk, version()) || toolchain(sdk) != fs::path(detected)) {
+        // An activated user SDK supplies its own runtime too.
+        const char* python = std::getenv("EMSDK_PYTHON");
+        return python && *python ? std::map<std::string, std::string>{{"EMSDK_PYTHON", python}}
+                                 : std::map<std::string, std::string>{};
+    }
     std::map<std::string, std::string> result{
         {"EM_CONFIG", (sdk / ".emscripten").string()}, {"EMSDK_PYTHON", runtimePython(sdk)}};
 #ifdef __APPLE__
     result["SSL_CERT_FILE"] = (sdk / "python/lib/python3.13/site-packages/certifi/cacert.pem").string();
 #endif
     return result;
+}
+// FindPython3 does not read EMSDK_PYTHON. Pass an explicit interpreter on every
+// configure boundary, including metadata bootstrap, to replace stale PATH caches.
+inline void configurePython(std::vector<std::string>& argv,
+                            const std::map<std::string, std::string>& env) {
+    const auto python = env.find("EMSDK_PYTHON");
+    if (python != env.end()) argv.push_back("-DPython3_EXECUTABLE=" + python->second);
 }
 } // namespace emscriptenSdk
