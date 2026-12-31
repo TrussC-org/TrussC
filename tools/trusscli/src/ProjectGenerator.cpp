@@ -69,9 +69,10 @@ static pair<int, string> executeInProject(const vector<string>& argv, const stri
     options.workingDirectory = path;
     auto command = argv;
     if (std::find(argv.begin(), argv.end(), "web") != argv.end()) {
-        options.environment = emscriptenSdk::environment(ProjectGenerator::detectEmscriptenToolchain());
+        const auto detected = ProjectGenerator::detectEmscriptenToolchain();
+        options.environment = emscriptenSdk::environment(detected);
         if (std::find(argv.begin(), argv.end(), "--build") == argv.end())
-            emscriptenSdk::configurePython(command, options.environment);
+            emscriptenSdk::configurePython(command, options.environment, detected);
     }
     return executeCommand(command, options);
 }

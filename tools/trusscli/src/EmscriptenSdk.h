@@ -314,6 +314,12 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
     worker("install", pin().dump(), log, cancel, sdk.parent_path().parent_path());
     if (!complete(sdk, version())) throw std::runtime_error("Emscripten cache is incomplete; delete the folder and retry");
 }
+inline bool managedToolchain(const std::string& detected) {
+    try {
+        const auto relative = fs::weakly_canonical(detected).lexically_relative(cacheRoot());
+        return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
+    } catch (const std::exception&) { return false; }
+}
 inline std::map<std::string, std::string> environment(const std::string& detected) {
     // The toolchain identifies the SDK that will actually compile, including
     // saved installations outside the current cache root.
@@ -324,14 +330,19 @@ inline std::map<std::string, std::string> environment(const std::string& detecte
         std::error_code ec;
         if (fs::is_regular_file(path, ec)) result[key] = path.generic_string();
     };
-    existing("EM_CONFIG", sdk / ".emscripten");
-    existing("EMSDK_PYTHON", sdk / "python" / "python.exe");
-    if (!result.count("EMSDK_PYTHON")) existing("EMSDK_PYTHON", sdk / "python" / "bin" / "python3");
-    if (!result.count("EMSDK_PYTHON")) {
-        const char* python = std::getenv("EMSDK_PYTHON");
-        if (python && *python) result["EMSDK_PYTHON"] = fs::path(python).generic_string();
-        else if (complete(sdk, version())) result["EMSDK_PYTHON"] = runtimePython(sdk);
+    // External SDK users may deliberately select a separate config/runtime.
+    // Managed SDKs must ignore stale values left by another shell activation.
+    if (!managedToolchain(detected)) {
+        for (const char* key : {"EM_CONFIG", "EMSDK_PYTHON"}) {
+            std::error_code ec;
+            if (const char* value = std::getenv(key); value && fs::is_regular_file(value, ec))
+                result[key] = value;
+        }
     }
+    if (!result.count("EM_CONFIG")) existing("EM_CONFIG", sdk / ".emscripten");
+    if (!result.count("EMSDK_PYTHON")) existing("EMSDK_PYTHON", sdk / "python" / "python.exe");
+    if (!result.count("EMSDK_PYTHON")) existing("EMSDK_PYTHON", sdk / "python" / "bin" / "python3");
+    if (!result.count("EMSDK_PYTHON") && complete(sdk, version())) result["EMSDK_PYTHON"] = runtimePython(sdk);
     existing("EM_NODE_JS", sdk / "node" / "bin" / "node");
     existing("EM_NODE_JS", sdk / "node" / "bin" / "node.exe");
     existing("EM_NODE_JS", sdk / "node" / "node.exe");
@@ -342,11 +353,14 @@ inline std::map<std::string, std::string> environment(const std::string& detecte
 #endif
     return result;
 }
-// FindPython3 does not read EMSDK_PYTHON. Pass an explicit interpreter on every
-// configure boundary, including metadata bootstrap, to replace stale PATH caches.
+// Managed SDKs replace stale FindPython3 caches at every configure boundary.
+// For external SDKs, tc_web_data fills from EMSDK_PYTHON only when CMake has no
+// existing interpreter, preserving explicit cache/preset/command-line choices.
 inline void configurePython(std::vector<std::string>& argv,
-                            const std::map<std::string, std::string>& env) {
+                            const std::map<std::string, std::string>& env,
+                            const std::string& detected) {
     const auto python = env.find("EMSDK_PYTHON");
-    if (python != env.end()) argv.push_back("-DPython3_EXECUTABLE=" + python->second);
+    if (managedToolchain(detected) && python != env.end())
+        argv.push_back("-DPython3_EXECUTABLE=" + python->second);
 }
 } // namespace emscriptenSdk

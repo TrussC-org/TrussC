@@ -22,7 +22,15 @@ prompt or show SDK status. For automation, approve with `trusscli build --web --
 
 The SDK is shared at `~/.trussc/emsdk/<version>` (`%USERPROFILE%/.trussc/emsdk/<version>` on Windows).
 `TRUSSC_CACHE_DIR` overrides the `.trussc` cache root; the root may be a symlink to another disk.
-An existing user SDK selected through `EMSDK`, then `emcc` on `PATH`, takes priority over the cache.
+An already configured project keeps using the toolchain recorded in `build-web/CMakeCache.txt` while its file exists; if no toolchain is recorded there, an existing toolchain in the saved preset is used.
+Otherwise, detection checks `EMSDK`, then `emcc` on `PATH`, then the shared cache.
+To switch this project to another SDK, set up that SDK for your shell, then run these commands in the project directory, replacing the toolchain path with that SDK's path:
+
+```bash
+cmake -E rm -rf build-web
+cmake --preset web -DCMAKE_TOOLCHAIN_FILE="/path/to/another/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+```
+
 Linux needs `python3` on `PATH`; macOS and Windows use the SDK's bundled Python.
 These are tool settings; there is no C++ API for installing or selecting the SDK.
 

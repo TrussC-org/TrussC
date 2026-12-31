@@ -14,6 +14,13 @@ int main(int argc, char** argv) {
         const std::string command = argc > 1 ? argv[1] : "detect";
         if (command == "detect") std::cout << emscriptenSdk::detectToolchain();
         else if (command == "environment") std::cout << emscriptenSdk::Json(emscriptenSdk::environment(emscriptenSdk::detectToolchain())).dump();
+        else if (command == "configure-python") {
+            const auto detected = emscriptenSdk::detectToolchain();
+            std::vector<std::string> args;
+            for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);
+            emscriptenSdk::configurePython(args, emscriptenSdk::environment(detected), detected);
+            std::cout << emscriptenSdk::Json(args).dump();
+        }
         else if (command == "cache") {
             std::vector<std::string> args;
             for (int i = 2; i < argc; ++i) args.emplace_back(argv[i]);

@@ -184,8 +184,9 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         if (input.targetPreset == "web") {
             const auto preset = find(argv.begin(), argv.end(), "--preset");
             if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web") {
-                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + prepareWebToolchain(options.workingDirectory));
-                emscriptenSdk::configurePython(argv, processOptions.environment);
+                const auto detected = prepareWebToolchain(options.workingDirectory);
+                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
+                emscriptenSdk::configurePython(argv, processOptions.environment, detected);
             }
         }
         options.cancel = processOptions.cancel;
@@ -492,10 +493,12 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         const bool missingToolchain = !previous.empty() && !fs::is_regular_file(previous, toolchainEc);
         const auto detected = prepareWebToolchain(projectPath);
         cfg.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
-        emscriptenSdk::configurePython(cfg, processOptions.environment);
+        emscriptenSdk::configurePython(cfg, processOptions.environment, detected);
         const auto python = processOptions.environment.find("EMSDK_PYTHON");
-        if (python != processOptions.environment.end())
-            needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE") != python->second;
+        if (emscriptenSdk::managedToolchain(detected) && python != processOptions.environment.end()) {
+            const auto previousPython = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE");
+            needConfigure |= previousPython != python->second;
+        }
         const bool changedToolchain = fs::path(previous) != fs::path(detected);
         needConfigure |= missingToolchain || changedToolchain;
         // CMake retains compiler paths when changing toolchains in an existing

@@ -676,6 +676,8 @@ class IntegrationTests(unittest.TestCase):
         (self.bin / 'cmake').symlink_to(CMAKE)
         self.cache = self.base / 'cache'
         self.env = dict(os.environ, HOME=str(self.base), TRUSSC_CACHE_DIR=str(self.cache), PATH=str(self.bin), EMSDK='')
+        for key in ('EM_CONFIG', 'EMSDK_PYTHON'):
+            self.env.pop(key, None)
         self.host = 'macos-arm64' if sys.platform == 'darwin' and os.uname().machine == 'arm64' else ('macos-x86_64' if sys.platform == 'darwin' else HOST)
 
     def run_driver(self, *args, success=True, **options):
@@ -754,12 +756,61 @@ class IntegrationTests(unittest.TestCase):
             path.touch()
         self.env['EMSDK'] = str(sdk)
         self.env['EMSDK_PYTHON'] = '/wrong/python'
+        self.env['EM_CONFIG'] = '/wrong/config'
         env = json.loads(self.run_driver('environment'))
         self.assertEqual(env['EMSDK_PYTHON'], str(sdk / 'python/python.exe'))
         self.assertEqual(env['EM_CONFIG'], str(sdk / '.emscripten'))
         self.assertEqual(env['EM_NODE_JS'], str(sdk / 'node/bin/node'))
         self.assertEqual(env['EM_LLVM_ROOT'], str(sdk / 'upstream/bin'))
         self.assertEqual(env['EM_BINARYEN_ROOT'], str(sdk / 'upstream'))
+
+    def test_user_sdk_keeps_existing_explicit_config_and_python(self):
+        sdk = self.sdk()
+        external = self.base / 'user-sdk'
+        sdk.rename(external)
+        bundled = external / 'python/python.exe'
+        bundled.parent.mkdir(exist_ok=True)
+        bundled.touch()
+        config = self.base / 'custom.emscripten'
+        python = self.base / 'custom-python'
+        config.touch()
+        python.touch()
+        self.env.update(EM_CONFIG=str(config), EMSDK_PYTHON=str(python))
+        compiler = external / 'upstream/emscripten/emcc'
+        compiler.chmod(0o755)
+        (self.bin / 'emcc').symlink_to(compiler)
+        for method in ('EMSDK', 'PATH'):
+            with self.subTest(method=method):
+                self.env['EMSDK'] = str(external) if method == 'EMSDK' else ''
+                env = json.loads(self.run_driver('environment'))
+                self.assertEqual(env['EM_CONFIG'], str(config))
+                self.assertEqual(env['EMSDK_PYTHON'], str(python))
+                explicit = '-DPython3_EXECUTABLE=' + str(python)
+                self.assertEqual(json.loads(self.run_driver('configure-python', explicit)), [explicit])
+                # With no CMake override, tc_web_data receives EMSDK_PYTHON
+                # through the environment and supplies it to FindPython3.
+                self.assertEqual(json.loads(self.run_driver('configure-python')), [])
+
+    def test_cache_sdk_replaces_existing_stale_config_and_python(self):
+        sdk = self.sdk()
+        config = self.base / 'old.emscripten'
+        python = self.base / 'old-python'
+        config.touch()
+        python.touch()
+        self.env.update(EM_CONFIG=str(config), EMSDK_PYTHON=str(python))
+        env = json.loads(self.run_driver('environment'))
+        self.assertEqual(env['EM_CONFIG'], str(sdk / '.emscripten'))
+        selected = sdk / 'python/bin/python3' if sys.platform == 'darwin' else self.bin / 'python3'
+        self.assertEqual(env['EMSDK_PYTHON'], str(selected))
+        self.assertEqual(json.loads(self.run_driver('configure-python', '-DPython3_EXECUTABLE=' + str(python))),
+                         ['-DPython3_EXECUTABLE=' + str(python), '-DPython3_EXECUTABLE=' + str(selected)])
+        # EMSDK pointing into the cache must still count as managed.
+        self.env['EMSDK'] = str(sdk)
+        self.assertEqual(json.loads(self.run_driver('environment')), env)
+        alias = self.base / 'cache-alias'
+        alias.symlink_to(self.cache, target_is_directory=True)
+        self.env['TRUSSC_CACHE_DIR'] = str(alias)
+        self.assertEqual(json.loads(self.run_driver('environment')), env)
 
     def test_cache_removal_does_not_need_python(self):
         cached = self.sdk()

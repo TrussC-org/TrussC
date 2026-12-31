@@ -30,7 +30,15 @@ SDK를 설치하거나 선택하는 C++ API는 없습니다.
 
 SDK는 `~/.trussc/emsdk/<version>`에 공유 저장합니다. Windows에서는 `%USERPROFILE%/.trussc/emsdk/<version>`을 사용합니다.
 `TRUSSC_CACHE_DIR`로 `.trussc`에 해당하는 캐시 root를 변경할 수 있습니다. 다른 디스크로 연결한 symlink도 사용할 수 있습니다.
-기존 SDK는 `EMSDK`, 다음으로 `PATH`의 `emcc` 순서로 우선 사용하며, 그 후 공유 캐시를 검색합니다.
+이미 구성한 프로젝트는 `build-web/CMakeCache.txt`에 기록된 toolchain 파일이 존재하는 동안 계속 사용합니다. 해당 기록이 없으면 저장된 프리셋의 기존 toolchain을 사용합니다.
+그 외에는 `EMSDK`, 다음으로 `PATH`의 `emcc`, 마지막으로 공유 캐시 순서로 검색합니다.
+이 프로젝트를 다른 SDK로 전환하려면 전환할 SDK를 셸에서 활성화한 후 toolchain 경로를 해당 SDK의 경로로 바꾸고 프로젝트 디렉터리에서 다음 명령을 실행합니다.
+
+```bash
+cmake -E rm -rf build-web
+cmake --preset web -DCMAKE_TOOLCHAIN_FILE="/path/to/another/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+```
+
 공유 캐시를 사용하면 `emsdk_env`를 실행할 필요가 없습니다.
 
 특정 버전 또는 사용하지 않는 캐시를 삭제할 수 있습니다.

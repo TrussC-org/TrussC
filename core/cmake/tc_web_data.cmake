@@ -1,9 +1,10 @@
 # Give file_packager a filename target. emcc's --preload-file instead derives
 # the package identity from its absolute -o path, exposing the build machine.
 function(tc_web_data target data_dir)
-    # Activated SDKs carry Python on macOS/Windows; prefer it over PATH and
-    # even an old FindPython3 cache (e.g. the Windows install-manager alias).
-    if(DEFINED ENV{EMSDK_PYTHON} AND NOT "$ENV{EMSDK_PYTHON}" STREQUAL "")
+    # trusscli passes -DPython3_EXECUTABLE for the SDK it manages. Otherwise an
+    # interpreter the user already chose wins; EMSDK_PYTHON only fills a gap
+    # (FindPython3 does not read it, and PATH may hold the Windows alias).
+    if(NOT Python3_EXECUTABLE AND DEFINED ENV{EMSDK_PYTHON} AND EXISTS "$ENV{EMSDK_PYTHON}")
         set(Python3_EXECUTABLE "$ENV{EMSDK_PYTHON}")
     endif()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
