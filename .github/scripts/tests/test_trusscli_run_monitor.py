@@ -19,18 +19,27 @@ class RunMonitorTest(unittest.TestCase):
             source = Path(temporary) / "environment.cpp"
             source.write_text(r'''
 #include "ProcessCapture.h"
+#include "WindowsEnvironment.h"
 #include <cassert>
 #include <cwchar>
 using namespace std;
 using namespace projectOps;
 constexpr unsigned CREATE_UNICODE_ENVIRONMENT = 0x400;
+constexpr int TRUE = 1, CSTR_LESS_THAN = 1;
+// ASCII keys suffice for this Linux merge fixture. Windows tests use the API.
+int CompareStringOrdinal(const wchar_t* left, int, const wchar_t* right, int, int) {
+    const int compared = wcscasecmp(left, right);
+    return compared < 0 ? 1 : compared == 0 ? 2 : 3;
+}
 int _wcsicmp(const wchar_t* left, const wchar_t* right) { return wcscasecmp(left, right); }
-wchar_t inherited[] = L"Path=original\0USERPROFILE=C:\\Users\\\u5149\0trussc_mcp_port=old\0";
+wchar_t inherited[] = L"Path=original\0USERPROFILE=C:\\Users\\\u5149\0trussc_mcp_port=old\0=C:=C:\\work\0";
 wchar_t* GetEnvironmentStringsW() { return inherited; }
 void FreeEnvironmentStringsW(wchar_t*) {}
 int main() {
     ProcessOptions options;
-    options.environment = {{"TRUSSC_MCP_PORT", "12345"}, {"TRUSSC_MCP_HOST", "127.0.0.1"}};
+    assert(detail::windowsEnvironmentString("C:\\cache folder\\a=b") == L"C:\\cache folder\\a=b");
+    assert(detail::windowsEnvironmentString("").empty());
+    options.environment = {{"TRUSSC_MCP_PORT", "12345"}, {"TRUSSC_MCP_HOST", "127.0.0.1"}, {"EMPTY", ""}};
     unsigned flags = 0;
 ''' + block + r'''
     assert(flags & CREATE_UNICODE_ENVIRONMENT);
@@ -39,7 +48,7 @@ int main() {
     int portEntries = 0;
     for (const wchar_t* entry = environmentBlock.data(); *entry; entry += wcslen(entry) + 1) {
         const wstring value = entry;
-        const auto separator = value.find(L'=');
+        const auto separator = value.find(L'=', value[0] == L'=' ? 1 : 0);
         const auto key = value.substr(0, separator);
         values[key] = value.substr(separator + 1);
         if (_wcsicmp(key.c_str(), L"TRUSSC_MCP_PORT") == 0) {
@@ -51,6 +60,14 @@ int main() {
     assert(values.at(L"USERPROFILE") == L"C:\\Users\\\u5149");
     assert(values.at(L"Path") == L"original");
     assert(values.at(L"TRUSSC_MCP_HOST") == L"127.0.0.1");
+    assert(values.at(L"=C:") == L"C:\\work");
+    assert(values.at(L"EMPTY").empty());
+    assert(values.size() == 6);
+    const wchar_t* previous = nullptr;
+    for (const wchar_t* entry = environmentBlock.data(); *entry; entry += wcslen(entry) + 1) {
+        if (previous) assert(_wcsicmp(previous, entry) < 0);
+        previous = entry;
+    }
 }
 ''', encoding="utf-8")
             driver = Path(temporary) / "environment"

@@ -218,7 +218,7 @@ class MacosWorkflowTests(unittest.TestCase):
     def test_required_gate_for_both_events(self):
         gate = self.jobs['ci-ok']
         self.assertEqual(gate['if'], "always() && github.event_name != 'schedule'")
-        self.assertEqual(set(gate['needs']), {'changes', 'build', 'trusscli-tests', 'addon-tests', 'build-android',
+        self.assertEqual(set(gate['needs']), {'changes', 'build', 'trusscli-tests', 'trusscli-tests-windows', 'addon-tests', 'build-android',
                          'build-web', 'build-ios', 'reference-check', 'header-state-check', 'render-regression'})
         step = gate['steps'][0]
         results = {key: 'success' for key in step['env'] if key.startswith('R_')}
@@ -233,19 +233,25 @@ class MacosWorkflowTests(unittest.TestCase):
                 if event == 'workflow_dispatch':
                     baseline['R_RENDER'] = 'skipped'
                 if docs == 'true':
-                    baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_CLI', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
+                    baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_CLI', 'R_CLI_WINDOWS', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
                 elif event == 'pull_request' and full != 'true':
                     baseline['R_IOS'] = 'skipped'
                 cases = [(baseline, True)]
                 for key in baseline:
-                    for verdict in ('failure', 'cancelled', 'abandoned', 'skipped'):
+                    for verdict in ('failure', 'cancelled', 'abandoned', 'skipped', ''):
                         changed = dict(baseline, **{key: verdict})
                         cases.append((changed, verdict == baseline[key]))
+                    missing = dict(baseline)
+                    del missing[key]
+                    cases.append((missing, False))
                 for values, passed in cases:
-                    env = dict(os.environ, **values, EVENT_NAME=event, DOCS_ONLY=docs, MACOS_FULL=full,
+                    env = dict({key: value for key, value in os.environ.items() if key not in results},
+                               **values, EVENT_NAME=event, DOCS_ONLY=docs, MACOS_FULL=full,
                                PATH=scratch + os.pathsep + os.environ['PATH'],
                                REPO='offline/test', RUN_ID='1', RUN_ATTEMPT='1')
-                    result = subprocess.run(['bash', '-eu', '-c', step['run']], env=env,
+                    # Match the job's default bash -e: missing variables expand
+                    # to empty strings and must still fail the gate.
+                    result = subprocess.run(['bash', '-e', '-c', step['run']], env=env,
                                             capture_output=True, text=True, encoding='utf-8')
                     with self.subTest(event=event, docs=docs, macos_full=full, values=values):
                         self.assertEqual(result.returncode == 0, passed, result.stdout + result.stderr)

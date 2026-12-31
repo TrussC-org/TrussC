@@ -225,17 +225,26 @@ class AddonWorkflowTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == 'win32', 'runs Linux workflow steps through bash')
     def test_addon_results_cannot_be_skipped_or_failed(self):
-        script = self.workflow['jobs']['ci-ok']['steps'][0]['run']
-        for event in ('pull_request', 'merge_group'):
-            for docs in ('true', 'false'):
-                for result in ('success', 'skipped', 'failure', 'cancelled'):
-                    env = dict(os.environ, EVENT_NAME=event, DOCS_ONLY=docs,
-                               **{key: 'success' for key in ('R_CHANGES', 'R_BUILD', 'R_CLI', 'R_ANDROID',
-                                  'R_WEB', 'R_IOS', 'R_REF', 'R_HDR', 'R_RENDER')}, R_ADDONS=result)
-                    proc = subprocess.run(['bash', '-eu', '-c', script], env=env,
-                                          capture_output=True, text=True, encoding='utf-8')
-                    with self.subTest(event=event, docs=docs, result=result):
-                        self.assertEqual(proc.returncode == 0, result == 'success', proc.stdout)
+        step = self.workflow['jobs']['ci-ok']['steps'][0]
+        results = {key: 'success' for key in step['env'] if key.startswith('R_')}
+        with tempfile.TemporaryDirectory() as scratch:
+            # Failed jobs trigger the runner-shortage lookup; keep it offline
+            # and require the gate to fail closed on an empty job list.
+            gh = Path(scratch) / 'gh'
+            gh.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            gh.chmod(0o755)
+            for event in ('pull_request', 'merge_group'):
+                for docs in ('true', 'false'):
+                    for result in ('success', 'skipped', 'failure', 'cancelled'):
+                        env = dict(os.environ, **dict(results, R_ADDONS=result),
+                                   EVENT_NAME=event, DOCS_ONLY=docs,
+                                   PATH=scratch + os.pathsep + os.environ['PATH'],
+                                   REPO='offline/test', RUN_ID='1', RUN_ATTEMPT='1')
+                        proc = subprocess.run(['bash', '-eu', '-c', step['run']], env=env,
+                                              capture_output=True, text=True, encoding='utf-8')
+                        with self.subTest(event=event, docs=docs, result=result):
+                            self.assertEqual(proc.returncode == 0, result == 'success',
+                                             proc.stdout + proc.stderr)
 
     def test_selector_and_existing_daily_entrypoint(self):
         changes = self.workflow['jobs']['changes']

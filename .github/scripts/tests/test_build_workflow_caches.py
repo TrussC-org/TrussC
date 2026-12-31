@@ -91,7 +91,7 @@ class BuildWorkflowCacheTests(unittest.TestCase):
         rows = matrix_rows(jobs['build']['strategy']['matrix'], 'schedule')
         self.assertEqual({(row['preset'], int(row['shard'])) for row in rows},
                          {('linux', 1), ('windows', 1)})
-        skipped = ('trusscli-tests', 'addon-tests', 'build-ios', 'reference-check',
+        skipped = ('trusscli-tests', 'trusscli-tests-windows', 'addon-tests', 'build-ios', 'reference-check',
                    'header-state-check', 'render-regression', 'ci-ok')
         for name in skipped:
             with self.subTest(job=name):
