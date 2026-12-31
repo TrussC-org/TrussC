@@ -41,7 +41,8 @@ function line(e) {
     const extra = e.signatures && e.signatures.length > 1 ? ` [+${e.signatures.length - 1}]` : '';
     const dep = e.deprecated ? ' ⚠️deprecated' : '';
     const prov = e.provider === 'std' ? ' [std]' : '';
-    const plat = e.platforms ? ` [${e.platforms.join(',')}]` : '';
+    const plat = (e.platforms ? ` [${e.platforms.join(',')}]` : '') +
+        (e.backends ? ` [backends: ${e.backends.join(',')}]` : '');
     const desc = (e.description && e.description.en) ? '  // ' + e.description.en.replace(/\s*\n\s*/g, ' ') : '';
     let sig;
     if (s && (e.kind === 'method' || e.kind === 'func')) {

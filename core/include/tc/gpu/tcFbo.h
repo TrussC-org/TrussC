@@ -1,4 +1,11 @@
 #pragma once
+
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 #include "tc/utils/tcDebugName.h"
 #include "tc/utils/tcAnnotations.h"
 #include "tc/utils/internal/tcPixelAlpha.h"
@@ -368,7 +375,7 @@ public:
     // WebGL2 supports this API; WebGPU synchronous readback is unsupported.
     // Note: Call after rendering is complete (after end()); inside an Fbo pass it returns false
     // For MSAA, reads from resolved texture
-    TC_PLATFORMS("macos,windows,linux,ios,android,web") bool readPixels(unsigned char* pixels) const {
+    TC_PLATFORMS("macos, windows, linux, ios, android, web") TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool readPixels(unsigned char* pixels) const {
         if (!allocated_ || !pixels) return false;
         if (internal::hasPublicFboActivation()) {
             logError("Fbo") << "readPixels() inside fbo.begin()/end() is not supported; call it after end()";
@@ -384,7 +391,7 @@ public:
     // Read pixel data as float (for float pixel formats: R16F, R32F, RGBA16F, RGBA32F, etc.)
     // Buffer must be large enough: width * height * channelCount(format) floats
     // Note: Call after rendering is complete (after end()); inside an Fbo pass it returns false
-    TC_PLATFORMS("macos,ios,windows,linux,android,web") bool readPixelsFloat(float* pixels) const {
+    TC_PLATFORMS("macos, ios, windows, linux, android, web") TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool readPixelsFloat(float* pixels) const {
         if (!allocated_ || !pixels) return false;
         if (internal::hasPublicFboActivation()) {
             logError("Fbo") << "readPixels() inside fbo.begin()/end() is not supported; call it after end()";
@@ -394,7 +401,7 @@ public:
     }
 
     // Automatically sized RGBA8 output; unchanged on failure.
-    TC_PLATFORMS("macos,windows,linux,ios,android,web") bool readPixels(Pixels& pixels) const {
+    TC_PLATFORMS("macos, windows, linux, ios, android, web") TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool readPixels(Pixels& pixels) const {
         if (!allocated_) return false;
         Pixels result;
         try {
@@ -409,7 +416,7 @@ public:
 
     // Automatically sized F32 output using the source channel count (RGBA for
     // RGBA attachments), just like the pointer overload; unchanged on failure.
-    TC_PLATFORMS("macos,windows,linux,ios,android,web") bool readPixelsFloat(Pixels& pixels) const {
+    TC_PLATFORMS("macos, windows, linux, ios, android, web") TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool readPixelsFloat(Pixels& pixels) const {
         if (!allocated_) return false;
         Pixels result;
         try {
@@ -429,10 +436,10 @@ public:
 
     // Read top-left, one-channel U8 bytes. Leaves pixels unchanged on failure.
     // Call outside all Fbo activations. WebGPU synchronous readback is unsupported.
-    TC_PLATFORMS("macos,windows,linux,ios,android,web") bool readStencil(Pixels& pixels) const;
+    TC_PLATFORMS("macos, windows, linux, ios, android, web") TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool readStencil(Pixels& pixels) const;
 
     // Copy to Image
-    bool copyTo(Image& image) const {
+    TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool copyTo(Image& image) const {
         if (!allocated_) return false;
 
         image.allocate(target_.width, target_.height, 4);
@@ -519,7 +526,7 @@ public:
     }
 
     // save() override - Save FBO contents to file
-    SaveResult save(const fs::path& path) const override {
+    TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") SaveResult save(const fs::path& path) const override {
         Image img;
         if (copyTo(img)) {
             return img.save(path);
@@ -1100,3 +1107,7 @@ TC_LUA_SKIP [[nodiscard]] inline FboScope Fbo::scoped(float r, float g, float b,
 }
 
 } // namespace trussc
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

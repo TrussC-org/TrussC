@@ -563,6 +563,14 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     filterOptions.progress = input.progress;
     filterOptions.project = projectName;
     filterOptions.logDisplayPath = haveLog ? logDisplay : "";
+    vector<fs::path> excludedSources = {buildFolder, fs::path(projectPath) / "addons"};
+    if (!addonRoot.empty()) {
+        excludedSources.push_back(fs::path(addonRoot) / "core");
+        excludedSources.push_back(fs::path(addonRoot) / "addons");
+    }
+    for (const auto& addon : resolvedAddonPaths) excludedSources.push_back(addon.second);
+    optional<WebBuildWarnings> webWarnings;
+    if (targetPreset == "web") webWarnings.emplace(projectPath, excludedSources, buildFolder);
     auto runFiltered = [&](const vector<string>& argv, BuildOutputFilter::Phase phase) {
         // Only configure/build failures can justify update advice.
         advice.projectPath = projectPath;
@@ -584,7 +592,10 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         }
         BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, filterOptions);
         filter.begin();
-        const auto child = runProcess(argv, [&](const char* data, size_t size) { filter.write(data, size); }, processOptions);
+        const auto child = runProcess(argv, [&](const char* data, size_t size) {
+            if (webWarnings) webWarnings->write(data, size);
+            filter.write(data, size);
+        }, processOptions);
         result.stopped |= child.stopped;
         const int code = child.exitCode;
         filter.end(code, elapsedSeconds());
@@ -604,6 +615,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
 #endif
 
     if (input.finished) input.finished();
+    if (webWarnings) result.webWarnings = webWarnings->finish();
     if (rc != 0) {
         // The short summary already says Failed; --verbose keeps the old line.
         if (verbose) err << "Build failed (exit code " << rc << ").\n";

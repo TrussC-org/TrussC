@@ -193,9 +193,13 @@ int main(int argc, char** argv) {
         }
     }
     const auto result = operation.get();
+    tc::Json webWarnings = tc::Json::array();
+    for (const auto& warning : result.webWarnings)
+        webWarnings.push_back({{"file", warning.file}, {"line", warning.line},
+            {"column", warning.column}, {"api", warning.api}, {"message", warning.message}});
     std::cout << tc::Json{{"success", result.success}, {"stopped", result.stopped},
         {"exitCode", result.exitCode}, {"builtOnly", result.builtOnly}, {"artifact", result.artifact}, {"message", result.message}, {"error", result.failureReason}, {"logs", result.logLines},
-        {"phases", phases}, {"progress", progress}, {"fetchAsked", fetchAsked}, {"events", events}, {"output", output}, {"stillRunning", stillRunning},
+        {"webWarnings", webWarnings}, {"phases", phases}, {"progress", progress}, {"fetchAsked", fetchAsked}, {"events", events}, {"output", output}, {"stillRunning", stillRunning},
         {"appAliveBeforeForce", appAliveBeforeForce}, {"parentExitedAfterStop", parentExitedAfterStop}, {"survivorBeforeForce", survivorBeforeForce},
         {"cwdUnchangedDuringProcess", cwdUnchangedDuringProcess},
         {"cwdRestored", fs::current_path() == originalDirectory}};

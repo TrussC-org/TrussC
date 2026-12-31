@@ -23089,7 +23089,7 @@ details.en = '''
 - The callback runs off the main thread. Protect shared state with a mutex, never draw, access GPU resources, or edit the Node tree directly, and use `runOnMainThread()` for main-thread work.
 - Cancellation waits for an executing callback unless called on the scheduler thread. Do not cancel while holding a mutex that the callback needs.
 - Tree cleanup cancels and waits for this node's async callbacks before calling its `cleanup()`. The Node destructor also cancels remaining timers, but derived members have already been destroyed then; a standalone node destroyed without tree cleanup must cancel in its own destructor before those members are destroyed.
-- Available in C++ on native platforms only (macOS, Windows, Linux, Android, and iOS); it is not exposed to Lua.
+- Available in C++ on native platforms (macOS, Windows, Linux, Android, and iOS) and on Web with pthreads (`-pthread`); it is not exposed to Lua. Without pthreads, use `callAfter(delay, callback)` instead.
 '''
 details.ja = '''
 - `delay` の単位は秒で、負の値は 0 として扱います。`cancelAsyncTimer()` に渡せる `uint64_t` のタイマー ID を返します。
@@ -23097,7 +23097,7 @@ details.ja = '''
 - コールバックはメインスレッド以外で実行します。共有状態は mutex で保護し、描画、GPU リソースへのアクセス、Node ツリーの直接変更は行わないでください。メインスレッドでの処理には `runOnMainThread()` を使用してください。
 - キャンセル時は実行中のコールバックの完了を待ちますが、スケジューラスレッドから呼ぶ場合は待ちません。コールバックが必要とする mutex を保持したままキャンセルしないでください。
 - ツリーのクリーンアップでは、このノードの非同期コールバックをキャンセルして完了を待ってから `cleanup()` を呼びます。Node のデストラクタも残ったタイマーをキャンセルしますが、その時点では派生クラスのメンバは破棄済みです。ツリーのクリーンアップを経ずに破棄する単独のノードでは、対象メンバが破棄される前に、派生クラスのデストラクタでキャンセルしてください。
-- ネイティブ環境（macOS、Windows、Linux、Android、iOS）の C++ のみで利用でき、Lua には公開していません。
+- ネイティブ環境（macOS、Windows、Linux、Android、iOS）と pthreads を有効にした Web（`-pthread`）の C++ で利用できます。Lua には公開していません。pthreads がない場合は `callAfter(delay, callback)` を使ってください。
 '''
 details.ko = '''
 - `delay`의 단위는 초이며 음수는 0으로 처리합니다. `cancelAsyncTimer()`에 전달할 수 있는 `uint64_t` 타이머 ID를 반환합니다.
@@ -23105,7 +23105,7 @@ details.ko = '''
 - 콜백은 메인 스레드 밖에서 실행합니다. 공유 상태는 mutex로 보호하고 그리기, GPU 리소스 접근, Node 트리의 직접 변경은 하지 마세요. 메인 스레드 작업에는 `runOnMainThread()`를 사용하세요.
 - 취소 시 실행 중인 콜백이 끝날 때까지 기다리지만 스케줄러 스레드에서 호출하면 기다리지 않습니다. 콜백이 필요로 하는 mutex를 잡은 채 취소하지 마세요.
 - 트리 정리에서는 이 노드의 비동기 콜백을 취소하고 완료를 기다린 뒤 `cleanup()`을 호출합니다. Node 소멸자도 남은 타이머를 취소하지만 그 시점에는 파생 클래스의 멤버가 이미 소멸했습니다. 트리 정리 없이 소멸하는 독립 노드는 해당 멤버가 소멸하기 전에 자신의 소멸자에서 취소해야 합니다.
-- 네이티브 플랫폼(macOS, Windows, Linux, Android, iOS)의 C++에서만 사용할 수 있으며 Lua에는 노출하지 않습니다.
+- 네이티브 플랫폼(macOS, Windows, Linux, Android, iOS)과 pthreads를 활성화한 Web(`-pthread`)의 C++에서 사용할 수 있으며 Lua에는 노출하지 않습니다. pthreads가 없으면 `callAfter(delay, callback)`을 사용하세요.
 '''
 related = ["Node::callEveryAsync", "Node::cancelAsyncTimer", "Node::callAfter", "runOnMainThread"]
 
@@ -23153,21 +23153,21 @@ details.en = '''
 - Repeating timers advance from the previous absolute due time rather than from callback completion, avoiding accumulated drift. If the next due time is already past, it is reset to the current time rather than replaying every missed interval.
 - A zero or negative interval currently schedules a single callback without repetition.
 - Suitable for sequencer clocks and LED or MIDI output timing; serialize output shared with other threads.
-- See `Node::callAfterAsync` for the shared scheduler-thread, synchronization, lifetime, and native-only C++ rules.
+- See `Node::callAfterAsync` for the shared scheduler-thread, synchronization, lifetime, and C++ platform rules (Web requires pthreads).
 '''
 details.ja = '''
 - `interval` の単位は秒です。正の間隔では、最初の呼び出しは 1 間隔後になります。`cancelAsyncTimer()` に渡せる `uint64_t` のタイマー ID を返します。
 - 繰り返し時は、コールバックの完了時刻ではなく前回の絶対予定時刻から次の予定を進め、ずれの蓄積を避けます。次の予定時刻がすでに過ぎている場合は、取りこぼした間隔をすべて再実行せず、現在時刻に設定し直します。
 - 間隔が 0 以下の場合は現在、繰り返さずにコールバックを一度だけ予約します。
 - シーケンサのクロックや LED、MIDI 出力のタイミングに適しています。ほかのスレッドとも共有する出力は、同時に操作しないようにしてください。
-- スケジューラスレッド、同期、寿命、ネイティブ環境の C++ のみで利用できるという共通の規則は `Node::callAfterAsync` を参照してください。
+- スケジューラスレッド、同期、寿命、C++ の対応環境（Web では pthreads が必要）という共通の規則は `Node::callAfterAsync` を参照してください。
 '''
 details.ko = '''
 - `interval`의 단위는 초입니다. 양수 간격에서는 첫 호출을 한 간격 뒤에 실행합니다. `cancelAsyncTimer()`에 전달할 수 있는 `uint64_t` 타이머 ID를 반환합니다.
 - 반복 시 콜백 완료 시각이 아니라 직전의 절대 예정 시각에서 다음 일정을 진행하여 오차가 누적되지 않도록 합니다. 다음 예정 시각이 이미 지났으면 놓친 간격을 모두 재실행하지 않고 현재 시각으로 다시 설정합니다.
 - 간격이 0 이하이면 현재는 반복하지 않고 콜백을 한 번만 예약합니다.
 - 시퀀서 클록과 LED 또는 MIDI 출력 타이밍에 적합합니다. 다른 스레드와 공유하는 출력은 동시에 조작하지 않도록 직렬화하세요.
-- 스케줄러 스레드, 동기화, 수명, 네이티브 플랫폼의 C++에서만 사용할 수 있다는 공통 규칙은 `Node::callAfterAsync`를 참조하세요.
+- 스케줄러 스레드, 동기화, 수명, C++ 지원 환경(Web에서는 pthreads 필요)에 대한 공통 규칙은 `Node::callAfterAsync`를 참조하세요.
 '''
 related = ["Node::callAfterAsync", "Node::cancelAsyncTimer", "Node::callEvery"]
 
@@ -38096,6 +38096,7 @@ description.en = "Provides a base class for background workers."
 description.ja = "バックグラウンド処理用スレッドの基底クラスを提供する。"
 description.ko = "백그라운드 작업 스레드의 기반 클래스를 제공한다."
 details.en = '''
+- Web requires pthreads (`-pthread`). Without pthreads, use a frame-driven timer such as `callEvery(1.0, callback)` on a Node.
 - Subclass this ofThread-compatible class, override the protected pure virtual `threadedFunction()`, and launch it with `startThread()`. A repeating worker should check `isThreadRunning()` in its loop.
 - Create, upload, draw and capture GPU objects (textures, `Fbo`, meshes) only on the main thread, never in `threadedFunction()`. Pass the worker's results to the main thread with `runOnMainThread`.
 - `stopThread()` only clears the running flag; it does not wait for the worker to finish. `waitForThread()` requests stop and joins by default; `waitForThread(false)` waits without requesting stop.
@@ -38117,6 +38118,7 @@ class Loader : public Thread { public: Loader() : Thread("img-loader") {} /* ...
 ```
 '''
 details.ja = '''
+- Web では pthreads（`-pthread`）が必要です。pthreads がない場合は、Node の `callEvery(1.0, callback)` などフレーム駆動のタイマーを使ってください。
 - ofThread 互換のこのクラスを継承し、protected の純粋仮想関数 `threadedFunction()` をオーバーライドして、`startThread()` で開始します。繰り返し処理では、ループ内で `isThreadRunning()` を確認してください。
 - GPU オブジェクト（テクスチャ、`Fbo`、メッシュ）の作成、アップロード、描画、キャプチャはメインスレッドだけで行い、`threadedFunction()` の中では行わないでください。ワーカーの結果は `runOnMainThread` でメインスレッドに渡します。
 - `stopThread()` は動作中のフラグを解除するだけで、ワーカーの終了を待ちません。`waitForThread()` は既定で停止を要求して join します。`waitForThread(false)` は停止を要求せずに待ちます。
@@ -38138,6 +38140,7 @@ class Loader : public Thread { public: Loader() : Thread("img-loader") {} /* ...
 ```
 '''
 details.ko = '''
+- Web에서는 pthreads(`-pthread`)가 필요합니다. pthreads가 없으면 Node의 `callEvery(1.0, callback)` 같은 프레임 기반 타이머를 사용하세요.
 - ofThread 호환 클래스인 이 클래스를 상속하고 protected 순수 가상 함수 `threadedFunction()`을 재정의한 뒤 `startThread()`로 시작합니다. 반복 작업에서는 루프 안에서 `isThreadRunning()`을 확인하세요.
 - GPU 객체(텍스처, `Fbo`, 메시)의 생성, 업로드, 그리기, 캡처는 메인 스레드에서만 하고, `threadedFunction()` 안에서는 하지 마세요. 워커의 결과는 `runOnMainThread`로 메인 스레드에 넘깁니다.
 - `stopThread()`는 실행 플래그만 해제하며 워커 종료를 기다리지 않습니다. `waitForThread()`는 기본적으로 중지를 요청하고 join합니다. `waitForThread(false)`는 중지를 요청하지 않고 기다립니다.

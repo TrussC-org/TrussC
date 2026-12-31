@@ -1,4 +1,11 @@
 #pragma once
+
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 #include "tc/utils/tcAnnotations.h"
 #include "tc/utils/tcFileIO.h"   // fs alias + path boundary helpers
 #include "tc/utils/tcLoadResult.h"
@@ -233,16 +240,16 @@ public:
 
     // Load AAC/M4A file (platform-specific implementation)
     // Fails on unsupported platforms
-    TC_PLATFORMS("macos,windows,linux,ios,web") LoadResult loadAac(const fs::path& path);
+    TC_PLATFORMS("macos, windows, linux, ios, web") LoadResult loadAac(const fs::path& path);
 
     // Load AAC data from memory (platform-specific implementation)
     // Fails on unsupported platforms
-    TC_PLATFORMS("macos,windows,linux,ios") LoadResult loadAacFromMemory(const void* data, size_t dataSize);
+    TC_PLATFORMS("macos, windows, linux, ios") LoadResult loadAacFromMemory(const void* data, size_t dataSize);
 
-    TC_LUA_SKIP TC_PLATFORMS("macos,windows,linux,ios") LoadResult loadAacFromMemory(std::span<const uint8_t> data) { return loadAacFromMemory(data.data(), data.size_bytes()); }
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, ios") LoadResult loadAacFromMemory(std::span<const uint8_t> data) { return loadAacFromMemory(data.data(), data.size_bytes()); }
 
     template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && std::is_same_v<std::ranges::range_value_t<R>, uint8_t>)
-    TC_LUA_SKIP TC_PLATFORMS("macos,windows,linux,ios") LoadResult loadAacFromMemory(R&& data) { return loadAacFromMemory(std::span<const uint8_t>(data)); }
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, ios") LoadResult loadAacFromMemory(R&& data) { return loadAacFromMemory(std::span<const uint8_t>(data)); }
 
     // -------------------------------------------------------------------------
     // ADTS header utilities (for raw AAC from MOV containers)
@@ -1760,7 +1767,7 @@ public:
     // user apps portable we fall back to eager load() and log a warning so
     // the developer can branch explicitly with isStreaming() / #ifdef
     // __EMSCRIPTEN__ if they need to know.
-    TC_PLATFORMS("macos,windows,linux,android,ios") LoadResult loadStream(const fs::path& path, int maxPolyphony = 1) {
+    LoadResult loadStream(const fs::path& path, int maxPolyphony = 1) {
         if (!AudioEngine::getInstance().isInitialized()) AudioEngine::getInstance().init();
 #ifdef __EMSCRIPTEN__
         (void)maxPolyphony;
@@ -2285,3 +2292,7 @@ LoadResult loadFFmpegAudioStream(const fs::path& path, Sound& sound);
 } // namespace trussc
 
 namespace tc = trussc;
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

@@ -74,6 +74,13 @@ void tcApp::draw() {
 
 void tcApp::keyPressed(int key) {
     switch (key) {
+#ifdef __EMSCRIPTEN__
+        case 'O':
+        case 'F':
+        case 'S':
+            statusMessage = "Use loadDialogAsync() or saveFileDialogAsync() on Web";
+            break;
+#else
         case 'O': {
             // File selection dialog
             statusMessage = "Opening file dialog...";
@@ -132,6 +139,8 @@ void tcApp::keyPressed(int key) {
             }
             break;
         }
+
+#endif
 
         case 'A': {
             // Alert dialog

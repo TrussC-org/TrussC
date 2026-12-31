@@ -101,7 +101,7 @@ struct TcpServerErrorEventArgs {
 // =============================================================================
 // TcpServer class
 // =============================================================================
-class TC_PLATFORMS("macos,windows,linux,android,ios") TcpServer {
+class TC_PLATFORMS("macos, windows, linux, android, ios") TcpServer {
     friend struct internal::TcpServerTestAccess;
     friend struct internal::TcpServerBindAddressTestAccess;
     struct State : std::enable_shared_from_this<State> {
@@ -243,7 +243,7 @@ public:
     // -------------------------------------------------------------------------
     // Constructor / Destructor
     // -------------------------------------------------------------------------
-    TcpServer();
+    TC_PLATFORMS("macos, windows, linux, android, ios") TcpServer();
     // Stops and joins from another thread. On a server worker it requests stop
     // without self-join; workers keep the State until they return.
     ~TcpServer();

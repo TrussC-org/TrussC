@@ -67,7 +67,7 @@ struct TcpErrorEventArgs {
 // =============================================================================
 // TcpClient class (base class - parent of TlsClient)
 // =============================================================================
-class TC_PLATFORMS("macos,windows,linux,android,ios") TcpClient {
+class TC_PLATFORMS("macos, windows, linux, android, ios") TcpClient {
     friend struct internal::TcpClientTestAccess;
 protected:
     struct State;
@@ -257,7 +257,7 @@ public:
     // -------------------------------------------------------------------------
     // Constructor / Destructor
     // -------------------------------------------------------------------------
-    TcpClient();
+    TC_PLATFORMS("macos, windows, linux, android, ios") TcpClient();
     // Disconnects without onDisconnect. On a TCP worker, retains that worker's
     // State until it returns; from another thread, waits for completion.
     virtual ~TcpClient();
@@ -267,7 +267,7 @@ public:
     // Only stopped sockets move their State. A running socket is stopped first
     // with one Error "moved while running; stopped". Listeners stay with the
     // old handle; the moved-from handle is ready for a new connection.
-    TcpClient(TcpClient&& other) noexcept;
+    TC_PLATFORMS("macos, windows, linux, android, ios") TcpClient(TcpClient&& other) noexcept;
     TcpClient& operator=(TcpClient&& other) noexcept;
     // -------------------------------------------------------------------------
     // Connection management (virtual - can be overridden in TlsClient)

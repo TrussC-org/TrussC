@@ -161,6 +161,34 @@ class BuildOperationTests(unittest.TestCase):
         self.assertTrue(all(command['python'] == str(self.base / 'sdk-bin/python3') for command in commands), commands)
         self.assertTrue((sdk / '.last-used').is_file())
 
+    def test_web_build_returns_deduplicated_app_api_warnings(self):
+        from test_trusscli_web_warnings import compiler_transcript, FIXTURE
+        source = self.project / 'src'
+        source.mkdir(exist_ok=True)
+        for file in FIXTURE.iterdir():
+            shutil.copyfile(file, source / file.name)
+        _, _, _ = self.web_sdk_fixture(True)
+        transcript = self.base / 'diagnostics.txt'
+        external = str(self.project / 'addons/tcxExternal/internal.h')
+        # Model repeated TUs, an addon-internal call, and an unrelated warning.
+        transcript.write_text(compiler_transcript(source) * 2 +
+            external + ':3:5: warning: not available on Web (works on: linux) [-Wuser-defined-warnings]\n' +
+            external + ":1:1: note: from 'diagnose_if' attribute on 'external'\n" +
+            str(source / 'main.cpp') + ':1:1: warning: unrelated [-Wunused-variable]\n', encoding='utf-8')
+        cmake = self.base / 'sdk-bin/cmake'
+        cmake.write_text(f'#!{sys.executable}\nimport sys\n' +
+            'if "--build" in sys.argv:\n' +
+            ' sys.stderr.write(open(' + repr(str(transcript)) + ', encoding="utf-8").read())\n', encoding='utf-8')
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        warnings = report['webWarnings']
+        self.assertEqual(len(warnings), 9, warnings)
+        self.assertTrue(all(w['file'] in ('src/main.cpp', 'src/helper.h') for w in warnings))
+        self.assertTrue(all(w['line'] > 0 and w['column'] > 0 and w['api'] for w in warnings))
+        self.assertTrue(any('use WebSocket' in w['message'] for w in warnings))
+        # Collection must leave the original per-line compiler output visible.
+        self.assertIn('warning: not available on Web', report['output'])
+
     def test_web_build_through_symlinked_sdk_cache(self):
         sdk, toolchain, calls = self.web_sdk_fixture(True)
         root = sdk.parent.parent

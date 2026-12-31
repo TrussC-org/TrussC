@@ -259,6 +259,9 @@ target_include_directories(TrussC SYSTEM PUBLIC
 # Platform-specific configuration
 # =============================================================================
 if(TC_PLATFORM_EMSCRIPTEN)
+    # Availability checks advise the app author even with a -Werror policy.
+    target_compile_options(TrussC PUBLIC -Wno-error=user-defined-warnings)
+    target_compile_options(TrussC PRIVATE -Wno-user-defined-warnings)
     # Owned audio/file/buffer loads contain allocation failures. A vector probe
     # cannot guarantee its later allocation: retain bad_alloc catches in these TUs.
     # Resource preparation/application failures must settle even when the app

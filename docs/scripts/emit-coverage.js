@@ -56,9 +56,22 @@ const PLATFORM_MACRO = {
 };
 
 function platformGuard(platforms) {
-    if (!platforms || !platforms.length) return null;
+    if (!platforms) return null;
+    if (!platforms.length) return '0';
     const parts = platforms.map(p => PLATFORM_MACRO[p]).filter(Boolean).map(m => `defined(${m})`);
     return parts.length ? parts.join(' || ') : '0';
+}
+
+// Backend restrictions refine platform support (notably synchronous WebGPU readback).
+function availabilityGuard(platforms, backends) {
+    const platform = platformGuard(platforms);
+    const macros = { metal: 'SOKOL_METAL', d3d11: 'SOKOL_D3D11', opengl: 'SOKOL_GLCORE',
+        gles: 'SOKOL_GLES3', vulkan: 'SOKOL_VULKAN', webgl2: 'SOKOL_GLES3', webgpu: 'SOKOL_WGPU' };
+    const backend = backends ? [...new Set(backends.map(b => macros[b]).filter(Boolean))]
+        .map(m => `defined(${m})`).join(' || ') || '0' : null;
+    if (backend === null) return platform;
+    if (platform === null) return backend;
+    return `(${platform}) && (${backend})`;
 }
 
 // "const std::string &" -> af::val<const std::string>()
@@ -112,7 +125,7 @@ for (const [id, v] of Object.entries(data)) {
     if (reason) { skipped.push(`${id}: ${reason}`); continue; }
     if (!usable(v)) continue;
     if (v.owner && (templateOwners.has(v.owner) || v.owner.includes('<'))) continue;
-    const guard = platformGuard(v.platforms);
+    const guard = availabilityGuard(v.platforms, v.backends);
     const owner = v.owner && (v.ns ? `${v.ns}::${v.owner}` : v.owner);
 
     if (v.kind === 'func') {
@@ -129,7 +142,7 @@ for (const [id, v] of Object.entries(data)) {
     } else if (v.kind === 'type' && v.constructors && v.constructors.length && !v.owner &&
                !(v.tparams && v.tparams.length)) {
         for (const s of v.constructors.filter(usableSig)) {
-            push(owners, qualify(v), platformGuard(s.platforms), [`(void)${qualify(v)}(${callArgs(s, v.ns)});`]);
+            push(owners, qualify(v), availabilityGuard(s.platforms, s.backends), [`(void)${qualify(v)}(${callArgs(s, v.ns)});`]);
         }
     }
 }
