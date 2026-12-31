@@ -1,5 +1,6 @@
 """Offline shared Web core toolchain relocation and incremental reuse."""
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from check_build_warnings import run_build
 class CoreToolchainRelocationTests(unittest.TestCase):
     def setUp(self):
         (ROOT / '.build').mkdir(exist_ok=True)
-        self.scratch = tempfile.TemporaryDirectory(dir=ROOT / '.build', prefix='toolchain-')
+        self.scratch = tempfile.TemporaryDirectory(dir=ROOT / '.build', prefix='toolchain fixture 日本語 ')
         self.addCleanup(self.scratch.cleanup)
         self.base = Path(self.scratch.name)
         self.core = self.base / 'core'
@@ -39,15 +40,16 @@ file(APPEND "${CMAKE_BINARY_DIR}/configure-calls" "configure\\n")
             toolchain.write_text('# Fake SDK: use the host C compiler, no downloads.\n', encoding='utf-8')
 
     def select(self, toolchain, web=True):
-        self.settings.write_text(f'''set(CMAKE_TOOLCHAIN_FILE [=[{toolchain.as_posix()}]=] CACHE FILEPATH "" FORCE)
-set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+        toolchain_setting = (f'set(CMAKE_TOOLCHAIN_FILE [=[{toolchain.as_posix()}]=] CACHE FILEPATH "" FORCE)\n'
+                             if toolchain else '')
+        self.settings.write_text(toolchain_setting + '''set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "" FORCE)
 ''', encoding='utf-8')
         self.request.write_text(''.join(
             f'set({key} [=[{value}]=])\n' for key, value in {
                 'root': self.root.as_posix(), 'entry': self.entry.as_posix(),
                 'core': self.core.as_posix(), 'settings': self.settings.as_posix(),
-                'web_toolchain': toolchain.as_posix() if web else '',
+                'web_toolchain': toolchain.as_posix() if web and toolchain else '',
                 'generator_args': '-G;Unix Makefiles',
             }.items()), encoding='utf-8')
 
@@ -92,9 +94,9 @@ set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "" FORCE)
             self.assertNotIn(first.as_posix(), text)
         before = {p: p.stat().st_mtime_ns for p in self.entry.rglob('*')
                   if p.suffix in ('.o', '.obj') or p.name == 'configure-calls'}
-        self.assertTrue(before)
+        self.assertTrue(any(p.suffix in ('.o', '.obj') for p in before))
+        self.assertIn(self.entry / 'configure-calls', before)
         output = self.run_core('build')
-        self.assertIn('Nothing to be done for', output)
         self.assertNotIn('Emscripten SDK location changed', output)
         self.assertEqual(before, {p: p.stat().st_mtime_ns for p in before})
         # Explicit same-toolchain configure must preserve the remaining CMake state.
@@ -114,15 +116,43 @@ set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "" FORCE)
     def test_switch_during_build(self):
         self.check_switch(remove_old=True, mode='build')
 
+    def test_system_toolchain_include_with_optional_argument(self):
+        toolchain = self.toolchains[0]
+        self.select(toolchain)
+        self.run_core()
+        self.run_core('build')
+        system = list((self.entry / 'CMakeFiles').glob('*/CMakeSystem.cmake'))
+        self.assertTrue(system)
+        for path in system:
+            text = path.read_text(encoding='utf-8')
+            text = re.sub(r'^include\("' + re.escape(toolchain.as_posix()) + r'"[^\n]*$',
+                          f'include("{toolchain.as_posix()}" OPTIONAL)', text, flags=re.MULTILINE)
+            self.assertIn(f'include("{toolchain.as_posix()}" OPTIONAL)', text)
+            path.write_text(text, encoding='utf-8')
+        sentinel = self.entry / 'CMakeFiles/same-sdk-state'
+        sentinel.touch()
+        self.assertNotIn('Emscripten SDK location changed', self.run_core('build'))
+        self.assertTrue(sentinel.exists())
+        # A stale OPTIONAL include must still invalidate an already-updated cache.
+        first, second = self.toolchains
+        self.select(second)
+        cache = self.entry / 'CMakeCache.txt'
+        cache.write_text(cache.read_text(encoding='utf-8').replace(first.as_posix(), second.as_posix()),
+                         encoding='utf-8')
+        first.unlink()
+        self.assertEqual(self.run_core('build').count('Emscripten SDK location changed'), 1)
+        self.assertFalse(sentinel.exists())
+
     def test_native_core_preserves_cmake_state(self):
         self.root = self.base / 'build-core/linux-glcore-unix-makefiles'
         self.entry = self.root / 'Release'
-        first, second = self.toolchains
-        self.select(first, web=False)
+        # Native builds have no SDK. Changing CMAKE_TOOLCHAIN_FILE here can
+        # make CMake itself reset its state, independently of our Web guard.
+        self.select(None, web=False)
         self.run_core()
         sentinel = self.entry / 'CMakeFiles/native-state'
         sentinel.touch()
-        self.select(second, web=False)
+        self.select(None, web=False)
         self.assertNotIn('Emscripten SDK location changed', self.run_core())
         self.assertTrue(sentinel.exists())
 

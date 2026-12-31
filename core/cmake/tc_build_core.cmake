@@ -53,15 +53,19 @@ set(fresh_web_core FALSE)
 if(web_toolchain AND EXISTS "${entry}/CMakeCache.txt")
     # A failed in-place configure can already have updated the cache, while
     # CMakeSystem.cmake still includes the original SDK. Check both records.
-    file(STRINGS "${entry}/CMakeCache.txt" toolchain_cache REGEX "^CMAKE_TOOLCHAIN_FILE:[^=]*=")
+    # STRINGS defaults to ASCII and would truncate SDK paths containing UTF-8.
+    file(STRINGS "${entry}/CMakeCache.txt" toolchain_cache ENCODING UTF-8 REGEX "^CMAKE_TOOLCHAIN_FILE:[^=]*=")
     string(REGEX REPLACE "^CMAKE_TOOLCHAIN_FILE:[^=]*=" "" recorded_toolchain "${toolchain_cache}")
     set(recorded_toolchains "${recorded_toolchain}")
     file(GLOB system_files "${entry}/CMakeFiles/*/CMakeSystem.cmake")
     foreach(system_file IN LISTS system_files)
-        file(STRINGS "${system_file}" toolchain_includes REGEX "^include\\(\"")
+        file(STRINGS "${system_file}" toolchain_includes ENCODING UTF-8 REGEX "^include\\(\"")
         foreach(line IN LISTS toolchain_includes)
-            string(REGEX REPLACE "^include\\(\"(.*)\"\\)$" "\\1" recorded_toolchain "${line}")
-            list(APPEND recorded_toolchains "${recorded_toolchain}")
+            # Newer CMake versions may add arguments (e.g. OPTIONAL) after
+            # the quoted path. Only the first argument is the SDK location.
+            if(line MATCHES "^include\\(\"([^\"]+)\"")
+                list(APPEND recorded_toolchains "${CMAKE_MATCH_1}")
+            endif()
         endforeach()
     endforeach()
     file(REAL_PATH "${web_toolchain}" requested_toolchain)
