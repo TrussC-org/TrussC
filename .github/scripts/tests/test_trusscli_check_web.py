@@ -45,7 +45,7 @@ class CheckWebTests(unittest.TestCase):
 project = pathlib.Path(os.environ['TEST_PROJECT'])
 with (project / 'compiler-calls').open('a', encoding='utf-8') as log:
     log.write(json.dumps({'argv': sys.argv[1:], 'cwd': os.getcwd()}) + '\\n')
-sys.stderr.write((project / 'transcript').read_text(encoding='utf-8'))
+sys.stderr.buffer.write((project / 'transcript').read_bytes())
 sys.exit(int(os.environ.get('TEST_COMPILE_EXIT', '0')))
 ''', encoding='utf-8')
         compiler.chmod(0o755)
@@ -137,6 +137,29 @@ build.mkdir(exist_ok=True)
             self.assertEqual(result.stdout.count('No Web-unavailable API is used.'), 1)
             self.assertNotIn('Web API warnings', result.stdout)
             self.assertEqual(len(self.calls('cmake-calls')), (attempt + 1) * 2)
+
+    def test_crlf_diagnostics_normalize_stdout_and_preserve_raw_log(self):
+        transcript = (warnings.compiler_transcript(self.source) +
+                      'last diagnostic without newline').replace('\n', '\r\n').encode('utf-8')
+        (self.project / 'transcript').write_bytes(transcript)
+        # Capture bytes: text=True would hide the doubled-CR regression.
+        for options in ([], ['--verbose']):
+            with self.subTest(options=options):
+                result = subprocess.run(
+                    [str(warnings.CLI), 'build', '-p', str(self.project),
+                     '--tc-root', str(warnings.ROOT), '--check-web', *options],
+                    env=self.env, stdin=subprocess.DEVNULL, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn(b'\r\r\n', result.stdout)
+                # On Linux the old direct write still has CRLF, so this also
+                # proves that the shared filter handles the compiler output.
+                if os.name == 'posix':
+                    self.assertNotIn(b'\r', result.stdout)
+                self.assertIn(b'warning: not available on Web', result.stdout)
+                self.assertIn(b'Web API warnings (9):', result.stdout)
+                self.assertEqual(result.stdout.count(b'last diagnostic without newline'), 2)
+                self.assertEqual((self.project / 'build-web/build.log').read_bytes(),
+                                 transcript * 2)
 
     def test_compile_error_preserves_exit_code_and_shows_errors_and_findings(self):
         self.env['TEST_COMPILE_EXIT'] = '7'

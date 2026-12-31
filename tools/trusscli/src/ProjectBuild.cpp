@@ -637,11 +637,17 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
                     : splitWebCompileCommand(entry.at("command").get<string>());
                 processOptions.workingDirectory = directory.string();
                 if (input.phase) input.phase(OperationPhase::Building);
+                // Keep every syntax diagnostic visible, using the normal build
+                // filter's screen line handling and unchanged raw log output.
+                BuildOutputFilter::Options syntaxOptions;
+                syntaxOptions.verbose = true;
+                BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, syntaxOptions);
+                filter.begin();
                 const auto child = runProcess(webSyntaxCommand(arguments), [&](const char* data, size_t size) {
                     webWarnings->write(data, size);
-                    if (haveLog) logFile.write(data, static_cast<streamsize>(size));
-                    out.write(data, static_cast<streamsize>(size));
+                    filter.write(data, size);
                 }, processOptions);
+                filter.end(child.exitCode, elapsedSeconds());
                 result.stopped |= child.stopped;
                 rc = child.exitCode;
                 ++checked;
