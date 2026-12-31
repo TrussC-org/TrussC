@@ -225,7 +225,7 @@ static BOOL CALLBACK closeChildWindow(HWND window, LPARAM context) {
 #endif
 
 #ifndef _WIN32
-string launchDetached(const vector<string>& argv, const string& workingDirectory) {
+string launchDetached(const vector<string>& argv, const string& workingDirectory, bool nullStreams) {
     if (argv.empty()) return "Nothing to start";
     const string program = argv[0].find('/') != string::npos ? argv[0] : findExecutable(argv[0]);
     if (program.empty()) return argv[0] + " not found";
@@ -254,6 +254,17 @@ string launchDetached(const vector<string>& argv, const string& workingDirectory
         setsid();
         const pid_t grandchild = fork();
         if (grandchild == 0) {
+            if (nullStreams) {
+                const int null = open("/dev/null", O_RDWR);
+                if (null < 0 || dup2(null, STDIN_FILENO) < 0 ||
+                    dup2(null, STDOUT_FILENO) < 0 || dup2(null, STDERR_FILENO) < 0) {
+                    const int error = errno;
+                    ssize_t ignored = write(report[1], &error, sizeof error);
+                    (void)ignored;
+                    _exit(127);
+                }
+                if (null > STDERR_FILENO) close(null);
+            }
             // Keep only stdio and the report pipe: the launched app must not hold
             // the Hub's sockets or pipes open.
             for (long fd = 3; fd < maxDescriptor; ++fd) if (fd != report[1]) close(static_cast<int>(fd));

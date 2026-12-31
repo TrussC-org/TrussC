@@ -101,7 +101,7 @@ projectOps::ProcessResult projectOps::runProcess(const std::vector<std::string>&
 std::string quoteWindowsArgument(const std::string& argument) { return argument; }
 std::vector<VsVersionInfo> VsDetector::detectInstalledVersions() { return {}; }
 #else
-std::string projectOps::launchDetached(const std::vector<std::string>&, const std::string&) { return {}; }
+std::string projectOps::launchDetached(const std::vector<std::string>&, const std::string&, bool) { return {}; }
 #endif
 int main(int argc, char** argv) {
     if (argc != 2) return 1;

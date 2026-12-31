@@ -211,6 +211,7 @@ int run(const fs::path& project, const string& name, const string& version,
     manifest.insert(manifest.end(), {".nojekyll", ".trussc-share"});
     string screenshot;
     fs::path candidate;
+    bool approvedCapture = false;
     if (fs::is_regular_file(project / "screenshot.png")) candidate = project / "screenshot.png";
     else if (fs::is_regular_file(project / "screenshot.jpg")) candidate = project / "screenshot.jpg";
     while (true) {
@@ -233,11 +234,8 @@ int run(const fs::path& project, const string& name, const string& version,
         const string answer = ask("Use this screenshot? [y / retake / skip (cancel)]");
         if (answer == "retake") { candidate.clear(); continue; }
         if (answer == "y" || answer == "yes") {
-            if (captured) {
-                copyFile(candidate, project / "screenshot.png");
-                candidate = project / "screenshot.png";
-            }
-            screenshot = candidate.filename().string();
+            approvedCapture = captured;
+            screenshot = captured ? "screenshot.png" : candidate.filename().string();
             copyFile(candidate, stage / screenshot);
             manifest.push_back(screenshot);
         }
@@ -263,15 +261,27 @@ int run(const fs::path& project, const string& name, const string& version,
         cout << "Publish canceled; nothing pushed.\n";
         return 0;
     }
+    if (approvedCapture) copyFile(candidate, project / "screenshot.png");
     loadOwnedBranch();
     publish();
     auto pages = command({"gh", "api", endpoint});
+    bool checkSource = true;
     if (pages.code != 0) {
-        // Only create for a missing endpoint; auth/server errors must not be treated as absence.
+        // Only create for a missing endpoint; auth/server errors are not absence.
         if (pages.output.find("404") == string::npos) throw runtime_error("cannot check Pages configuration");
-        required({"gh", "api", "-X", "POST", endpoint, "-f", "source[branch]=gh-pages", "-f", "source[path]=/"},
-                 "published gh-pages but could not enable Pages");
-    } else {
+        const auto created = command({"gh", "api", "-X", "POST", endpoint,
+                                      "-f", "source[branch]=gh-pages", "-f", "source[path]=/"});
+        if (created.code != 0) {
+            // A gh-pages push can race another Pages enablement. Check the actual
+            // configuration rather than depending on a particular POST error/status.
+            pages = command({"gh", "api", endpoint});
+            if (pages.code != 0)
+                throw runtime_error("published gh-pages but could not enable Pages: " + trim(created.output));
+        } else checkSource = false;
+    }
+    // Do not depend on the POST response shape. Existing configurations,
+    // including those found after a failed POST, must use the approved source.
+    if (checkSource) {
         const auto config = json::parse(pages.output);
         const auto source = config.value("source", json::object());
         const string served = config.value("build_type", "") == "workflow" ? "workflow" :

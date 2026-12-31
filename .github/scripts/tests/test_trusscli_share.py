@@ -57,9 +57,17 @@ if args[:2] == ["repo", "view"]:
     print(json.dumps({"visibility": os.environ.get("SHARE_VISIBILITY", "PUBLIC"),
                       "description": "A \\"quoted\\" description"}))
 elif args[:1] == ["api"]:
-    if "POST" not in args and os.environ.get("SHARE_PAGES_MISSING"):
-        print("HTTP 404")
+    calls = [json.loads(line) for line in open(os.environ["SHARE_GH_LOG"], encoding="utf-8")]
+    posted = any("POST" in call for call in calls)
+    if "POST" in args and os.environ.get("SHARE_POST_ERROR"):
+        print(os.environ["SHARE_POST_ERROR"], file=sys.stderr)
         sys.exit(1)
+    if "POST" not in args and os.environ.get("SHARE_PAGES_MISSING") and (
+            not posted or not os.environ.get("SHARE_PAGES_AFTER_POST")):
+        print("HTTP 404", file=sys.stderr)
+        sys.exit(1)
+    if "POST" in args and os.environ.get("SHARE_POST_EMPTY"):
+        sys.exit(0)
     print(os.environ.get("SHARE_PAGES", '{"build_type":"legacy","source":{"branch":"gh-pages","path":"/"}}'))
 ''', encoding="utf-8")
         gh.chmod(0o755)
@@ -227,6 +235,115 @@ elif args[:1] == ["api"]:
         self.cli("retake\ny\ny\ny\n")
         self.assertEqual((self.project / "screenshot.png").read_bytes(), PNG)
         self.assertIn("screenshot.png", self.files())
+
+    def test_capture_publish_canceled_leaves_project_untouched(self):
+        (self.project / "screenshot.png").unlink()
+        fixture = self.base / "capture.png"
+        fixture.write_bytes(PNG)
+        self.env["TRUSSC_INTERNAL_SHARE_CAPTURE"] = str(fixture)
+        before = {str(p.relative_to(self.project)): p.read_bytes()
+                  for p in self.project.rglob("*") if p.is_file()}
+        for _ in range(2):
+            output = self.cli("y\nn\n")
+            self.assertIn("/capture.png", output)
+            self.assertIn("screenshot.png  ", output)
+            self.assertEqual({str(p.relative_to(self.project)): p.read_bytes()
+                              for p in self.project.rglob("*") if p.is_file()}, before)
+        self.assertFalse(self.refs())
+
+    def test_retake_preserves_user_screenshot_on_cancel(self):
+        existing = self.project / "screenshot.png"
+        existing.write_bytes(PNG + b"user supplied")
+        fixture = self.base / "capture.png"
+        fixture.write_bytes(PNG)
+        self.env["TRUSSC_INTERNAL_SHARE_CAPTURE"] = str(fixture)
+        self.cli("retake\ny\nn\n")
+        self.assertEqual(existing.read_bytes(), PNG + b"user supplied")
+
+    def test_pages_creation_race(self):
+        self.env.update(SHARE_PAGES_MISSING="1", SHARE_POST_ERROR="gh: Pages already exists (HTTP 409)",
+                        SHARE_PAGES_AFTER_POST="1")
+        output = self.cli()
+        self.assertIn("Pages: https://", output)
+        self.assertIn("List this app", output)
+        self.assertEqual([c for c in self.calls() if c[:1] == ["api"]], [
+            ["api", "repos/author/myApp/pages"],
+            ["api", "-X", "POST", "repos/author/myApp/pages", "-f", "source[branch]=gh-pages", "-f", "source[path]=/"],
+            ["api", "repos/author/myApp/pages"]])
+
+    def test_pages_creation_failure_reports_stderr(self):
+        self.env.update(SHARE_PAGES_MISSING="1", SHARE_POST_ERROR="gh: Resource not accessible (HTTP 403)")
+        output = self.cli(expected=1)
+        self.assertIn("published gh-pages but could not enable Pages: gh: Resource not accessible (HTTP 403)", output)
+        self.assertNotIn("List this app", output)
+        self.assertNotIn("Pages: https://", output)
+        self.assertTrue(self.refs())
+        self.assertFalse(any(c[:2] == ["repo", "edit"] for c in self.calls()))
+
+    def test_pages_creation_race_with_foreign_source(self):
+        self.env.update(SHARE_PAGES_MISSING="1", SHARE_POST_ERROR="gh: Conflict (HTTP 409)",
+                        SHARE_PAGES_AFTER_POST="1", SHARE_PAGES='{"source":{"branch":"main","path":"/docs"}}')
+        output = self.cli(expected=1)
+        self.assertIn("Pages is configured to serve main:/docs", output)
+        self.assertIn("gh api -X PUT", output)
+        self.assertNotIn("List this app", output)
+
+    def test_pages_creation_empty_response(self):
+        self.env.update(SHARE_PAGES_MISSING="1", SHARE_POST_EMPTY="1")
+        self.assertIn("Pages: https://", self.cli())
+
+    def fake_viewer(self):
+        self.env.pop("TRUSSC_INTERNAL_SHARE_NO_VIEWER")
+        viewer = self.fakebin / ("open" if sys.platform == "darwin" else "xdg-open")
+        pid = self.base / "viewer.pid"
+        viewer.write_text("#!/usr/bin/env python3\nimport os, sys, time\nfrom pathlib import Path\n"
+                          + "Path(" + repr(str(pid)) + ").write_text(str(os.getpid()), encoding='utf-8')\n"
+                          + "print('VIEWER STDOUT', flush=True)\nprint('VIEWER STDERR', file=sys.stderr, flush=True)\ntime.sleep(120)\n",
+                          encoding="utf-8")
+        viewer.chmod(0o755)
+        return pid
+
+    def test_piped_input_does_not_open_viewer(self):
+        pid = self.fake_viewer()
+        output = self.cli("y\nn\n")
+        self.assertIn("Screenshot: " + str(self.project / "screenshot.png"), output)
+        self.assertFalse(pid.exists())
+        self.assertNotIn("VIEWER", output)
+
+    def test_viewer_detached_from_output_pipe(self):
+        import pty
+        import signal
+        import time
+        pid = self.fake_viewer()
+        master, terminal = pty.openpty()
+        process = subprocess.Popen([str(CLI), "share", "-p", str(self.project)], cwd=self.base,
+                                   env=self.env, stdin=terminal, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        os.close(terminal)
+        try:
+            deadline = time.monotonic() + 10
+            while not pid.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(pid.exists())
+            viewer_pid = int(pid.read_text(encoding="utf-8"))
+            # All three handles must be null, including stdin despite terminal answers.
+            if sys.platform.startswith("linux"):
+                for fd in range(3):
+                    self.assertEqual(os.readlink("/proc/" + str(viewer_pid) + "/fd/" + str(fd)), "/dev/null")
+            os.write(master, b"y\nn\n")
+            stdout, stderr = process.communicate(timeout=5)
+            self.assertEqual(process.returncode, 0, stdout + stderr)
+            self.assertNotIn(b"VIEWER", stdout + stderr)
+            os.kill(viewer_pid, 0)  # EOF arrived while the viewer still sleeps.
+        finally:
+            os.close(master)
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+            if pid.exists():
+                try:
+                    os.kill(int(pid.read_text(encoding="utf-8")), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def test_capture_failure_skip(self):
         (self.project / "screenshot.png").unlink()

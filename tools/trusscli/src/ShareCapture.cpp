@@ -7,8 +7,8 @@
 #include <charconv>
 #include <fstream>
 #include <thread>
-#ifdef _WIN32
-#include <shellapi.h>
+#ifndef _WIN32
+#include <unistd.h>
 #endif
 
 namespace share {
@@ -110,15 +110,44 @@ bool captureNative(const fs::path& project, const fs::path& binary,
 }
 void viewScreenshot(const fs::path& path) {
 #ifdef _WIN32
-    // Use the desktop association, equivalent to start, without cmd quoting.
-    ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    DWORD mode = 0;
+    if (!GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode)) return;
+    // The association helper gets only NUL handles, never the caller's pipes.
+    SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE null = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE, &security, OPEN_EXISTING, 0, nullptr);
+    if (null == INVALID_HANDLE_VALUE) return;
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<unsigned char> storage(size);
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = startup.StartupInfo.hStdOutput = startup.StartupInfo.hStdError = null;
+    startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size)) {
+        if (UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                      &null, sizeof(null), nullptr, nullptr)) {
+            std::wstring command = L"rundll32.exe url.dll,FileProtocolHandler \"" + path.wstring() + L"\"";
+            PROCESS_INFORMATION process{};
+            if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
+                               DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | EXTENDED_STARTUPINFO_PRESENT,
+                               nullptr, nullptr, &startup.StartupInfo, &process)) {
+                CloseHandle(process.hThread);
+                CloseHandle(process.hProcess);
+            }
+        }
+        DeleteProcThreadAttributeList(startup.lpAttributeList);
+    }
+    CloseHandle(null);
 #else
+    if (!isatty(STDIN_FILENO)) return;
 #ifdef __APPLE__
     std::vector<std::string> args{"open", path.string()};
 #else
     std::vector<std::string> args{"xdg-open", path.string()};
 #endif
-    projectOps::launchDetached(args);
+    projectOps::launchDetached(args, {}, true);
 #endif
 }
 } // namespace share

@@ -2,7 +2,7 @@
 
 This branch adds `trusscli share` and `trusscli share --unshare`. It builds the existing Web target, requires a reviewed native screenshot, confirms the upload, publishes one orphan commit to gh-pages, and offers a separate gallery listing. `.trussc-share` protects branches created by hand, and every push uses an explicit lease on the inspected commit (or an absent branch). Unshare removes the listing while keeping the app online.
 
-This is a branch-only experiment. Do not open a PR to main. Publishing has only been exercised with offline fixtures, and native auto-capture was verified on Linux Xvfb; no real GitHub repo, Pages configuration, or gallery was changed.
+This is a branch-only experiment. Do not open a PR to main. The owner has now exercised publish, listing, and unshare against real GitHub on Linux (`trussc-ask`, head `4593623d8`, `tettou771/trussc-share-test`). Earlier validation below was offline; this follow-up made no GitHub requests.
 
 Follow-up validation: all 28 share tests and 3 help tests pass with the rebuilt CLI. The full tools sweep passes 81 of 84 scripts; the remaining three reproduce origin/main's read-only Emscripten cache failures. One real Linux Xvfb capture configured/built in scratch and preserved the normal native cache/bin byte for byte. The PNG was inspected. Mac and Windows execution remain unverified.
 
@@ -37,7 +37,7 @@ cd shareTest
 
 If an existing app ever gets pointed at the worktree by mistake, running your usual `trusscli update` in it restores TRUSSC_DIR.
 
-Run these publish commands only when the owner starts the online trial. The command lists all outgoing files and asks before pushing. Answer `n` at that prompt to try the build and screenshot preview without publishing. Native auto-capture temporarily builds with MCP development tools, launches with `TRUSSC_MCP=1`, calls the existing localhost HTTP MCP screenshot tool, and quits the app. Check the OS viewer, fade-ins, and retake. Skipping cancels publication; a failed capture returns an error. If a camera/microphone permission dialog prevents capture, supply a reviewed `screenshot.png` or `screenshot.jpg` and rerun share. No TrussC API grants those OS permissions. An accepted capture becomes `screenshot.png` in the project root.
+Run these publish commands only when the owner starts the online trial. The command lists all outgoing files and asks before pushing. Answer `n` at that prompt to try the build and screenshot preview without publishing. Native auto-capture temporarily builds with MCP development tools, launches with `TRUSSC_MCP=1`, calls the existing localhost HTTP MCP screenshot tool, and quits the app. Check the OS viewer, fade-ins, and retake. Skipping cancels publication; a failed capture returns an error. If a camera/microphone permission dialog prevents capture, supply a reviewed `screenshot.png` or `screenshot.jpg` and rerun share. No TrussC API grants those OS permissions. An accepted capture becomes `screenshot.png` in the project root only after publication is confirmed. Declining publication leaves the capture in scratch, which is removed; user-supplied screenshots remain in place. Piped answers print the screenshot path without opening a viewer.
 
 Auto-capture builds its MCP development binary in a temporary build directory and removes it after sharing. It links to the project's `bin/data` for runtime assets. The project's normal native build directory, cache, and binary are preserved.
 
@@ -70,3 +70,16 @@ November's 28-share-test / 84-script results above are historical, not the resul
 
 
 Current Linux result: all 44 CLI modules pass (510 tests, 4 skips), including all 37 share tests. Real native capture passed in private Xvfb `:92153` using Mesa software rendering, including a native output name with a space, preserving the normal native cache/bin byte for byte and deleting capture scratch. The PNG was inspected; publication was declined. The default Xvfb startup crashed in the installed NVIDIA EGL stack, so physical desktop/viewer and other-driver checks remain open. The official regeneration script completed with no checked generated-file changes (optional website example links were unavailable). Encoding, generated-test-file, header-state, whitespace, and CLI guard checks pass. No GitHub access or downloads occurred.
+
+
+## Follow-up 1: first real run
+
+The owner's first publish returned an enable-Pages error even though Pages was already `building` from `gh-pages:/`; the URL answered about a minute later. A second share completed normally. Publish, listing, and unshare worked against the real repository. The precise first POST response was not captured, so an automatic-enablement race is a hypothesis, not a confirmed HTTP 409.
+
+After a failed create-Pages POST, share now re-reads the configuration. `gh-pages:/` continues through the listing prompt; another branch/path or workflow retains the existing refusal and corrective command. If the re-read fails, the error includes gh's POST diagnostic. Successful creation does not depend on its response body.
+
+The screenshot viewer starts with all three standard handles on the null device and no lifetime wait. POSIX uses the existing detached launcher with optional null streams; Windows uses a detached association helper with an explicit NUL-only handle list. Non-terminal stdin suppresses the viewer. Approved auto-captures are staged as `screenshot.png`, then copied into the project only after the publishing Yes. Canceling and rerunning captures again, while user-supplied screenshots retain the existing behavior.
+
+Offline regression fixtures cover recovery from 409, a genuine creation failure and its stderr, a conflicting source after POST failure, an empty successful POST response, canceled/repeated captures, preservation of supplied screenshots on cancel, and terminal/piped viewer behavior. The noisy sleeping viewer test checks null handles and output EOF while the viewer remains alive. `SHARE_REAL_TEST.md` now documents the roughly one-minute first deploy and `gh api repos/SLUG/pages -q .status` (`building` → `built`).
+
+Follow-up validation: all 45 share tests pass, including a second run inside the complete CLI sweep against the final rebuilt binary. All 44 CLI modules are verified: 518 tests, 4 skips (514 passed). The full runner initially passed 43/44 modules; the remaining module had a stale two-argument `launchDetached` test stub. Updating that stub to the new signature and rerunning the complete project-name module passed (5 tests, 1 skip). The original full-run failure is retained in the logs rather than relabeled as a clean single run. Encoding, generated-test-file, header-state, whitespace, and CLI guard checks pass. No GitHub access, downloads, or checkout Git metadata writes occurred; Git fixture writes were local and disposable. No new Xvfb/desktop or macOS/Windows runtime check was performed.

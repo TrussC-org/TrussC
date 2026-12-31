@@ -56,17 +56,18 @@ No framework API grants camera/microphone permissions. If a permission dialog pr
 "$TC_SHARE" share
 ```
 
-First do a dry publishing rehearsal: if asked `Download now? [Y/n]`, decide only whether to install the displayed SDK/cache item. That prompt occurs before the build and grants no upload permission. Inspect the screenshot in the OS viewer; choose `retake` if needed, then `y`. Check the displayed staged file names, sizes, total, and any `Bundled into ...data` asset list. The site must include `screenshot.png` or `screenshot.jpg`, `.trussc-share`, `.nojekyll`, `index.html`, JS, WASM, and optional data, without native binaries/source/private files. Answer `n` at `Publish these files ... ? [y/N]`. Expect `Publish canceled; nothing pushed.` and no gh-pages branch.
+First do a dry publishing rehearsal: if asked `Download now? [Y/n]`, decide only whether to install the displayed SDK/cache item. That prompt occurs before the build and grants no upload permission. Inspect the screenshot in the OS viewer; choose `retake` if needed, then `y`. Check the displayed staged file names, sizes, total, and any `Bundled into ...data` asset list. The site must include `screenshot.png` or `screenshot.jpg`, `.trussc-share`, `.nojekyll`, `index.html`, JS, WASM, and optional data, without native binaries/source/private files. Answer `n` at `Publish these files ... ? [y/N]`. Expect `Publish canceled; nothing pushed.` and no gh-pages branch. A newly captured screenshot stays in scratch until publication is confirmed; canceling leaves no screenshot in the project. A screenshot supplied by the user remains in place. With piped answers/CI, share prints the screenshot path without opening a viewer.
 
 ```sh
 git ls-remote --heads origin
 "$TC_SHARE" share
 ```
 
-For the actual run, approve the screenshot, answer `y` to publishing, then `y` to the separate `List this app on trussc.org/share? [y/N]` prompt. Expect `Pages: https://OWNER.github.io/REPO/` and the first-deploy notice before the listing question. Leaving the listing answer blank means No. Pthread/shared-memory outputs stop with a COOP/COEP error: GitHub Pages cannot supply those headers; no framework API enables those response headers on Pages. Use a non-threaded Web build for this trial.
+For the actual run, approve the screenshot, answer `y` to publishing, then `y` to the separate `List this app on trussc.org/share? [y/N]` prompt. Expect `Pages: https://OWNER.github.io/REPO/` and the first-deploy notice before the listing question. The first deploy needs about a minute before the URL answers. Run `gh api repos/SLUG/pages -q .status` (replace `SLUG` with the owner/repo) to see `building` → `built`. Leaving the listing answer blank means No. Pthread/shared-memory outputs stop with a COOP/COEP error: GitHub Pages cannot supply those headers; no framework API enables those response headers on Pages. Use a non-threaded Web build for this trial.
 
 ```sh
 gh api "repos/$SLUG/pages"
+gh api "repos/$SLUG/pages" -q .status
 git fetch origin gh-pages
 git rev-list --count origin/gh-pages
 git cat-file -p origin/gh-pages
@@ -135,7 +136,7 @@ Here `PROJECT`, `STAGE`, `ORIGIN`, `SLUG`, `COMMIT`, and `INSPECTED` are values 
 | `git -C STAGE write-tree`, `commit-tree TREE -m "Publish with trusscli share"`, `update-ref HEAD COMMIT` | Local parentless commit, including listing/unshare passes. |
 | `git -C STAGE push --force-with-lease=refs/heads/gh-pages:INSPECTED ORIGIN HEAD:refs/heads/gh-pages` | The only remote Git write. Initial absence uses an empty lease. Listing repeats the same command with the just-published commit as lease. A concurrent update refuses the push. |
 | `gh api repos/SLUG/pages` | Reads Pages configuration. |
-| `gh api -X POST repos/SLUG/pages -f source[branch]=gh-pages -f source[path]=/` | Creates Pages only after a missing (404) endpoint. |
+| `gh api -X POST repos/SLUG/pages -f source[branch]=gh-pages -f source[path]=/` | Creates Pages only after a missing (404) endpoint. On failure, re-reads configuration; accepts gh-pages:/, refuses another source, otherwise reports the gh error. |
 | `gh repo view SLUG --json description` | Reads listing description only after listing Yes. |
 | `gh repo edit SLUG --add-topic trussc-share` | Adds listing topic only after listing Yes. |
 | `gh repo edit SLUG --remove-topic trussc-share` | Removes listing topic after listing No or unshare. |
