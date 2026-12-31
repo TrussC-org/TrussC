@@ -1,5 +1,6 @@
 """Offline shared Web core toolchain relocation and incremental reuse."""
 from pathlib import Path
+import os
 import re
 import shutil
 import sys
@@ -14,6 +15,8 @@ from check_build_warnings import run_build
 
 @unittest.skipUnless(shutil.which('cmake') and shutil.which('make'), 'CMake and Make required')
 class CoreToolchainRelocationTests(unittest.TestCase):
+    system_toolchain_form = 'literal'
+
     def setUp(self):
         (ROOT / '.build').mkdir(exist_ok=True)
         self.scratch = tempfile.TemporaryDirectory(dir=ROOT / '.build', prefix='toolchain fixture 日本語 ')
@@ -58,7 +61,40 @@ set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "" FORCE)
                             '-Dconfig=Release', '-P', str(RUNNER)],
                            text=True, encoding='utf-8', timeout=120, echo=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.normalize_system_toolchain_record()
         return result.stdout + result.stderr
+
+    def normalize_system_toolchain_record(self):
+        # Exercise both generated formats on every installed CMake version.
+        # The variable form is copied from the runner's failing system record.
+        for path in (self.entry / 'CMakeFiles').glob('*/CMakeSystem.cmake'):
+            text = path.read_text(encoding='utf-8')
+            include = re.search(r'^include\("([^"\n]+)"[^\n]*$', text, re.MULTILINE)
+            if not include:
+                continue
+            toolchain = include[1]
+            if toolchain == '${_CMAKE_SYSTEM_TOOLCHAIN_FILE}':
+                definition = re.search(r'^set\(_CMAKE_SYSTEM_TOOLCHAIN_FILE "([^"\n]+)"\)',
+                                       text, re.MULTILINE)
+                self.assertIsNotNone(definition, text)
+                toolchain = definition[1]
+            include = f'include("{toolchain}")'
+            if self.system_toolchain_form == 'variable':
+                include = 'include("${_CMAKE_SYSTEM_TOOLCHAIN_FILE}")'
+                # Preserve metadata emitted by the installed CMake. Add these
+                # records only when emulating the runner on an older version.
+                if not re.search(r'^set\(_CMAKE_SYSTEM_TOOLCHAIN_FILE ', text, re.MULTILINE):
+                    include = f'set(_CMAKE_SYSTEM_TOOLCHAIN_FILE "{toolchain}")\n' + include
+                if not re.search(r'^set\(_CMAKE_INPUT_TOOLCHAIN_FILE ', text, re.MULTILINE):
+                    include = f'set(_CMAKE_INPUT_TOOLCHAIN_FILE [==[{toolchain}]==])\n' + include
+            text, count = re.subn(r'^include\("[^"\n]+"[^\n]*$', lambda _: include,
+                                  text, flags=re.MULTILINE)
+            self.assertEqual(count, 1, text)
+            if text != path.read_text(encoding='utf-8'):
+                stamp = path.stat()
+                path.write_text(text, encoding='utf-8')
+                # Changing representation must not itself request regeneration.
+                os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
 
     def check_switch(self, remove_old=False, poisoned_cache=False, mode='configure'):
         first, second = self.toolchains
@@ -125,9 +161,10 @@ set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "" FORCE)
         self.assertTrue(system)
         for path in system:
             text = path.read_text(encoding='utf-8')
-            text = re.sub(r'^include\("' + re.escape(toolchain.as_posix()) + r'"[^\n]*$',
-                          f'include("{toolchain.as_posix()}" OPTIONAL)', text, flags=re.MULTILINE)
-            self.assertIn(f'include("{toolchain.as_posix()}" OPTIONAL)', text)
+            text, count = re.subn(r'^(include\("[^"\n]+")[^\n]*$', r'\1 OPTIONAL)',
+                                  text, flags=re.MULTILINE)
+            self.assertEqual(count, 1, text)
+            self.assertIn(' OPTIONAL)', text)
             path.write_text(text, encoding='utf-8')
         sentinel = self.entry / 'CMakeFiles/same-sdk-state'
         sentinel.touch()
@@ -155,6 +192,10 @@ set(CMAKE_VERBOSE_MAKEFILE ON CACHE BOOL "" FORCE)
         self.select(None, web=False)
         self.assertNotIn('Emscripten SDK location changed', self.run_core())
         self.assertTrue(sentinel.exists())
+
+
+class VariableToolchainRelocationTests(CoreToolchainRelocationTests):
+    system_toolchain_form = 'variable'
 
 
 if __name__ == '__main__':

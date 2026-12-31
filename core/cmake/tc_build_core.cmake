@@ -59,12 +59,27 @@ if(web_toolchain AND EXISTS "${entry}/CMakeCache.txt")
     set(recorded_toolchains "${recorded_toolchain}")
     file(GLOB system_files "${entry}/CMakeFiles/*/CMakeSystem.cmake")
     foreach(system_file IN LISTS system_files)
+        # Newer CMake records the resolved path in this variable and includes
+        # "${_CMAKE_SYSTEM_TOOLCHAIN_FILE}" instead of a literal filename.
+        # Read the record as data: including it would execute the old SDK.
+        set(system_toolchain "")
+        file(STRINGS "${system_file}" toolchain_definitions ENCODING UTF-8
+            REGEX "^set\\(_CMAKE_SYSTEM_TOOLCHAIN_FILE \"")
+        foreach(line IN LISTS toolchain_definitions)
+            if(line MATCHES "^set\\(_CMAKE_SYSTEM_TOOLCHAIN_FILE \"([^\"]*)\"\\)")
+                set(system_toolchain "${CMAKE_MATCH_1}")
+            endif()
+        endforeach()
         file(STRINGS "${system_file}" toolchain_includes ENCODING UTF-8 REGEX "^include\\(\"")
         foreach(line IN LISTS toolchain_includes)
             # Newer CMake versions may add arguments (e.g. OPTIONAL) after
             # the quoted path. Only the first argument is the SDK location.
             if(line MATCHES "^include\\(\"([^\"]+)\"")
-                list(APPEND recorded_toolchains "${CMAKE_MATCH_1}")
+                set(included_toolchain "${CMAKE_MATCH_1}")
+                if(included_toolchain STREQUAL "\${_CMAKE_SYSTEM_TOOLCHAIN_FILE}")
+                    set(included_toolchain "${system_toolchain}")
+                endif()
+                list(APPEND recorded_toolchains "${included_toolchain}")
             endif()
         endforeach()
     endforeach()
