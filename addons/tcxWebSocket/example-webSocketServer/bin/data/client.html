@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrussC WebSocket Server Example</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1a1a1a; color: #fff; font: 14px monospace; overflow: hidden; touch-action: none; }
+  #status { position: fixed; left: 20px; top: 20px; }
+  .pointer { position: fixed; width: 24px; height: 24px; margin: -12px; border-radius: 50%; pointer-events: none; }
+</style>
+<div id="status">Connecting...</div>
+<script>
+  const pointers = new Map();
+  const status = document.getElementById('status');
+  let socket;
+
+  function connect() {
+    socket = new WebSocket('ws://127.0.0.1:9003');
+    socket.onopen = () => status.textContent = 'Connected - move the pointer';
+    socket.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      let el = pointers.get(m.id);
+      if (m.left) { el?.remove(); pointers.delete(m.id); return; }
+      if (!el) {
+        el = document.body.appendChild(document.createElement('div'));
+        el.className = 'pointer';
+        el.style.background = `hsl(${m.hue * 360} 100% 65%)`;
+        pointers.set(m.id, el);
+      }
+      el.style.left = m.x * 100 + '%';
+      el.style.top = m.y * 100 + '%';
+    };
+    socket.onclose = () => {
+      status.textContent = 'No connection - is the app running?';
+      for (const el of pointers.values()) el.remove();
+      pointers.clear();
+      setTimeout(connect, 1000);
+    };
+  }
+  connect();
+
+  addEventListener('pointermove', (e) => {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ x: e.clientX / innerWidth, y: e.clientY / innerHeight }));
+  });
+</script>
+</html>

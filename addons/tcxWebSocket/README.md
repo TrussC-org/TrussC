@@ -1,4 +1,6 @@
-# tcxWebSocket ingress limits
+# tcxWebSocket
+
+WebSocket client (native and web) and server (native only).
 
 Public C++ names live in `tcx::websocket`. Compatibility names are deprecated and will be removed in v1.0.0.
 
@@ -23,7 +25,33 @@ void tcApp::setup() {
 }
 ```
 
-## English
+## Server
+
+`tcx::websocket::Server` accepts connections from browsers and native apps:
+
+```cpp
+// tcApp.h
+tcx::websocket::Server server;
+EventListener onMessage;
+
+// tcApp.cpp
+void tcApp::setup() {
+    onMessage = server.onMessage.listen([this](tcx::websocket::ServerMessageEventArgs& e) {
+        server.sendAsync(e.clientId, "echo: " + e.message);
+    }, Deliver::Main);
+    server.start(9003);
+}
+```
+
+- A `string` is sent as text, a `vector<char>` as binary. `broadcastAsync()` sends to every client.
+- It works with a window or with `runHeadlessApp()`.
+- It speaks `ws://`. For `wss://`, which pages served over `https://` need, put a TLS reverse proxy such as Caddy or nginx in front and call `setBindAddress("127.0.0.1")`.
+- It does not authenticate anyone. `setAllowedOrigins()` limits which web pages may connect; native clients can send any origin or none.
+- Close codes, limits and threading are described in [tcWebSocketServer.h](src/tcWebSocketServer.h). [example-webSocketServer](example-webSocketServer) shares pointers between a window and browser pages.
+
+## Client ingress limits
+
+### English
 
 `tcx::websocket::Client::setMaxMessageSize(size_t bytes)` sets the message allowance
 for the next connection (default **64 MiB**). Network input needs a finite
@@ -59,7 +87,7 @@ guarantees. The browser owns upgrade and control-frame validation;
 the allowance to unsigned, preserving accepted settings through `SIZE_MAX - 14`,
 including values at or above 2 GiB.
 
-## 日本語
+### 日本語
 
 `tcx::websocket::Client::setMaxMessageSize(size_t bytes)` は次の接続のメッセージ上限を
 設定します（既定 **64 MiB**）。ネットワーク入力のメモリ使用量を有限にするための
@@ -88,7 +116,7 @@ upgrade と制御フレームの検証はブラウザーが担当し、`setMaxHa
 Web では効果がありません。wasm32 の JavaScript 側では上限を符号なしに正規化し、
 2 GiB 以上を含む `SIZE_MAX - 14` までの有効な設定値を保持します。
 
-## 한국어
+### 한국어
 
 `tcx::websocket::Client::setMaxMessageSize(size_t bytes)`는 다음 연결의 메시지 한도를
 설정합니다(기본 **64 MiB**). 네트워크 입력의 메모리 사용량을 유한하게 유지하기 위한

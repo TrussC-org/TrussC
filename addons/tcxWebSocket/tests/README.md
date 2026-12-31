@@ -117,3 +117,16 @@ the browser API disallows sending 1009. Build with the Emscripten toolchain,
 `bin/tests.js` using Node and `--ingress-only`. The test does not claim bounds on
 message assembly inside the browser. Limits of 2,147,483,648 and 4,294,967,280
 are exercised through the actual wasm32 import with tiny binary and UTF-8 messages.
+
+## Server
+
+[src/server.h](src/server.h) tests `tcx::websocket::Server` with the real
+`Client` and with a raw TCP client that writes handshakes and masked frames by
+hand: every length form both ways, refused handshakes with their HTTP status,
+origins, each protocol violation with its Close code, Ping and Close deadlines,
+`stop()`, calls from inside a listener (including destroying the server), and
+clients that come and go while other threads broadcast.
+
+`tests --server-only` runs just these. `tests --echo-server <port>` echoes on
+127.0.0.1 for 60 seconds, for a manual check with a browser; the text `close`
+makes it close with 4001.
