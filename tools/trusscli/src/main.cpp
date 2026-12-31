@@ -15,7 +15,6 @@
 #include "VsDetector.h"
 #include "BuildOutputFilter.h"
 #include "ProcessCapture.h"
-#include "WindowsCommand.h"
 #include "RunMonitor.h"
 #include "ProfileReport.h"
 #include "RunMcpInfo.h"
@@ -197,14 +196,34 @@ static bool parseAddonValue(const string& value,
 
 struct CaptureResult { int exitCode; string output; };
 
-// Shell commands use the same owned capture path as argv commands.
+// Windows uses _popen/_pclose (POSIX names without underscore are not available)
 #ifdef _WIN32
+#define tc_popen  _popen
+#define tc_pclose _pclose
+// _popen() runs commands via cmd.exe on Windows. /dev/null does not exist
+// in cmd.exe, so use NUL instead.
 #define TC_DEV_NULL "NUL"
 #define TC_WHICH "where"
 #else
+#define tc_popen  popen
+#define tc_pclose pclose
 #define TC_DEV_NULL "/dev/null"
 #define TC_WHICH "which"
 #endif
+
+static CaptureResult captureCommand(const string& cmd) {
+    string output;
+    FILE* pipe = tc_popen(cmd.c_str(), "r");
+    if (!pipe) return {-1, ""};
+    char buf[256];
+    while (fgets(buf, sizeof(buf), pipe)) output += buf;
+    int status = tc_pclose(pipe);
+#ifdef _WIN32
+    return {status, output};
+#else
+    return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, output};
+#endif
+}
 
 static CaptureResult captureCommand(const vector<string>& argv,
                                     projectOps::ProcessOptions options = {}) {
@@ -218,16 +237,6 @@ static CaptureResult captureCommand(const vector<string>& argv,
     }, options);
     if (result.stopped || result.timedOut) return {-1, ""};
     return {result.exitCode, std::move(output)};
-}
-
-static CaptureResult captureCommand(const string& cmd) {
-#ifdef _WIN32
-    projectOps::ProcessOptions options;
-    options.windowsCommandLine = windowsShellCommandLine(cmd);
-    return captureCommand(vector<string>{"cmd.exe"}, options);
-#else
-    return captureCommand(vector<string>{"/bin/sh", "-c", cmd});
-#endif
 }
 
 enum class CheckStatus { OK, Warning, Error, Skipped };

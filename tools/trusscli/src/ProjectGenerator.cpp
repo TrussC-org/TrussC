@@ -67,7 +67,6 @@ static pair<int, string> executeCommand(const vector<string>& argv,
 static pair<int, string> executeInProject(const vector<string>& argv, const string& path) {
     projectOps::ProcessOptions options;
     options.workingDirectory = path;
-    options.keepTerminalGroup = true;
     if (std::find(argv.begin(), argv.end(), "web") != argv.end())
         options.environment = emscriptenSdk::environment(ProjectGenerator::detectEmscriptenToolchain());
     return executeCommand(argv, options);
@@ -1240,7 +1239,6 @@ void ProjectGenerator::runCMakeConfigure(const string& path) {
         : "set \"PATH=" + vswhereDir + ";%PATH%\" && ";
     projectOps::ProcessOptions options;
     options.workingDirectory = path;
-    options.keepTerminalGroup = true;
     options.windowsCommandLine = windowsShellCommandLine(
         pathPrefix + quoteWindowsArgument(vcvarsallPath) + " x64 && cmake --preset " + preset);
     auto [result, output] = executeCommand(vector<string>{"cmd.exe"}, options);

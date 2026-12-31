@@ -335,7 +335,6 @@ static void runWeb(const RunInput& input, const string& project, const string& n
         emit("Network: http://" + address + ":" + to_string(port) + "/" + name + ".html\n", MessageKind::Output);
     }
     ProcessOptions options;
-    options.keepTerminalGroup = true;
     options.cancel = cancel;
     options.hideConsole = true;
     options.started = [&] {

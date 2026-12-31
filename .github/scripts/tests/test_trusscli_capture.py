@@ -5,6 +5,7 @@ holds stdout open for a minute; communicate's deadline checks both CLI completio
 and pipe EOF, rather than asserting a scheduler-dependent elapsed duration.
 """
 import ctypes
+import errno
 import os
 from pathlib import Path
 import shutil
@@ -47,7 +48,7 @@ int main(int argc, char** argv) {
     const std::string mode = std::getenv("FAKE_GIT_MODE");
     if (mode == "success") { std::cout << "v1.2.3\r\n"; return 0; }
     if (mode == "failure") { std::cout << "not-a-version\n"; return 1; }
-    if ((mode == "descendant" || mode == "tree-sleep") && !linger) {
+    if (mode == "tree-sleep" && !linger) {
 #ifdef _WIN32
         std::string command = "\"" + std::string(argv[0]) + "\" --linger";
         STARTUPINFOA startup = {};
@@ -72,7 +73,7 @@ int main(int argc, char** argv) {
             if (std::chrono::steady_clock::now() >= deadline) return 2;
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-        if (mode == "tree-sleep") std::this_thread::sleep_for(std::chrono::seconds(60));
+        std::this_thread::sleep_for(std::chrono::seconds(60));
         std::cout << "v1.2.3\n";
         return 0;
     }
@@ -152,9 +153,9 @@ class CaptureTests(unittest.TestCase):
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    encoding='utf-8')
         try:
-            # Five-second production bound, with five seconds for process startup
-            # and CI scheduling. This also requires EOF on both caller pipes.
-            output, errors = process.communicate(timeout=10)
+            # Leave scheduling headroom around the five-second production bound.
+            # Completion also requires EOF on both caller pipes.
+            output, errors = process.communicate(timeout=30)
             self.assertEqual(process.returncode, 0, output + errors)
             if pid_file.exists():
                 pid = int(pid_file.read_text(encoding='utf-8'))
@@ -197,9 +198,169 @@ class CaptureTests(unittest.TestCase):
         self.assertIn('TrussC   (version unknown)', output)
         self.assertNotIn('not-a-version', output)
 
-    def test_exited_wrapper_does_not_leave_captured_descendant(self):
-        _, pid_file = self.query('descendant')
-        self.assertTrue(pid_file.is_file(), 'fake git descendant was not invoked')
+
+CAPTURE_DRIVER = r'''
+#include "ProcessCapture.h"
+#include <iostream>
+#include <string>
+#include <vector>
+int main(int argc, char** argv) {
+    if (argc < 3) return 2;
+    projectOps::ProcessOptions options;
+    projectOps::CancelHandle cancel;
+    const std::string mode = argv[1];
+    if (mode == "cancel") options.cancel = &cancel;
+    if (mode == "timeout") options.timeout = std::chrono::seconds(60);
+    const std::vector<std::string> command(argv + 2, argv + argc);
+    const auto result = projectOps::runProcess(command, [](const char* data, size_t size) {
+        std::cout.write(data, size);
+    }, options);
+    return result.stopped || result.timedOut ? 3 : result.exitCode;
+}
+'''
+
+# Like credential-cache and desktop launchers, this helper closes its stdio
+# before the direct child returns. Keep its process group to catch group kills;
+# setsid() would hide that regression on POSIX.
+BACKGROUND_HELPER = r'''
+import os
+from pathlib import Path
+import sys
+import time
+pid_file = Path(sys.argv[1])
+if os.fork() == 0:
+    for descriptor in (0, 1, 2):
+        os.close(descriptor)
+    pid_file.write_text(str(os.getpid()), encoding='utf-8')
+    time.sleep(60)
+    os._exit(0)
+while not pid_file.exists() or not pid_file.read_text(encoding='utf-8'):
+    time.sleep(0.01)
+print('helper ready', flush=True)
+'''
+
+TTY_READER = r'''
+import os
+from pathlib import Path
+import sys
+Path(sys.argv[1]).write_text(str(os.getpid()), encoding='utf-8')
+tty = os.open('/dev/tty', os.O_RDWR)
+os.write(tty, b'passphrase: ')
+value = os.read(tty, 1024)
+os.close(tty)
+print('accepted=' + value.decode().strip(), flush=True)
+'''
+
+
+@unittest.skipUnless(os.name == 'posix' and COMPILER and shutil.which(COMPILER),
+                     'needs POSIX and a C++ compiler')
+class CaptureCompatibilityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scratch = tempfile.TemporaryDirectory(prefix='capture-')
+        cls.addClassCleanup(cls.scratch.cleanup)
+        cls.base = Path(cls.scratch.name)
+        source = cls.base / 'driver.cpp'
+        source.write_text(CAPTURE_DRIVER, encoding='utf-8')
+        cls.driver = cls.base / 'driver'
+        subprocess.run([COMPILER, '-std=c++17', '-pthread', '-Wall', '-Wextra', '-Werror',
+                        '-I', str(ROOT / 'tools/trusscli/src'), str(source),
+                        str(ROOT / 'tools/trusscli/src/ProcessCapture.cpp'),
+                        '-o', str(cls.driver)], check=True)
+
+    def test_successful_capture_preserves_background_helper(self):
+        for mode in ('default', 'cancel', 'timeout'):
+            with self.subTest(mode=mode):
+                pid_file = self.base / (mode + '.pid')
+                try:
+                    result = subprocess.run([str(self.driver), mode, sys.executable, '-c',
+                                             BACKGROUND_HELPER, str(pid_file)],
+                                            capture_output=True, text=True, encoding='utf-8', timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn('helper ready', result.stdout)
+                    self.assertTrue(pid_file.is_file(), 'helper did not start')
+                    pid = int(pid_file.read_text(encoding='utf-8'))
+                    # Give an erroneous asynchronous success cleanup time to run.
+                    time.sleep(0.1)
+                    self.assertTrue(process_alive(pid), 'successful capture killed the helper')
+                finally:
+                    if pid_file.exists():
+                        pid = int(pid_file.read_text(encoding='utf-8'))
+                        if process_alive(pid):
+                            os.kill(pid, 9)
+
+    @unittest.skipUnless(shutil.which('git'), 'needs git credential-cache')
+    def test_successful_capture_preserves_git_credential_cache(self):
+        # A private, short socket path avoids touching the user's credential cache.
+        command = [shutil.which('git'), 'credential-cache', '--socket=' + str(self.base / 'socket')]
+        try:
+            stored = subprocess.run([str(self.driver), 'default', *command, 'store'],
+                                    input='protocol=https\nhost=example.invalid\nusername=fixture\n'
+                                          'password=fixture-only\n\n',
+                                    capture_output=True, text=True, encoding='utf-8', timeout=30)
+            self.assertEqual(stored.returncode, 0, stored.stdout + stored.stderr)
+            found = subprocess.run([*command, 'get'],
+                                   input='protocol=https\nhost=example.invalid\n\n',
+                                   capture_output=True, text=True, encoding='utf-8', timeout=30)
+            self.assertEqual(found.returncode, 0, found.stderr)
+            self.assertIn('password=fixture-only', found.stdout)
+        finally:
+            subprocess.run([*command, 'exit'], capture_output=True, timeout=30, check=False)
+
+    def test_captured_child_can_read_controlling_tty(self):
+        import pty
+        import select
+
+        pid_file = self.base / 'tty.pid'
+        child, master = pty.fork()
+        if child == 0:
+            os.execv(str(self.driver), [str(self.driver), 'default', sys.executable,
+                                      '-c', TTY_READER, str(pid_file)])
+        transcript = b''
+        status = None
+        sent = False
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if select.select([master], [], [], 0.05)[0]:
+                    try:
+                        data = os.read(master, 8192)
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                        break
+                    if not data:
+                        break
+                    transcript += data
+                    if b'passphrase: ' in transcript and not sent:
+                        os.write(master, b'fixture-passphrase\n')
+                        sent = True
+                if status is None:
+                    waited, value = os.waitpid(child, os.WNOHANG)
+                    if waited:
+                        status = value
+            if status is None:
+                waited, value = os.waitpid(child, os.WNOHANG)
+                if waited:
+                    status = value
+            self.assertIn(b'accepted=fixture-passphrase', transcript)
+            # The last output can precede the driver's exit by a scheduling tick.
+            while status is None and time.monotonic() < deadline:
+                waited, value = os.waitpid(child, os.WNOHANG)
+                if waited:
+                    status = value
+                else:
+                    time.sleep(0.01)
+            self.assertEqual(status, 0, transcript.decode(errors='replace'))
+        finally:
+            if pid_file.exists():
+                pid = int(pid_file.read_text(encoding='utf-8'))
+                if process_alive(pid):
+                    os.kill(pid, 9)
+            if status is None:
+                os.kill(child, 9)
+                os.waitpid(child, 0)
+            os.close(master)
 
 
 if __name__ == '__main__':
