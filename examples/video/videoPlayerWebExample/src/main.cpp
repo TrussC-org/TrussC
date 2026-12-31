@@ -1,7 +1,7 @@
 // =============================================================================
 // videoPlayerWebExample - Video playback sample for Web
 // =============================================================================
-// Web-only VideoPlayer sample. Autoplays Big Buck Bunny on startup.
+// Web-only VideoPlayer sample. Loads the TrussC test pattern video on startup.
 
 #include "tcApp.h"
 
