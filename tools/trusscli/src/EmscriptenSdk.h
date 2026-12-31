@@ -346,8 +346,17 @@ inline std::map<std::string, std::string> environment(const std::string& detecte
     existing("EM_NODE_JS", sdk / "node" / "bin" / "node");
     existing("EM_NODE_JS", sdk / "node" / "bin" / "node.exe");
     existing("EM_NODE_JS", sdk / "node" / "node.exe");
+#ifdef _WIN32
+    // Let the SDK config own the exact root spelling: managed configs use
+    // os.path.join, while official emsdk configs use forward slashes. LLVM_ROOT
+    // is compared verbatim in sanity.txt; equivalent paths can clear the cache.
+    if (!result.count("EM_CONFIG") || fs::path(result.at("EM_CONFIG")) != sdk / ".emscripten") {
+#endif
     if (fs::is_directory(sdk / "upstream/bin")) result["EM_LLVM_ROOT"] = (sdk / "upstream/bin").generic_string();
     if (fs::is_directory(sdk / "upstream")) result["EM_BINARYEN_ROOT"] = (sdk / "upstream").generic_string();
+#ifdef _WIN32
+    }
+#endif
 #ifdef __APPLE__
     existing("SSL_CERT_FILE", sdk / "python/lib/python3.13/site-packages/certifi/cacert.pem");
 #endif
