@@ -7,6 +7,7 @@ suite's archive/HTTP fixture and substitutes only at the CMake process boundary.
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -194,6 +195,77 @@ else:
         self.assertLess(y, image.height)
         self.click(60 if approve else 145, y - 21)
 
+    def assert_dialog_frame(self, image, name=None):
+        # Find two nested, one-pixel horizontal rules, then check every pixel
+        # around a corner. This rejects AA fringes, thick lines and joined gaps.
+        source = (ROOT / 'tools/trusscli/src/hub/Theme.h').read_text(encoding='utf-8')
+        gap = int(re.search(r'dialogFrameGap = (\d+)', source)[1])
+        step = gap + 1
+        ink, background = (235, 242, 250), (24, 46, 79)
+        rows = {}
+        for y in range(image.height):
+            runs = []
+            start = None
+            for x in range(image.width + 1):
+                if x < image.width and image.getpixel((x, y)) == ink:
+                    if start is None:
+                        start = x
+                elif start is not None:
+                    runs.append((start, x - 1))
+                    start = None
+            if runs:
+                a, b = max(runs, key=lambda run: run[1] - run[0])
+                if b - a > 100:
+                    rows[y] = (a, b)
+        pairs = [(y, a, b) for y, (a, b) in rows.items()
+                 if rows.get(y + step) == (a + step, b - step)]
+        self.assertTrue(pairs, 'missing nested one-pixel dialog outlines')
+        y, x, right = pairs[0]
+        for dy in range(step + 8):
+            for dx in range(step + 8):
+                border = dx == 0 or dy == 0 or (dx >= step and dy >= step and (dx == step or dy == step))
+                self.assertEqual(image.getpixel((x + dx, y + dy)), ink if border else background,
+                                 f'corner pixel {dx}, {dy}')
+        # Empty right edge must have the same two outlines and clear gap.
+        for dx in range(step + 1):
+            self.assertEqual(image.getpixel((right - dx, y + step + 10)),
+                             ink if dx in (0, step) else background)
+        if name and os.environ.get('HUB_SDK_SHOTS'):
+            dest = Path(os.environ['HUB_SDK_SHOTS'])
+            image.save(dest / f'v5-{name}-gap{gap}.png')
+            if name == 'frame':
+                from PIL import Image
+                image.crop((x, y, x + 24, y + 24)).resize((72, 72), Image.Resampling.NEAREST).save(
+                    dest / f'v5-corner-gap{gap}.png')
+
+    def test_existing_setup_popup_frame(self):
+        self.click(362, 209)
+        self.assert_dialog_frame(self.shot('setup-popup'), 'other')
+
+    def test_large_text_dialog_frame(self):
+        self.click(302, 20)  # Actual AA text-size toggle.
+        image = self.stable_image()
+        # Locate the second yellow run action after the enlarged text reflows.
+        bands = []
+        for y in range(50, image.height):
+            r, g, b = image.getpixel((60, y))
+            if r > 180 and g > 140 and b < 160:
+                if not bands or y > bands[-1][-1] + 1:
+                    bands.append([])
+                bands[-1].append(y)
+        self.assertGreaterEqual(len(bands), 2)
+        self.click(60, bands[1][len(bands[1]) // 2])
+        self.assert_dialog_frame(self.shot('large-text-dialog'))
+        # Escape uses the dialog's existing Cancel path, independent of reflow.
+        from Xlib import X, XK
+        from Xlib.ext import xtest
+        key = self.display.keysym_to_keycode(XK.string_to_keysym('Escape'))
+        xtest.fake_input(self.display, X.KeyPress, key)
+        xtest.fake_input(self.display, X.KeyRelease, key)
+        self.display.sync()
+        self.wait_for(lambda: 'Download canceled.' in self.transcript())
+        self.assertFalse(self.fixture.requests)
+
     def assert_waiting_bar_width(self, image):
         # The build card sits above the modal. Its empty progress outline must
         # span the card's content width, even while modal dimming is applied.
@@ -221,7 +293,9 @@ else:
         self.fixture.finish(self.fixture.child('remove'))
         self.fixture.requests.clear()
         self.click(95, 246)  # RUN Web
-        self.assert_waiting_bar_width(self.shot('download-dialog'))
+        image = self.shot('download-dialog')
+        self.assert_waiting_bar_width(image)
+        self.assert_dialog_frame(image, 'frame')
         self.dialog_click(False)
         self.wait_for(lambda: 'Download canceled.' in self.transcript())
         declined = self.shot('after-cancel')
@@ -259,7 +333,9 @@ else:
         owner.server.RequestHandlerClass = HeldTransfer
         self.addCleanup(released.set)
         self.click(95, 246)
-        self.assert_waiting_bar_width(self.shot('download-dialog'))
+        image = self.shot('download-dialog')
+        self.assert_waiting_bar_width(image)
+        self.assert_dialog_frame(image, 'frame')
         self.dialog_click(True)
         self.wait_for(transfer_started.is_set)
         self.wait_for(lambda: "[download " in self.transcript())
@@ -305,7 +381,9 @@ else:
             ('relocated-sdk-cache-日本語-' * 6))
         self.launch()
         self.click(95, 246)
-        self.assert_waiting_bar_width(self.shot('download-dialog-long-location'))
+        image = self.shot('download-dialog-long-location')
+        self.assert_waiting_bar_width(image)
+        self.assert_dialog_frame(image)
         self.dialog_click(False)
         self.wait_for(lambda: 'Download canceled.' in self.transcript())
         self.assertNotIn('Error:', self.transcript())

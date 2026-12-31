@@ -1966,6 +1966,7 @@ class HubApp : public App {
                     if (ImGui::MenuItem(std::to_string(count).c_str(), nullptr, jobs == count)) setBuildJobs(count);
                 }
                 if (!listed && ImGui::MenuItem(std::to_string(jobs).c_str(), nullptr, true)) setBuildJobs(jobs);
+                gui2::dialogFrame();
                 ImGui::EndMenu();
             }
             ImGui::EndDisabled();
@@ -2207,6 +2208,7 @@ class HubApp : public App {
                         }
                     }
                     if (tags.size() > 30) ImGui::TextDisabled("...");
+                    gui2::dialogFrame();
                     ImGui::EndMenu();
                 }
                 if (a.pinned && ImGui::MenuItem(text("addons.follow_latest"))) addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, "", callback()); });
@@ -3888,7 +3890,12 @@ public:
         const float width = (std::min)(520.f * frameZoom(), ImGui::GetIO().DisplaySize.x - 24.f);
         ImGui::SetNextWindowSize(ImVec2(width, 0), ImGuiCond_Always);
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(.5f, .5f));
-        if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+        const bool opened = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+        if (opened) {
             if (!pending) ImGui::CloseCurrentPopup();
             else {
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - ImGui::GetStyle().WindowPadding.x * 2);
@@ -3926,6 +3933,7 @@ public:
                     ImGui::CloseCurrentPopup();
                 }
             }
+            gui2::dialogFrame();
             ImGui::EndPopup();
         }
     }

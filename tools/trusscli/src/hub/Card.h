@@ -5,6 +5,46 @@
 #include "Strings.h"
 
 namespace gui2 {
+// Decorate around the existing dialog bounds: the inner line keeps the old
+// content inset and the added outer line never changes text wrapping or buttons.
+// Filled, disjoint strips avoid AA fringes and overlapping corner joints. Snap in
+// framebuffer coordinates, not style units: AA/text zoom must not thicken rules.
+inline void dialogFrame() {
+    auto* window = ImGui::GetCurrentWindow();
+    auto* draw = window->DrawList;
+    const auto scale = ImGui::GetIO().DisplayFramebufferScale;
+    const float sx = (std::max)(1.f, scale.x), sy = (std::max)(1.f, scale.y);
+    const float px = 1.f / sx, py = 1.f / sy;
+    const float inset = dialogFrameGap + 1;
+    const ImVec2 innerMin(std::round(window->Pos.x * sx) / sx, std::round(window->Pos.y * sy) / sy);
+    const ImVec2 innerMax(std::round((window->Pos.x + window->Size.x) * sx) / sx,
+                         std::round((window->Pos.y + window->Size.y) * sy) / sy);
+    const ImVec2 outerMin(innerMin.x - inset * px, innerMin.y - inset * py);
+    const ImVec2 outerMax(innerMax.x + inset * px, innerMax.y + inset * py);
+    const auto border = ImGui::GetColorU32(theme().palette.cardBorder);
+    const auto background = ImGui::GetColorU32(ImGuiCol_PopupBg);
+    // Legacy rect fill bypasses ImGui 1.93's logical-unit AA fringe at fractional DPI.
+    const auto ring = [&](ImVec2 a, ImVec2 b, float dx, float dy, ImU32 color) {
+        draw->AddRectFilled(a, ImVec2(b.x, a.y + dy), color, 0.f, ImDrawFlags_StrokeLegacy);
+        draw->AddRectFilled(ImVec2(a.x, b.y - dy), b, color, 0.f, ImDrawFlags_StrokeLegacy);
+        draw->AddRectFilled(ImVec2(a.x, a.y + dy), ImVec2(a.x + dx, b.y - dy), color, 0.f, ImDrawFlags_StrokeLegacy);
+        draw->AddRectFilled(ImVec2(b.x - dx, a.y + dy), ImVec2(b.x, b.y - dy), color, 0.f, ImDrawFlags_StrokeLegacy);
+    };
+    // BeginPopup clips to its content. Decorations may use the viewport, including
+    // the added rim outside the content window's bounds.
+    const auto* viewport = ImGui::GetWindowViewport();
+    draw->PushClipRect(viewport->Pos, ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y), false);
+    ring(outerMin, outerMax, inset * px, inset * py, background);
+    ring(outerMin, outerMax, px, py, border);
+    ring(innerMin, innerMax, px, py, border);
+    if (!(window->Flags & ImGuiWindowFlags_NoTitleBar)) {
+        const float y = std::round((window->Pos.y + window->TitleBarHeight - 1) * sy) / sy;
+        const float left = std::round((innerMin.x + window->WindowPadding.x) * sx) / sx;
+        const float right = std::round((innerMax.x - window->WindowPadding.x) * sx) / sx;
+        draw->AddRectFilled(ImVec2(left, y), ImVec2(right, y + py), border, 0.f, ImDrawFlags_StrokeLegacy);
+    }
+    draw->PopClipRect();
+}
 inline float captionOffset();
 // The body owns one surface and outline; section children only draw their top rules.
 inline bool bodyFrameMode = false;
