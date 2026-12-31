@@ -15,6 +15,7 @@
 
 #ifdef _WIN32
 #include "BuildSetup.h"   // quoteWindowsArgument
+#include "WindowsEnvironment.h"
 #include <windows.h>
 #include <cwchar>
 #include <filesystem>
@@ -547,7 +548,9 @@ ProcessResult runProcess(const vector<string>& argv,
     vector<wchar_t> environmentBlock;
     if (!options.environment.empty()) {
         const auto environmentLess = [](const wstring& left, const wstring& right) {
-            return _wcsicmp(left.c_str(), right.c_str()) < 0;
+            // Windows environment names use ordinal, case-insensitive order,
+            // independent of the caller's C locale.
+            return CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE) == CSTR_LESS_THAN;
         };
         map<wstring, wstring, decltype(environmentLess)> entries(environmentLess);
         wchar_t* inherited = GetEnvironmentStringsW();
@@ -560,7 +563,7 @@ ProcessResult runProcess(const vector<string>& argv,
             FreeEnvironmentStringsW(inherited);
         }
         for (const auto& [key, value] : options.environment)
-            entries[wstring(key.begin(), key.end())] = wstring(value.begin(), value.end());
+            entries[detail::windowsEnvironmentString(key)] = detail::windowsEnvironmentString(value);
         for (const auto& [key, value] : entries) {
             const wstring entry = key + L"=" + value;
             environmentBlock.insert(environmentBlock.end(), entry.begin(), entry.end());

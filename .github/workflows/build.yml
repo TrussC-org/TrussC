@@ -554,6 +554,19 @@ jobs:
       - name: trusscli regression tests
         run: python3 .github/scripts/run_trusscli_tests.py --jobs 2
 
+  trusscli-tests-windows:
+    name: trusscli-tests (windows)
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.docs_only != 'true'
+    timeout-minutes: 5
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Child environment regression test
+        run: python3 .github/scripts/tests/test_trusscli_process_environment.py -v
+
   # Always completes for PRs and merge groups, including an empty selection.
   # No workflow paths filter: ci-ok must receive a result for unrelated changes.
   addon-tests:
@@ -1491,7 +1504,7 @@ jobs:
   # Cache refresh deliberately skips verification jobs; build failures still fail the run.
   ci-ok:
     runs-on: ubuntu-latest
-    needs: [changes, build, trusscli-tests, addon-tests, build-android, build-web, build-ios, reference-check, header-state-check, render-regression]
+    needs: [changes, build, trusscli-tests, trusscli-tests-windows, addon-tests, build-android, build-web, build-ios, reference-check, header-state-check, render-regression]
     if: always() && github.event_name != 'schedule'
     # Reads this run's jobs and their annotations (macOS runner shortage below).
     permissions:
@@ -1510,6 +1523,7 @@ jobs:
           R_CHANGES: ${{ needs.changes.result }}
           R_BUILD: ${{ needs.build.result }}
           R_CLI: ${{ needs.trusscli-tests.result }}
+          R_CLI_WINDOWS: ${{ needs.trusscli-tests-windows.result }}
           R_ADDONS: ${{ needs.addon-tests.result }}
           R_ANDROID: ${{ needs.build-android.result }}
           R_WEB: ${{ needs.build-web.result }}
@@ -1538,6 +1552,7 @@ jobs:
           check "changes"         "$R_CHANGES"
           check "build"           "$R_BUILD"    skippable
           check "trusscli-tests"  "$R_CLI"      skippable
+          check "trusscli-tests-windows" "$R_CLI_WINDOWS" skippable
           check "build-android"   "$R_ANDROID"  skippable
           check "build-web"       "$R_WEB"      skippable
           if [ "$EVENT_NAME" = "pull_request" ] && [ "${MACOS_FULL:-false}" != "true" ] && [ "$R_IOS" = "skipped" ]; then

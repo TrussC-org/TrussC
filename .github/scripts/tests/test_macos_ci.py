@@ -218,7 +218,7 @@ class MacosWorkflowTests(unittest.TestCase):
     def test_required_gate_for_both_events(self):
         gate = self.jobs['ci-ok']
         self.assertEqual(gate['if'], "always() && github.event_name != 'schedule'")
-        self.assertEqual(set(gate['needs']), {'changes', 'build', 'trusscli-tests', 'addon-tests', 'build-android',
+        self.assertEqual(set(gate['needs']), {'changes', 'build', 'trusscli-tests', 'trusscli-tests-windows', 'addon-tests', 'build-android',
                          'build-web', 'build-ios', 'reference-check', 'header-state-check', 'render-regression'})
         step = gate['steps'][0]
         results = {key: 'success' for key in step['env'] if key.startswith('R_')}
@@ -233,7 +233,7 @@ class MacosWorkflowTests(unittest.TestCase):
                 if event == 'workflow_dispatch':
                     baseline['R_RENDER'] = 'skipped'
                 if docs == 'true':
-                    baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_CLI', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
+                    baseline.update({key: 'skipped' for key in ('R_BUILD', 'R_CLI', 'R_CLI_WINDOWS', 'R_ANDROID', 'R_WEB', 'R_IOS', 'R_RENDER')})
                 elif event == 'pull_request' and full != 'true':
                     baseline['R_IOS'] = 'skipped'
                 cases = [(baseline, True)]
