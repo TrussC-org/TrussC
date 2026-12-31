@@ -15,6 +15,7 @@
 #include "VsDetector.h"
 #include "BuildOutputFilter.h"
 #include "ProcessCapture.h"
+#include "WindowsCommand.h"
 #include "RunMonitor.h"
 #include "ProfileReport.h"
 #include "RunMcpInfo.h"
@@ -196,44 +197,37 @@ static bool parseAddonValue(const string& value,
 
 struct CaptureResult { int exitCode; string output; };
 
-// Windows uses _popen/_pclose (POSIX names without underscore are not available)
+// Shell commands use the same owned capture path as argv commands.
 #ifdef _WIN32
-#define tc_popen  _popen
-#define tc_pclose _pclose
-// _popen() runs commands via cmd.exe on Windows. /dev/null does not exist
-// in cmd.exe, so use NUL instead.
 #define TC_DEV_NULL "NUL"
 #define TC_WHICH "where"
 #else
-#define tc_popen  popen
-#define tc_pclose pclose
 #define TC_DEV_NULL "/dev/null"
 #define TC_WHICH "which"
 #endif
 
-static CaptureResult captureCommand(const string& cmd) {
-    string output;
-    FILE* pipe = tc_popen(cmd.c_str(), "r");
-    if (!pipe) return {-1, ""};
-    char buf[256];
-    while (fgets(buf, sizeof(buf), pipe)) output += buf;
-    int status = tc_pclose(pipe);
-#ifdef _WIN32
-    return {status, output};
-#else
-    return {WIFEXITED(status) ? WEXITSTATUS(status) : -1, output};
-#endif
-}
-
-static CaptureResult captureCommand(const vector<string>& argv) {
+static CaptureResult captureCommand(const vector<string>& argv,
+                                    projectOps::ProcessOptions options = {}) {
     auto closeFile = [](FILE* file) { fclose(file); };
     unique_ptr<FILE, decltype(closeFile)> errors(fopen(TC_DEV_NULL, "w"), closeFile);
     if (!errors) return {-1, ""};
+    options.stderrFile = errors.get();
     string output;
-    const int code = runCaptured(argv, [&](const char* data, size_t size) {
+    const auto result = projectOps::runProcess(argv, [&](const char* data, size_t size) {
         output.append(data, size);
-    }, errors.get());
-    return {code, std::move(output)};
+    }, options);
+    if (result.stopped || result.timedOut) return {-1, ""};
+    return {result.exitCode, std::move(output)};
+}
+
+static CaptureResult captureCommand(const string& cmd) {
+#ifdef _WIN32
+    projectOps::ProcessOptions options;
+    options.windowsCommandLine = windowsShellCommandLine(cmd);
+    return captureCommand(vector<string>{"cmd.exe"}, options);
+#else
+    return captureCommand(vector<string>{"/bin/sh", "-c", cmd});
+#endif
 }
 
 enum class CheckStatus { OK, Warning, Error, Skipped };
@@ -529,9 +523,14 @@ static SemverParts parseSemver(const string& s) {
 // Run `git describe` against a TrussC root. Empty string on failure.
 static string queryTrussCVersion(const string& tcRoot) {
     if (tcRoot.empty()) return "";
+    projectOps::ProcessOptions options;
+    options.timeout = chrono::seconds(5);
+#ifdef _WIN32
+    options.noConsole = true;
+#endif
     // Match only proper version tags (v1.2.3) to avoid stray tags
     auto [code, out] = captureCommand(
-        vector<string>{"git", "-C", tcRoot, "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"});
+        vector<string>{"git", "-C", tcRoot, "describe", "--tags", "--always", "--dirty", "--match", "v[0-9]*"}, options);
     if (code != 0) return "";
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
     return out;

@@ -152,6 +152,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
                         ostream& out, ostream& err, AdviceInput& advice) {
     ProcessOptions processOptions;
     processOptions.cancel = input.cancel;
+    processOptions.keepTerminalGroup = true;
     processOptions.hideConsole = true; // These children are CMake console tools.
     auto prepareWebToolchain = [&](const string& projectPath) {
         auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
@@ -187,6 +188,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
                 argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + prepareWebToolchain(options.workingDirectory));
         }
         options.cancel = processOptions.cancel;
+        options.keepTerminalGroup = processOptions.keepTerminalGroup;
         options.hideConsole = processOptions.hideConsole;
         for (const auto& item : processOptions.environment) options.environment.insert(item);
         const auto child = runProcess(argv, [&](const char* data, size_t size) {

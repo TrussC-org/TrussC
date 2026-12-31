@@ -37,7 +37,7 @@ private:
 
 struct ProcessOptions {
     std::chrono::milliseconds timeout{0}; // Zero disables the hard wall-clock limit.
-    CancelHandle* cancel = nullptr; // Isolates the child group/job when supplied or a timeout is set.
+    CancelHandle* cancel = nullptr; // Timeout/cancel always isolates the child group/job.
     std::string workingDirectory;
     std::function<void()> started; // Called after a successful spawn, on the worker.
     std::map<std::string, std::string> environment; // ASCII child-only overrides (MCP endpoint); preserve the inherited environment.
@@ -47,6 +47,8 @@ struct ProcessOptions {
     // used with inheritOutput and without cancellation/timeout; never kills it.
     std::chrono::milliseconds detachAfter{0};
     bool inheritOutput = false;
+    // Internal streamed CLI builds/configure retain foreground terminal input.
+    bool keepTerminalGroup = false;
     bool hideConsole = false; // Known console tools only: SW_HIDE also hides an app's first window, so Stop would send CTRL_BREAK instead of WM_CLOSE.
 #ifdef _WIN32
     bool noConsole = false; // Generator configure keeps the default console code page.
@@ -88,7 +90,7 @@ int runInherited(const std::vector<std::string>& argv);
 //
 // Bounded wait: once the direct child has exited, only the output already in
 // the pipe is read, so a background process that kept the pipe open cannot
-// hold trusscli.
+// hold trusscli. Captured descendants are terminated before returning.
 // When stderrFile is supplied, stderr goes there instead of the output pipe.
 // Setting cancel explicitly requests immediate termination for the legacy
 // bounded archive reader. Interactive Stop uses CancelHandle::requestStop().

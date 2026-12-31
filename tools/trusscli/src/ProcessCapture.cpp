@@ -432,7 +432,7 @@ ProcessResult runProcess(const vector<string>& argv,
     const bool hasTimeout = options.timeout.count() > 0;
     const auto deadline = chrono::steady_clock::now() + options.timeout;
     auto* handle = options.cancel ? options.cancel : (hasTimeout ? &timeoutHandle : nullptr);
-    const bool ownGroup = handle != nullptr;
+    const bool ownGroup = handle != nullptr || (!options.inheritOutput && !options.keepTerminalGroup);
     if (handle && handle->stopRequested()) { result.stopped = true; return result; }
     if (argv.empty()) return result;
     // Preserve the ordering of existing CLI output and inherited child output.
@@ -495,6 +495,22 @@ ProcessResult runProcess(const vector<string>& argv,
         spawnDiagnostic("Error: failed to spawn '" + argv[0] + "': " + strerror(error));
         return result;
     }
+    // Captures own their process group unless they stream to the foreground
+    // terminal. Cleanup also runs when an output/notification callback throws.
+    struct CaptureOwner {
+        pid_t pid;
+        int descriptor;
+        bool owned;
+        bool reaped = false;
+        ~CaptureOwner() {
+            if (descriptor < 0) return; // Inherited terminal commands keep their lifecycle.
+            if (owned) {
+                kill(-pid, SIGKILL);
+                if (!reaped) while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
+            }
+            close(descriptor);
+        }
+    } captureOwner{pid, fds[0], ownGroup};
     auto sendSignal = [&](int signalNumber) { kill(ownGroup ? -pid : pid, signalNumber); };
 #else
     string commandLine = options.windowsCommandLine;
@@ -520,8 +536,13 @@ ProcessResult runProcess(const vector<string>& argv,
         SetHandleInformation(readEnd, HANDLE_FLAG_INHERIT, 0);
     }
     HANDLE job = ownGroup ? CreateJobObjectW(nullptr, nullptr) : nullptr;
-    STARTUPINFOW startup = {};
-    startup.cb = sizeof(startup);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = {};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    const bool jobReady = !ownGroup || (job && (options.inheritOutput ||
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits))));
+    STARTUPINFOEXW extendedStartup = {};
+    auto& startup = extendedStartup.StartupInfo;
+    startup.cb = static_cast<DWORD>(options.inheritOutput ? sizeof(STARTUPINFOW) : sizeof(extendedStartup));
     const bool isolatedLaunch = options.detachAfter.count() > 0 && options.inheritOutput && !ownGroup;
     startup.dwFlags = options.newConsole || isolatedLaunch ? 0 : STARTF_USESTDHANDLES;
     if (options.hideConsole && GetConsoleCP() == 0) {
@@ -533,7 +554,7 @@ ProcessResult runProcess(const vector<string>& argv,
     startup.hStdError = options.inheritOutput ? GetStdHandle(STD_ERROR_HANDLE) : writeEnd;
     if (options.stderrFile) {
         startup.hStdError = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(options.stderrFile)));
-        SetHandleInformation(startup.hStdError, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        if (options.inheritOutput) SetHandleInformation(startup.hStdError, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
     }
     // A no-console caller needs a child console for CTRL_BREAK. Known console
     // tools request a hidden one; GUI apps retain their normal show state.
@@ -543,7 +564,38 @@ ProcessResult runProcess(const vector<string>& argv,
     if (ownGroup || options.detachAfter.count() > 0) flags |= CREATE_NEW_PROCESS_GROUP;
     if (options.newConsole) flags |= CREATE_NEW_CONSOLE;
     else if (options.noConsole || (!options.waitForExit && options.hideConsole)) flags |= CREATE_NO_WINDOW;
-    else if (GetConsoleCP() == 0) flags |= ownGroup ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
+    else if (GetConsoleCP() == 0) flags |= handle ? CREATE_NEW_CONSOLE : CREATE_NO_WINDOW;
+    // STARTF_USESTDHANDLES alone does not restrict inheritance. In particular,
+    // the caller's redirected stdout may be inheritable as an additional handle.
+    HANDLE captureInput = nullptr, captureError = nullptr;
+    vector<unsigned char> attributeStorage;
+    vector<HANDLE> inheritedHandles;
+    bool attributesReady = options.inheritOutput;
+    bool attributesInitialized = false;
+    if (!options.inheritOutput) {
+        const HANDLE parentInput = GetStdHandle(STD_INPUT_HANDLE);
+        if (!parentInput || parentInput == INVALID_HANDLE_VALUE ||
+            !DuplicateHandle(GetCurrentProcess(), parentInput, GetCurrentProcess(),
+                &captureInput, 0, TRUE, DUPLICATE_SAME_ACCESS))
+            captureInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                &security, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (options.stderrFile && !DuplicateHandle(GetCurrentProcess(), startup.hStdError,
+            GetCurrentProcess(), &captureError, 0, TRUE, DUPLICATE_SAME_ACCESS)) captureError = nullptr;
+        startup.hStdInput = captureInput;
+        startup.hStdError = options.stderrFile ? captureError : writeEnd;
+        inheritedHandles.push_back(writeEnd);
+        if (captureInput && captureInput != INVALID_HANDLE_VALUE) inheritedHandles.push_back(captureInput);
+        if (captureError) inheritedHandles.push_back(captureError);
+        SIZE_T attributeSize = 0;
+        InitializeProcThreadAttributeList(nullptr, 1, 0, &attributeSize);
+        attributeStorage.resize(attributeSize);
+        extendedStartup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeStorage.data());
+        attributesInitialized = InitializeProcThreadAttributeList(extendedStartup.lpAttributeList, 1, 0, &attributeSize) != FALSE;
+        attributesReady = attributesInitialized && captureInput && captureInput != INVALID_HANDLE_VALUE &&
+            (!options.stderrFile || captureError) && UpdateProcThreadAttribute(extendedStartup.lpAttributeList,
+                0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inheritedHandles.data(), inheritedHandles.size() * sizeof(HANDLE), nullptr, nullptr);
+        flags |= EXTENDED_STARTUPINFO_PRESENT;
+    }
     vector<wchar_t> environmentBlock;
     if (!options.environment.empty()) {
         const auto environmentLess = [](const wstring& left, const wstring& right) {
@@ -573,9 +625,12 @@ ProcessResult runProcess(const vector<string>& argv,
     const auto wideApplication = filesystem::path(application).wstring();
     auto wideCommandLine = filesystem::path(commandLine).wstring();
     const auto wideDirectory = filesystem::path(options.workingDirectory).wstring();
-    const BOOL started = (!ownGroup || job) && CreateProcessW(wideApplication.empty() ? nullptr : wideApplication.c_str(),
+    const BOOL started = jobReady && attributesReady && CreateProcessW(wideApplication.empty() ? nullptr : wideApplication.c_str(),
         wideCommandLine.data(), nullptr, nullptr, isolatedLaunch ? FALSE : TRUE, flags, environmentBlock.empty() ? nullptr : environmentBlock.data(),
         wideDirectory.empty() ? nullptr : wideDirectory.c_str(), &startup, &process);
+    if (attributesInitialized) DeleteProcThreadAttributeList(extendedStartup.lpAttributeList);
+    if (captureInput && captureInput != INVALID_HANDLE_VALUE) CloseHandle(captureInput);
+    if (captureError) CloseHandle(captureError);
     if (writeEnd) CloseHandle(writeEnd);
     if (!started || (job && !AssignProcessToJobObject(job, process.hProcess))) {
         if (started) { TerminateProcess(process.hProcess, 1); CloseHandle(process.hProcess); CloseHandle(process.hThread); }
@@ -584,11 +639,17 @@ ProcessResult runProcess(const vector<string>& argv,
         if (!options.inheritOutput) spawnDiagnostic("Error: failed to spawn '" + argv[0] + "'");
         return result;
     }
+    struct CaptureOwner {
+        HANDLE job, process, pipe;
+        ~CaptureOwner() {
+            if (job) CloseHandle(job); // Kill-on-close ends captured descendants too.
+            if (process) CloseHandle(process);
+            if (pipe) CloseHandle(pipe);
+        }
+    } captureOwner{job, process.hProcess, readEnd};
     ResumeThread(process.hThread);
     CloseHandle(process.hThread);
     if (!options.waitForExit && !ownGroup) {
-        if (readEnd) CloseHandle(readEnd);
-        CloseHandle(process.hProcess);
         result.exitCode = 0;
         return result;
     }
@@ -655,7 +716,10 @@ ProcessResult runProcess(const vector<string>& argv,
     while (true) {
         checkStop();
         pollfd descriptor = {pipeClosed ? -1 : fds[0], POLLIN, 0};
-        const bool treeRunning = stopSent && ownGroup && kill(-pid, 0) == 0;
+        // After a hard timeout, SIGKILL has already been sent to the group.
+        // Orphan zombies can keep kill(group, 0) successful until init reaps
+        // them; they must not turn a bounded query into an unbounded wait.
+        const bool treeRunning = stopSent && !result.timedOut && ownGroup && kill(-pid, 0) == 0;
         const int ready = poll(&descriptor, 1, exited && !treeRunning ? 0 : 50);
         if (ready < 0 && errno == EINTR) continue;
         if (ready > 0) {
@@ -667,17 +731,19 @@ ProcessResult runProcess(const vector<string>& argv,
         if (exited && !treeRunning && (ready <= 0 || pipeClosed)) break;
         if (!exited) {
             const pid_t waited = waitpid(pid, &status, WNOHANG);
-            if (waited == pid) exited = true;
-            else if (waited < 0 && errno != EINTR) break;
+            if (waited == pid) {
+                exited = true;
+                captureOwner.reaped = true;
+                // A successful wrapper must not leave captured descendants alive.
+                if (!options.inheritOutput && ownGroup && !stopSent) sendSignal(SIGKILL);
+            } else if (waited < 0 && errno != EINTR) break;
         }
     }
-    if (fds[0] >= 0) close(fds[0]);
     result.exitCode = exited && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #else
     while (true) {
         checkStop();
         if (observeLaunch && !exited && chrono::steady_clock::now() >= detachDeadline) {
-            CloseHandle(process.hProcess);
             result.exitCode = 0;
             return result;
         }
@@ -693,14 +759,14 @@ ProcessResult runProcess(const vector<string>& argv,
             QueryInformationJobObject(job, JobObjectBasicAccountingInformation,
                 &accounting, sizeof(accounting), nullptr) && accounting.ActiveProcesses > 0;
         if (exited && !treeRunning && (!available || pipeClosed)) break;
-        if (!exited) exited = WaitForSingleObject(process.hProcess, 0) == WAIT_OBJECT_0;
+        if (!exited) {
+            exited = WaitForSingleObject(process.hProcess, 0) == WAIT_OBJECT_0;
+            if (exited && !options.inheritOutput && ownGroup && !stopSent) TerminateJobObject(job, 1);
+        }
         if (!available && (!exited || treeRunning)) Sleep(2);
     }
-    if (readEnd) CloseHandle(readEnd);
     DWORD exitCode = 0;
     if (GetExitCodeProcess(process.hProcess, &exitCode)) result.exitCode = static_cast<int>(exitCode);
-    CloseHandle(process.hProcess);
-    if (job) CloseHandle(job);
 #endif
     ProcessRunner::state(handle, ProcessState::Exited);
     return result;
