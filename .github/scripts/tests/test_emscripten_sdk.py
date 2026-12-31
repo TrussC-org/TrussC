@@ -8,8 +8,8 @@ import hashlib
 import http.server
 import io
 import json
-import os
 import re
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -22,6 +22,7 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'tools/trusscli/src'
+# The script is split into adjacent raw literals (MSVC literal size limit); join them as the compiler does.
 INSTALLER_TEXT = (SOURCE / 'EmscriptenInstaller.inc').read_text(encoding='utf-8')
 WORKER = ''.join(re.findall(r'R"EMSDKCMAKE\((.*?)\)EMSDKCMAKE"', INSTALLER_TEXT, re.S))[1:]
 PIN = json.loads((SOURCE / 'EmscriptenPin.inc').read_text(encoding='utf-8').split('R"EMSDKPIN(', 1)[1].split(')EMSDKPIN"', 1)[0])
