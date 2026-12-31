@@ -1,3 +1,7 @@
+// =============================================================================
+// exampleTween - Compare linear, sine, cubic, and bounce easing with looping Lua tweens.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

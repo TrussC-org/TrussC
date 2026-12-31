@@ -1,3 +1,7 @@
+// =============================================================================
+// exampleSimple - Run a Lua greeting with sol2 and draw a rotating wireframe box in C++.
+// =============================================================================
+
 #include "tcApp.h"
 
 #include "sol/sol.hpp"
