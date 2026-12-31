@@ -32,17 +32,11 @@ public:
     Vec2 getSize() const { return Vec2(width_, height_); }
 
     void setWidth(float w) {
-        if (width_ != w) {
-            width_ = w;
-            onSizeChanged();
-        }
+        setSize(w, getHeight());
     }
 
     void setHeight(float h) {
-        if (height_ != h) {
-            height_ = h;
-            onSizeChanged();
-        }
+        setSize(getWidth(), h);
     }
 
     virtual void setSize(float w, float h) {

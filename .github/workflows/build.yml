@@ -402,6 +402,7 @@ jobs:
           python3 core/tests/androidStencil/native-test.py
           python3 core/tests/androidBackground/native-test.py
           python3 core/tests/vulkanSingleWindow/optional-features-test.py
+          python3 core/tests/vulkanSingleWindow/device-log-test.py
           python3 core/tests/windowState/pre-window-native.py
           sh core/tests/nativeWindow/backend-default-test
 
@@ -1021,6 +1022,10 @@ jobs:
       - name: Compiler cache stats
         if: always()
         run: ccache -sv || true
+
+      - name: Check published Web files for build-machine paths
+        if: github.event_name != 'schedule'
+        run: python3 .github/scripts/check_build_warnings.py --run-build -- python3 .github/scripts/tests/test_web_output_paths.py
 
   # Compile-only iOS gate: AllFeaturesExample and soundPlayerExample against
   # the device SDK with code signing disabled — every documented core API

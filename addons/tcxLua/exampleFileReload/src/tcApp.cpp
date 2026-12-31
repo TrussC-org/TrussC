@@ -1,3 +1,11 @@
+// =============================================================================
+// exampleFileReload - Load a Lua script from disk to draw a circle that follows the mouse.
+//
+// Edit bin/data/sketch.lua and press R to reload it.
+// Move the mouse to position the circle; press W, Y, or B for white, yellow, or blue.
+// Press L or S for a large or small circle; use [ and ] to decrease or increase its radius.
+// =============================================================================
+
 #include "tcApp.h"
 
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE == 1

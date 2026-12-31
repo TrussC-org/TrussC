@@ -26,6 +26,45 @@ int runInputReplayNodeChecks() {
     context.fbWidth = 1280;
     context.fbHeight = 960;
     context.dpiScale = 2;
+    {
+        const auto oldRoot = getDataPathRoot();
+        const auto root = fs::current_path() / ".input-replay-output-test";
+        setDataPathRoot(root / "data");
+        tcx::inputreplay::Recorder recorder(window);
+        for (bool ring : {false, true}) {
+            const auto save = [&](const fs::path& path) {
+                if (ring) return recorder.start(std::chrono::milliseconds(1000)) && recorder.flush(path);
+                return recorder.start(path) && recorder.stop();
+            };
+            const auto relative = fs::path(ring ? "ring/relative.jsonl" : "stream/relative.jsonl");
+            inputReplayTest::check(save(relative) && fs::exists(getDataPath(relative)),
+                "Recorder relative output creates data subfolders");
+            const auto absolute = root / (ring ? "absolute-ring/session.jsonl" : "absolute-stream/session.jsonl");
+            inputReplayTest::check(save(absolute) && fs::exists(absolute), "Recorder absolute output unchanged");
+            // Toolbar uses this already-resolved absolute folder by default.
+            const auto toolbarPath = getDataPath("input-replay") / (ring ? "ring.jsonl" : "stream.jsonl");
+            inputReplayTest::check(save(toolbarPath) && fs::exists(root / "data/input-replay" / toolbarPath.filename()),
+                "Toolbar default folder resolves only once");
+            int errors = 0;
+            std::string message;
+            auto logs = getLogger().onLog.listen([&](LogEventArgs& event) {
+                if (event.level == LogLevel::Error) { ++errors; message = event.message; }
+            });
+            internal::setAppBundlePathForTests(root);
+            inputReplayTest::check(!save("refused/new.jsonl") && !recorder.isRecording() && errors == 1 &&
+                message.find("getUserDataPath") != std::string::npos && !fs::exists(root / "data/refused"),
+                "Recorder bundle refusal logs once and creates no folder");
+            errors = 0;
+            inputReplayTest::check(!save(absolute) && !recorder.isRecording() && errors == 1,
+                "Recorder refuses absolute bundle output");
+            { std::ifstream file(absolute); const auto session = tcx::inputreplay::detail::load(file);
+              inputReplayTest::check(session.records.size() == 1, "Recorder refusal preserves existing session"); }
+            internal::setAppBundlePathForTests({});
+            inputReplayTest::check(save(relative), "Recorder can restart after output refusal");
+        }
+        setDataPathRoot(oldRoot);
+        fs::remove_all(root);
+    }
     const bool pixelPerfect = internal::pixelPerfectMode();
     internal::pixelPerfectMode() = true;
     auto size = tcx::inputreplay::detail::windowSize(window);

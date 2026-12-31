@@ -1214,7 +1214,11 @@ details.en = '''
 - Call it from `setup()` or later. In the constructor no `shared_ptr` owns the App yet, so no window is resized: only the App's own size changes, and a warning is logged once per App. For the lifecycle, see `App`.
 - **The resize is asynchronous.** Right after the call, `getWidth()`/`getHeight()` still return the old size. They change, and `windowResized()` is called, once the window has actually been resized.
 - The resized window is always the App's own `getWindow()`, regardless of the current callback. Without an attached Window, only the App's own Node size changes.
-- It returns nothing and does not report failure. `setWidth()`/`setHeight()` never resize the window.
+- `setWidth(w)` calls virtual `setSize(w, getHeight())`; `setHeight(h)` calls virtual `setSize(getWidth(), h)`. Both resize this App's window through the same path, with the same validation and asynchronous notifications. Each call uses the other dimension as it is currently reported. To change both dimensions in one asynchronous request:
+```cpp
+void tcApp::setup() { setSize(800, 360); }
+```
+- It returns nothing and does not report failure.
 - Inside the App's own `exit()` and `cleanup()`, `getWindow()` already returns `nullptr`, so the call changes only the App's own node size (see `App::exit`).
 '''
 details.ja = '''
@@ -1225,7 +1229,11 @@ details.ja = '''
 - `setup()` 以降で呼んでください。コンストラクタの中ではまだ `shared_ptr` が App を保持していないため、ウィンドウはリサイズされません。App 自身のサイズだけが変わり、App ごとに 1 回警告が出ます。ライフサイクルについては `App` を参照してください。
 - **リサイズは非同期で行われます。** 呼んだ直後の `getWidth()`/`getHeight()` はまだ古いサイズを返します。実際にウィンドウのサイズが変わった時点で値が更新され、`windowResized()` が呼ばれます。
 - 現在のコールバックに関係なく、この App 自身の `getWindow()` が返す窓をリサイズします。所属する Window がなければ、この App の Node サイズだけを変更します。
-- 戻り値はなく、失敗しても通知されません。`setWidth()`/`setHeight()` ではウィンドウはリサイズされません。
+- `setWidth(w)` は仮想関数 `setSize(w, getHeight())`、`setHeight(h)` は仮想関数 `setSize(getWidth(), h)` を呼びます。どちらも同じ経路でこの App の窓をリサイズし、同じ検証と非同期通知を使います。もう一方の寸法には、呼び出した時点で報告されている値を使います。両方の寸法を 1 回の非同期要求で変えるには次のようにします。
+```cpp
+void tcApp::setup() { setSize(800, 360); }
+```
+- 戻り値はなく、失敗しても通知されません。
 - App 自身の `exit()` と `cleanup()` の中では、`getWindow()` はすでに `nullptr` を返すため、App 自身のノードのサイズだけが変わります（`App::exit` を参照）。
 '''
 details.ko = '''
@@ -1235,7 +1243,11 @@ details.ko = '''
 - `setup()` 이후에 호출하세요. 생성자 안에서는 아직 `shared_ptr`가 App을 보유하지 않으므로 윈도우가 리사이즈되지 않습니다. App 자신의 크기만 바뀌고 App마다 한 번 경고가 출력됩니다. 라이프사이클은 `App`을 참조하세요.
 - **리사이즈는 비동기로 이루어집니다.** 호출 직후의 `getWidth()`/`getHeight()`는 아직 이전 크기를 반환합니다. 실제로 윈도우 크기가 바뀐 시점에 값이 갱신되고 `windowResized()`가 호출됩니다.
 - 현재 콜백과 관계없이 이 App 자신의 `getWindow()`가 반환하는 윈도우를 리사이즈합니다. 연결된 Window가 없으면 이 App의 Node 크기만 변경합니다.
-- 반환값이 없으며 실패해도 알려 주지 않습니다. `setWidth()`/`setHeight()`로는 윈도우가 리사이즈되지 않습니다.
+- `setWidth(w)`는 가상 함수 `setSize(w, getHeight())`를, `setHeight(h)`는 가상 함수 `setSize(getWidth(), h)`를 호출합니다. 둘 다 같은 경로로 이 App의 윈도우를 리사이즈하며 같은 검증과 비동기 알림을 사용합니다. 다른 크기는 호출 시점에 보고되는 값을 사용합니다. 두 크기를 한 번의 비동기 요청으로 바꾸려면 다음과 같이 합니다.
+```cpp
+void tcApp::setup() { setSize(800, 360); }
+```
+- 반환값이 없으며 실패해도 알려 주지 않습니다.
 - App 자신의 `exit()`와 `cleanup()` 안에서는 `getWindow()`가 이미 `nullptr`를 반환하므로 App 자신의 노드 크기만 바뀝니다(`App::exit` 참조).
 '''
 related = ["getWindowSize", "setWindowSize", "App::getWindow", "App::windowResized", "App", "Window::setSize", "Window::setApp", "WindowSettings", "App::exit"]
@@ -12104,19 +12116,25 @@ description.en = "Returns the current line spacing."
 description.ja = "現在の行送りを返す。"
 description.ko = "현재 줄 간격을 반환한다."
 details.en = '''
-- Returns the custom line height when it is positive; otherwise returns `getDefaultLineHeight()`.
-- A positive custom value is returned even when no font is loaded; without a positive override or loaded font, the result is zero.
+- Returns the effective spacing in logical pixels: a positive pixel setting, or the current `getDefaultLineHeight()` multiplied by the stored positive em setting; otherwise returns the default.
+- A positive pixel setting is returned even when no font is loaded; an em setting needs a loaded font and returns zero until then. See `Font::setLineHeightEm` for usage.
 - Controls row spacing in horizontal writing and column spacing in vertical writing; see `Font::drawString` for units and thread rules.
 '''
 details.ja = '''
-- 明示的に設定した行の高さが正なら、その値を返します。それ以外は `getDefaultLineHeight()` を返します。
-- 正の設定値はフォントが未読み込みでも返します。正の設定値も読み込み済みフォントもなければ、結果は 0 です。
+- 実際に使う間隔を論理ピクセル単位で返します。正のピクセル指定値、または現在の `getDefaultLineHeight()` に保存済みの正の倍率を掛けた値です。それ以外は既定値を返します。
+- 正のピクセル指定値はフォント未読み込みでも返します。倍率指定では読み込み済みフォントが必要で、それまでは 0 を返します。使用例は `Font::setLineHeightEm` を参照してください。
 - 横書きでは行の間隔、縦書きでは列の間隔を制御します。単位とスレッドの扱いは `Font::drawString` を参照してください。
 '''
 details.ko = '''
-- 사용자 지정 줄 높이가 양수이면 그 값을 반환하고, 그렇지 않으면 `getDefaultLineHeight()`를 반환합니다.
-- 양수인 사용자 지정 값은 폰트가 로드되지 않았어도 반환합니다. 양수인 설정값도 로드된 폰트도 없으면 결과는 0입니다.
+- 실제 간격을 논리 픽셀 단위로 반환합니다. 양수인 픽셀 설정값 또는 현재 `getDefaultLineHeight()`에 저장된 양수 배수를 곱한 값이며, 그 외에는 기본값을 반환합니다.
+- 양수인 픽셀 설정값은 폰트가 로드되지 않았어도 반환합니다. 배수 설정에는 로드된 폰트가 필요하며 그때까지 0을 반환합니다. 사용 예는 `Font::setLineHeightEm`를 참조하세요.
 - 가로쓰기에서는 행 간격, 세로쓰기에서는 열 간격을 제어합니다. 단위와 스레드 규칙은 `Font::drawString`을 참조하세요.
+'''
+
+snippet = '''
+void tcApp::setup() {
+    Font font; font.setLineHeightEm(1.5f); font.load(TC_FONT_SANS, 24);
+}
 '''
 
 ["Font::getLoadedGlyphCount"]
@@ -12425,15 +12443,15 @@ description.en = "Restores the font's default line spacing."
 description.ja = "行間隔をフォントの既定値に戻す。"
 description.ko = "줄 간격을 폰트 기본값으로 되돌린다."
 details.en = '''
-- Clears the custom line height so `getLineHeight()` uses the loaded font's default, or returns 0 when no font is loaded.
+- Clears both pixel and multiplier settings so `getLineHeight()` uses the loaded font's default, or returns 0 when no font is loaded.
 - This spacing separates baselines in horizontal text and columns in vertical text; see `Font::setLineHeight`.
 '''
 details.ja = '''
-- 行の高さの指定を解除し、`getLineHeight()` が読み込み済みフォントの既定値を使うようにします。未読み込みの場合は 0 を返します。
+- ピクセル指定と倍率指定を両方解除し、`getLineHeight()` が読み込み済みフォントの既定値を使うようにします。未読み込みの場合は 0 を返します。
 - この間隔は横書きではベースライン間、縦書きでは列間に使います。`Font::setLineHeight` を参照してください。
 '''
 details.ko = '''
-- 사용자 지정 줄 높이를 해제하여 `getLineHeight()`가 로드된 폰트의 기본값을 사용하도록 합니다. 로드되지 않았으면 0을 반환합니다.
+- 픽셀 및 배수 설정을 모두 해제하여 `getLineHeight()`가 로드된 폰트의 기본값을 사용하도록 합니다. 로드되지 않았으면 0을 반환합니다.
 - 이 간격은 가로쓰기에서는 베이스라인 사이에, 세로쓰기에서는 열 사이에 사용합니다. `Font::setLineHeight`를 참조하세요.
 '''
 
@@ -12542,19 +12560,27 @@ description.en = "Sets line spacing as a multiple of the font's default line hei
 description.ja = "フォントの既定の行の高さに対する倍率で行間隔を設定する。"
 description.ko = "폰트 기본 줄 높이의 배수로 줄 간격을 설정한다."
 details.en = '''
-- Stores `getDefaultLineHeight() * multiplier` as a fixed logical-pixel value: `1.0f` uses the current default and `1.5f` uses 1.5 times that height. This is a multiple of default line height, not font size.
-- The multiplier is not retained or reapplied after loading another font. Calling before a font is loaded stores 0; a nonpositive result uses the default.
+- Stores the multiplier and resolves it against `getDefaultLineHeight()` when the spacing is read, so it works before `load()` and follows the current font after reloading at another size.
+- `1.0f` uses the default line height and `1.5f` uses 1.5 times that height; this multiplies default line height rather than font size. A nonpositive multiplier selects the default; without a loaded font the effective height is 0.
+- `setLineHeight(pixels)` and `setLineHeightEm(multiplier)` set the same spacing: the last call wins, and `resetLineHeight()` clears both settings.
 - Horizontal and vertical spacing behavior is described in `Font::setLineHeight`.
 '''
 details.ja = '''
-- `getDefaultLineHeight() * multiplier` を固定の論理ピクセル値として保存します。`1.0f` は現在の既定値、`1.5f` はその 1.5 倍です。フォントサイズではなく、既定の行の高さに対する倍率です。
-- 倍率自体は保持せず、別のフォントを読み込んでも再計算しません。フォントの読み込み前に呼ぶと 0 を保存します。計算結果が 0 以下の場合は既定値を使います。
+- 倍率を保存し、間隔を取得するときに `getDefaultLineHeight()` に掛けます。`load()` 前でも設定でき、別サイズで読み直すと現在のフォントの行の高さに追従します。
+- `1.0f` は既定の行の高さ、`1.5f` はその 1.5 倍です。フォントサイズではなく既定の行の高さに対する倍率です。0 以下の倍率は既定値を選び、フォント未読み込み時の実際の高さは 0 です。
+- `setLineHeight(pixels)` と `setLineHeightEm(multiplier)` は同じ間隔を設定し、最後の呼び出しが優先され、`resetLineHeight()` は両方の設定を解除します。
 - 横書きと縦書きでの間隔の扱いは `Font::setLineHeight` を参照してください。
 '''
 details.ko = '''
-- `getDefaultLineHeight() * multiplier`를 고정된 논리 픽셀 값으로 저장합니다. `1.0f`는 현재 기본값, `1.5f`는 그 높이의 1.5배입니다. 폰트 크기가 아니라 기본 줄 높이에 대한 배수입니다.
-- 배수 자체는 보관하지 않으며 다른 폰트를 로드해도 다시 계산하지 않습니다. 폰트를 로드하기 전에 호출하면 0을 저장합니다. 계산 결과가 0 이하이면 기본값을 사용합니다.
+- 배수를 저장하고 간격을 읽을 때 `getDefaultLineHeight()`에 곱하므로 `load()` 전에 설정할 수 있고 다른 크기로 다시 로드하면 현재 폰트의 줄 높이를 따릅니다.
+- `1.0f`는 기본 줄 높이, `1.5f`는 그 높이의 1.5배입니다. 폰트 크기가 아니라 기본 줄 높이에 대한 배수입니다. 0 이하의 배수는 기본값을 선택하며 폰트를 로드하지 않으면 실제 높이는 0입니다.
+- `setLineHeight(pixels)`와 `setLineHeightEm(multiplier)`는 같은 간격을 설정하며 마지막 호출이 우선하고 `resetLineHeight()`는 두 설정을 모두 해제합니다.
 - 가로쓰기와 세로쓰기의 간격 동작은 `Font::setLineHeight`를 참조하세요.
+'''
+snippet = '''
+void tcApp::setup() {
+    Font font; font.setLineHeightEm(1.5f); font.load(TC_FONT_SANS, 24);
+}
 '''
 
 ["Font::setMaxLineLength"]
@@ -16301,15 +16327,30 @@ description.ja = "プロジェクタのアスペクト比を返す。"
 description.ko = "프로젝터의 종횡비를 반환한다."
 details.en = '''
 - Returns the stored width-to-height ratio as `float`; the default is `16.0f / 9.0f`.
-- Attaching a projection texture does not update this value from its dimensions. Set the desired ratio explicitly with `setProjectorAspect`; values are stored without validation.
+- The last call wins: `setProjectionTexture` captures an allocated texture's width / height, and a later `setProjectorAspect` overrides it; null or unallocated textures leave it unchanged. Later texture resizing does not change the captured ratio; call `setProjectionTexture` again or use `setProjectorAspect`.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 '''
 details.ja = '''
 - 保存されている幅と高さの比を `float` で返します。既定値は `16.0f / 9.0f` です。
-- 投影テクスチャを設定しても、その寸法に合わせて値は更新されません。必要な比率は `setProjectorAspect` で明示的に設定します。値は検証せずに保存します。
+- 最後の呼び出しが優先され、`setProjectionTexture` は確保済みテクスチャの幅 / 高さを保存し、後の `setProjectorAspect` はそれを上書きします。null または未確保なら比率は変わらず、後のサイズ変更も反映されないため、`setProjectionTexture` を再度呼ぶか `setProjectorAspect` を使います。
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 '''
 details.ko = '''
 - 저장된 너비와 높이의 비율을 `float`로 반환하며 기본값은 `16.0f / 9.0f`입니다.
-- 투영 텍스처를 연결해도 텍스처 크기에 맞춰 이 값을 갱신하지 않습니다. 원하는 비율은 `setProjectorAspect`로 직접 설정하며 값을 검증 없이 저장합니다.
+- 마지막 호출이 우선하므로 `setProjectionTexture`는 할당된 텍스처의 너비 / 높이를 저장하고 이후 `setProjectorAspect`가 덮어쓰며, null이나 미할당 텍스처는 비율을 유지합니다. 이후 크기 변경은 반영되지 않으므로 `setProjectionTexture`를 다시 호출하거나 `setProjectorAspect`를 사용합니다.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 '''
 
 ["Light::getQuadraticAttenuation"]
@@ -16791,6 +16832,12 @@ description.en = "Attaches a texture for projector-style lighting."
 description.ja = "プロジェクター投影用のテクスチャを設定する。"
 description.ko = "프로젝터 조명용 텍스처를 설정한다."
 details.en = '''
+- The last call wins: an allocated texture sets the aspect to its width / height, a later `setProjectorAspect` overrides it, and a later `setProjectionTexture` sets it again; null or unallocated textures leave the aspect unchanged. The ratio is captured at the call, so after Fbo reallocation or a video reporting its size late, call `setProjectionTexture` again or use `setProjectorAspect`.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 - Disabled lights neither occupy these GPU slots nor cause overflow warnings; selection follows registration order among enabled lights.
 - GPU PBR projects the texture through a Spot light and multiplies its direct diffuse and specular lighting by the sampled RGB; texture alpha is ignored. Projection uses the rectangular frustum instead of ordinary spot cone falloff, and contributes no direct lighting outside that frustum. Per-light ambient remains additive outside it.
 - Pass a pointer to a usable `Texture`, or `nullptr` to detach it; initially no texture is attached. The pointer is non-owning, so keep the texture alive while the light uses it or detach it before destruction.
@@ -16798,6 +16845,12 @@ details.en = '''
 - CPU lighting does not use this texture. Use `Light::setProjectorAspect` and `Light::setLensShift` to control the projection.
 '''
 details.ja = '''
+- 最後の呼び出しが優先され、確保済みテクスチャの幅 / 高さで比率を設定し、後の `setProjectorAspect` はそれを上書きし、後の `setProjectionTexture` は再設定します。null または未確保なら比率は変わらず、呼び出し時の比率を保持するため、Fbo の再確保や動画のサイズ確定後には `setProjectionTexture` を再度呼ぶか `setProjectorAspect` を使います。
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 - 無効な光源はこれらの GPU スロットを占有せず、超過警告の原因にもなりません。有効な光源の登録順で選択します。
 - GPU PBR は Spot の光源からテクスチャを投影し、サンプリングした RGB を直接光の拡散・鏡面反射成分に掛けます。テクスチャのアルファ値は使いません。通常のスポット円錐の減衰に代わって矩形の投影錐台を使い、その外側には直接光を適用しません。光源ごとの環境光は外側にも加算します。
 - 使用可能な `Texture` へのポインターを渡します。`nullptr` で解除でき、初期状態では未設定です。ポインターの所有権は取得しないため、光源が使っている間はテクスチャを生存させるか、破棄する前に設定を解除してください。
@@ -16805,6 +16858,12 @@ details.ja = '''
 - CPU のライティング計算ではこのテクスチャを使いません。投影の調整には `Light::setProjectorAspect` と `Light::setLensShift` を使います。
 '''
 details.ko = '''
+- 마지막 호출이 우선하므로 할당된 텍스처의 너비 / 높이로 비율을 설정하고 이후 `setProjectorAspect`가 덮어쓰며 이후 `setProjectionTexture`가 다시 설정하고, null이나 미할당 텍스처는 비율을 유지합니다. 호출 시점의 비율을 저장하므로 Fbo 재할당이나 늦게 확인된 동영상 크기를 반영하려면 `setProjectionTexture`를 다시 호출하거나 `setProjectorAspect`를 사용합니다.
+```cpp
+void tcApp::update() {
+    light.setProjectionTexture(&fbo.getTexture());
+}
+```
 - 비활성 광원은 이 GPU 슬롯을 차지하지 않으며 초과 경고도 유발하지 않습니다. 활성 광원의 등록 순서로 선택합니다.
 - GPU PBR은 Spot 조명에서 텍스처를 투영하고 샘플링한 RGB를 직접광의 확산 및 정반사 성분에 곱합니다. 텍스처 알파는 사용하지 않습니다. 일반 스포트 원뿔 감쇠 대신 직사각형 투영 절두체를 사용하며 그 바깥에는 직접광을 비추지 않습니다. 광원별 주변광은 바깥에도 더해집니다.
 - 사용 가능한 `Texture`의 포인터를 전달합니다. `nullptr`로 해제할 수 있으며 초기 상태에는 텍스처가 없습니다. 포인터의 소유권을 갖지 않으므로 조명이 사용하는 동안 텍스처를 유지하거나 소멸 전에 연결을 해제해야 합니다.
@@ -16819,15 +16878,30 @@ description.ja = "プロジェクターの縦横比を設定する。"
 description.ko = "프로젝터의 종횡비를 설정한다."
 details.en = '''
 - Stores the width-to-height ratio `a` without validation; the initial value is `16.0f / 9.0f`.
-- Controls the horizontal extent of texture projection and Spot shadow frusta. Attaching a texture does not automatically update this ratio from its dimensions.
+- Controls the horizontal extent of texture projection and Spot shadow frusta. The last call wins: this overrides the captured texture ratio, and a later `setProjectionTexture` with an allocated texture sets it again from width / height.
+```cpp
+void tcApp::setup() {
+    light.setProjectionTexture(&texture); light.setProjectorAspect(1.0f);
+}
+```
 '''
 details.ja = '''
 - 幅を高さで割った比率 `a` を検証せずに保存します。初期値は `16.0f / 9.0f` です。
-- テクスチャ投影と Spot のシャドウ錐台の横幅を決めます。テクスチャを設定しても、その寸法から比率が自動更新されることはありません。
+- テクスチャ投影と Spot のシャドウ錐台の横幅を決めます。最後の呼び出しが優先され、保存済みの比率を上書きしますが、後で確保済みテクスチャを `setProjectionTexture` に渡すと幅 / 高さで再設定されます。
+```cpp
+void tcApp::setup() {
+    light.setProjectionTexture(&texture); light.setProjectorAspect(1.0f);
+}
+```
 '''
 details.ko = '''
 - 너비를 높이로 나눈 비율 `a`를 검증 없이 저장합니다. 초기값은 `16.0f / 9.0f`입니다.
-- 텍스처 투영과 Spot 그림자 절두체의 가로 범위를 결정합니다. 텍스처를 설정해도 텍스처 크기에 따라 비율이 자동 갱신되지 않습니다.
+- 텍스처 투영과 Spot 그림자 절두체의 가로 범위를 결정합니다. 마지막 호출이 우선하므로 저장된 비율을 덮어쓰며, 이후 할당된 텍스처로 `setProjectionTexture`를 호출하면 너비 / 높이로 다시 설정됩니다.
+```cpp
+void tcApp::setup() {
+    light.setProjectionTexture(&texture); light.setProjectorAspect(1.0f);
+}
+```
 '''
 related = ["Light::getProjectorAspect", "Light::setProjectionTexture", "Light::computeProjectorViewProj"]
 
@@ -19798,35 +19872,47 @@ description.ja = "メッシュの頂点を GPU の点群として描画する。
 description.ko = "메시의 정점을 GPU 포인트 클라우드로 그린다."
 related = ["Mesh::draw", "setPointStyle", "setPointSize", "PointStyle", "Mesh::uploadPointsToGpu", "Mesh::getGpuPointBuffer"]
 details.en = '''
+- Points follow `setBlendMode()`. Alpha preserves the existing depth-writing coverage rendering (Pixel overwrites without coverage). Disabled also writes depth. Add, Multiply, Screen, Subtract, and Custom test depth without writing it and use per-point alpha multiplied by the draw color alpha; Multiply, Screen, and Custom with `premultiplySource` premultiply the fragment RGB. For blended points:
+```cpp
+void tcApp::draw() { setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 - Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
 - Normally selected by `Mesh::draw` for `PrimitiveMode::Points`; direct calls draw every vertex as a point regardless of the mesh mode and ignore indices, normals, and materials.
 - Calls `uploadPointsToGpu()` and draws the uploaded positions and colors in one GPU draw call, avoiding per-frame CPU submission of individual unchanged points.
-- `PointStyle::Square` and `PointStyle::Round` use camera-facing quads sized by `setPointSize()` in logical pixels; round edges use alpha-to-coverage on multisampled targets. `PointStyle::Pixel` uses one device pixel per point and ignores point size.
+- `PointStyle::Square` and `PointStyle::Round` use camera-facing quads sized by `setPointSize()` in logical pixels; in Alpha mode, round edges use alpha-to-coverage on multisampled targets. `PointStyle::Pixel` uses one device pixel per point and ignores point size.
 - Existing vertex colors are retained; missing entries in a non-empty array are white `(1, 1, 1, 1)`. With no colors, unlit drawing uses the current draw color and GPU points use white multiplied by the draw color.
 - Skips drawing when no point buffer exists or the required shader or pipeline is unavailable. For buffer reuse, empty meshes, and deferred drawing, see `Mesh::draw`.
 '''
 details.ja = '''
+- 点描画は `setBlendMode()` に従います。Alpha は従来の深度を書き込む coverage 描画を維持します（Pixel は coverage なしで上書き）。Disabled も深度を書き込みます。Add、Multiply、Screen、Subtract、Custom は深度を検査しますが書き込まず、各点の alpha と描画色の alpha の積を使います。Multiply、Screen と `premultiplySource` を指定した Custom はフラグメントの RGB に alpha を乗算します。ブレンドする点の例:
+```cpp
+void tcApp::draw() { setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 - 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
 - 通常は `PrimitiveMode::Points` の `Mesh::draw` が選択します。直接呼び出した場合はメッシュのモードにかかわらず全頂点を点として描画し、インデックス、法線、マテリアルは使いません。
 - `uploadPointsToGpu()` を呼び、アップロードした位置と色を 1 回の GPU 描画で描きます。変更のない点を毎フレーム CPU から個別に送る処理を省きます。
-- `PointStyle::Square` と `PointStyle::Round` はカメラに向いた四角形を使い、`setPointSize()` の論理ピクセル単位のサイズで描きます。丸い輪郭にはマルチサンプル描画先で alpha-to-coverage を使います。`PointStyle::Pixel` は各点を 1 デバイスピクセルで描き、点のサイズを無視します。
+- `PointStyle::Square` と `PointStyle::Round` はカメラに向いた四角形を使い、`setPointSize()` の論理ピクセル単位のサイズで描きます。Alpha モードでは丸い輪郭にマルチサンプル描画先の alpha-to-coverage を使います。`PointStyle::Pixel` は各点を 1 デバイスピクセルで描き、点のサイズを無視します。
 - 既存の頂点色は保持し、空でない配列の不足分だけ白 `(1, 1, 1, 1)` を使います。色配列が空なら、ライティングなしの描画は現在の描画色、GPU の点描画は白に描画色を乗算します。
 - 点のバッファがない場合や、必要なシェーダーまたはパイプラインを利用できない場合は描画しません。バッファの再利用、空のメッシュ、遅延描画については `Mesh::draw` を参照してください。
 '''
 details.ko = '''
+- 포인트는 `setBlendMode()`를 따릅니다. Alpha는 기존의 깊이를 기록하는 coverage 렌더링을 유지합니다(Pixel은 coverage 없이 덮어씀). Disabled도 깊이를 기록합니다. Add, Multiply, Screen, Subtract, Custom은 깊이를 검사하지만 기록하지 않으며 각 점의 alpha와 그리기 색상 alpha의 곱을 사용합니다. Multiply, Screen 및 `premultiplySource`를 지정한 Custom은 프래그먼트 RGB에 alpha를 곱합니다. 블렌딩 포인트 예:
+```cpp
+void tcApp::draw() { setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 - 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
 ```
 - 보통 `PrimitiveMode::Points`의 `Mesh::draw`가 선택합니다. 직접 호출하면 메시 모드와 관계없이 모든 정점을 점으로 그리며 인덱스, 법선, 머티리얼은 사용하지 않습니다.
 - `uploadPointsToGpu()`를 호출하고 업로드한 위치와 색상을 한 번의 GPU 그리기 호출로 그립니다. 변경되지 않은 점을 매 프레임 CPU에서 개별적으로 제출하는 처리를 줄입니다.
-- `PointStyle::Square`와 `PointStyle::Round`는 카메라를 향한 사각형을 사용하며 `setPointSize()`의 논리 픽셀 크기로 그립니다. 둥근 가장자리는 멀티샘플 대상에서 alpha-to-coverage를 사용합니다. `PointStyle::Pixel`은 점마다 디바이스 픽셀 하나를 사용하고 점 크기를 무시합니다.
+- `PointStyle::Square`와 `PointStyle::Round`는 카메라를 향한 사각형을 사용하며 `setPointSize()`의 논리 픽셀 크기로 그립니다. Alpha 모드에서는 둥근 가장자리에 멀티샘플 대상의 alpha-to-coverage를 사용합니다. `PointStyle::Pixel`은 점마다 디바이스 픽셀 하나를 사용하고 점 크기를 무시합니다.
 - 기존 정점 색상은 유지하고 비어 있지 않은 배열의 부족한 항목만 흰색 `(1, 1, 1, 1)`으로 처리합니다. 색상 배열이 비어 있으면 조명 없는 그리기는 현재 색상을, GPU 점은 흰색에 현재 색상을 곱합니다.
 - 점 버퍼가 없거나 필요한 셰이더 또는 파이프라인을 사용할 수 없으면 그리지 않습니다. 버퍼 재사용, 빈 메시, 지연 그리기에 대해서는 `Mesh::draw`를 참조하세요.
 '''
@@ -27580,28 +27666,37 @@ details.en = '''
 - `Square`, the default, draws screen-facing squares and is the least costly splat style; `Round` draws screen-facing discs.
 - `Square` and `Round` use `setPointSize()` in logical pixels; FBO rendering and pixel-perfect mode use target pixels.
 - `Pixel` draws true one-device-pixel point primitives and ignores `setPointSize()`.
-- `Round` smooths disc edges through alpha-to-coverage, which requires a multisampled render target for smooth edges.
+- `Round` uses alpha-to-coverage in Alpha mode; blended modes use analytic edge alpha. See `Mesh::drawGpuPoints` for blend and depth behavior. To use blended edges:
+```cpp
+void tcApp::draw() { setPointStyle(PointStyle::Round); setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 '''
 details.ja = '''
 - `setPointStyle()` で `PrimitiveMode::Points` のメッシュの描画形状を選びます。3 種類とも GPU に保持した点のバッファを使用します。
 - デフォルトの `Square` は画面に正対する正方形を描き、スプラットの中で最も軽量です。`Round` は画面に正対する円を描きます。
 - `Square` と `Round` のサイズは `setPointSize()` で論理ピクセル単位で指定します。FBO への描画とピクセルパーフェクトモードでは、ターゲットのピクセル単位になります。
 - `Pixel` は実際のデバイスピクセルで 1 ピクセルの点プリミティブを描き、`setPointSize()` を無視します。
-- `Round` は alpha-to-coverage で円の輪郭を滑らかにします。滑らかな輪郭にはマルチサンプルの描画ターゲットが必要です。
+- `Round` は Alpha モードで alpha-to-coverage、ブレンドモードで解析的な輪郭の alpha を使います。ブレンドと深度の動作は `Mesh::drawGpuPoints` を参照してください。ブレンドする輪郭の例:
+```cpp
+void tcApp::draw() { setPointStyle(PointStyle::Round); setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 '''
 details.ko = '''
 - `setPointStyle()`로 `PrimitiveMode::Points` 메시의 점 모양을 선택합니다. 세 스타일 모두 GPU에 유지되는 포인트 버퍼를 사용합니다.
 - 기본값인 `Square`는 화면을 향하는 정사각형을 그리며 스플랫 중 비용이 가장 적습니다. `Round`는 화면을 향하는 원을 그립니다.
 - `Square`와 `Round`의 크기는 `setPointSize()`로 논리 픽셀 단위로 지정합니다. FBO 렌더링과 픽셀 퍼펙트 모드에서는 대상의 픽셀 단위를 사용합니다.
 - `Pixel`은 실제 디바이스 픽셀로 1픽셀인 점 프리미티브를 그리며 `setPointSize()`를 무시합니다.
-- `Round`는 alpha-to-coverage로 원의 가장자리를 부드럽게 합니다. 부드러운 가장자리를 얻으려면 멀티샘플 렌더 타깃이 필요합니다.
+- `Round`는 Alpha 모드에서 alpha-to-coverage를, 블렌드 모드에서 해석적 가장자리 alpha를 사용합니다. 블렌드와 깊이 동작은 `Mesh::drawGpuPoints`를 참고하세요. 블렌딩 가장자리 예:
+```cpp
+void tcApp::draw() { setPointStyle(PointStyle::Round); setBlendMode(BlendMode::Add); mesh.drawGpuPoints(); }
+```
 '''
 value_desc.Square.en = "Billboarded quad splat (lightest, default)."
 value_desc.Square.ja = "ビルボード四角スプラット（最軽量・デフォルト）。"
 value_desc.Square.ko = "빌보드 사각 스플랫(가장 가벼움, 기본값)."
-value_desc.Round.en = "Anti-aliased disc splat (alpha-to-coverage)."
-value_desc.Round.ja = "アンチエイリアスされた円スプラット（alpha-to-coverage）。"
-value_desc.Round.ko = "안티앨리어싱된 원 스플랫(alpha-to-coverage)."
+value_desc.Round.en = "Anti-aliased disc splat."
+value_desc.Round.ja = "アンチエイリアスされた円スプラット。"
+value_desc.Round.ko = "안티앨리어싱된 원 스플랫."
 value_desc.Pixel.en = "True 1px point primitive (ignores point size)."
 value_desc.Pixel.ja = "本物の 1px 点プリミティブ（サイズを無視）。"
 value_desc.Pixel.ko = "진짜 1px 포인트 프리미티브(크기를 무시)."
@@ -27639,19 +27734,19 @@ details.en = '''
 - The available values are `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip`, and `Quads`; unlike `PrimitiveMode`, this enum has no triangle fan or line loop.
 - The standard drawing writer supports all six values; `Quads` groups each four vertices into a quadrilateral.
 - Custom shader drawing currently produces geometry only for `Triangles`, `TriangleStrip`, and `Quads`; strips become indexed triangles, and each complete quad becomes triangles `(0, 1, 2)` and `(0, 2, 3)`.
-- In the custom shader path, `Lines` and `LineStrip` submissions are ignored, and `Points` produces no draw.
+- In the custom shader path, `Lines` and `LineStrip` are drawn as 1 px lines and `Points` as 1 px points, with the custom shader.
 '''
 details.ja = '''
 - 値は `Points`、`Lines`、`LineStrip`、`Triangles`、`TriangleStrip`、`Quads` です。`PrimitiveMode` と異なり、三角形ファンとラインループはありません。
 - 標準の描画ライターは 6 種類すべてに対応します。`Quads` は 4 頂点ずつを四角形として扱います。
 - カスタムシェーダー描画で現在ジオメトリを描くのは `Triangles`、`TriangleStrip`、`Quads` だけです。帯はインデックス付き三角形に変換し、完全な四角形ごとに `(0, 1, 2)` と `(0, 2, 3)` の三角形に変換します。
-- カスタムシェーダーの経路では `Lines` と `LineStrip` の送信を無視し、`Points` も描画されません。
+- カスタムシェーダーの経路では、`Lines` と `LineStrip` は 1 px の線として、`Points` は 1 px の点として、そのシェーダーで描画します。
 '''
 details.ko = '''
 - 값은 `Points`, `Lines`, `LineStrip`, `Triangles`, `TriangleStrip`, `Quads`입니다. `PrimitiveMode`와 달리 삼각형 팬과 선 루프는 없습니다.
 - 표준 그리기 라이터는 여섯 값을 모두 지원합니다. `Quads`는 정점 네 개씩 사각형으로 처리합니다.
 - 커스텀 셰이더 그리기에서 현재 지오메트리를 그리는 값은 `Triangles`, `TriangleStrip`, `Quads`뿐입니다. 스트립은 인덱스 삼각형으로 변환하고 완전한 사각형마다 `(0, 1, 2)`와 `(0, 2, 3)` 삼각형으로 변환합니다.
-- 커스텀 셰이더 경로에서는 `Lines`와 `LineStrip` 제출을 무시하며 `Points`도 그리지 않습니다.
+- 커스텀 셰이더 경로에서는 `Lines`와 `LineStrip`은 1 px 선으로, `Points`는 1 px 점으로 해당 셰이더를 사용해 그립니다.
 '''
 keywords = ["triangle", "line", "topology"]
 related = ["PrimitiveMode", "Mesh", "Shader"]
@@ -28962,21 +29057,21 @@ description.en = "Sets the rectangle's height."
 description.ja = "矩形の高さを設定する。"
 description.ko = "사각형의 높이를 설정한다."
 details.en = '''
-- `setHeight(float h)` stores the height without clamping and leaves the width unchanged.
-- Calls `onSizeChanged()` immediately after storing a different height; an equal value does not trigger the callback.
+- `setHeight(float h)` calls virtual `setSize(getWidth(), h)`, including derived overrides such as `App::setSize`.
+- The base `RectNode::setSize` stores the height without clamping, preserves the other dimension, and calls `onSizeChanged()` once when the size changes; an equal size does not trigger the callback. Derived classes use their own `setSize` behavior.
 - See `RectNode` for size units and bounds.
 '''
 details.ja = '''
-- `setHeight(float h)` は高さを範囲制限せずに保存し、幅は変更しません。
-- 異なる高さを保存した直後に `onSizeChanged()` を呼び出します。同じ値では呼び出しません。
+- `setHeight(float h)` は仮想関数 `setSize(getWidth(), h)` を呼び、`App::setSize` などの派生クラスのオーバーライドも使います。
+- 基底の `RectNode::setSize` は高さを範囲制限せずに保存し、もう一方の寸法を保ちます。サイズが変われば `onSizeChanged()` を 1 回呼び、同じサイズでは呼びません。派生クラスではその `setSize` の動作に従います。
 - サイズの単位と境界は `RectNode` を参照してください。
 '''
 details.ko = '''
-- `setHeight(float h)`는 높이를 범위 제한 없이 저장하며 너비는 변경하지 않습니다.
-- 다른 높이를 저장한 직후 `onSizeChanged()`를 호출합니다. 같은 값이면 호출하지 않습니다.
+- `setHeight(float h)`는 가상 함수 `setSize(getWidth(), h)`를 호출하며 `App::setSize` 같은 파생 클래스의 재정의도 사용합니다.
+- 기본 `RectNode::setSize`는 높이를 범위 제한 없이 저장하고 다른 크기는 유지합니다. 크기가 바뀌면 `onSizeChanged()`를 한 번 호출하며 같은 크기면 호출하지 않습니다. 파생 클래스에서는 해당 `setSize` 동작을 따릅니다.
 - 크기의 단위와 경계는 `RectNode`를 참조하세요.
 '''
-related = ["RectNode::getHeight", "RectNode::onSizeChanged", "RectNode"]
+related = ["RectNode::getHeight", "RectNode::setSize", "RectNode::onSizeChanged", "App::setSize", "RectNode"]
 
 ["RectNode::setRect"]
 category = "scene_graph"
@@ -29045,21 +29140,21 @@ description.en = "Sets the rectangle's width."
 description.ja = "矩形の幅を設定する。"
 description.ko = "사각형의 너비를 설정한다."
 details.en = '''
-- `setWidth(float w)` stores the width without clamping and leaves the height unchanged.
-- Calls `onSizeChanged()` immediately after storing a different width; an equal value does not trigger the callback.
+- `setWidth(float w)` calls virtual `setSize(w, getHeight())`, including derived overrides such as `App::setSize`.
+- The base `RectNode::setSize` stores the width without clamping, preserves the other dimension, and calls `onSizeChanged()` once when the size changes; an equal size does not trigger the callback. Derived classes use their own `setSize` behavior.
 - See `RectNode` for size units and bounds.
 '''
 details.ja = '''
-- `setWidth(float w)` は幅を範囲制限せずに保存し、高さは変更しません。
-- 異なる幅を保存した直後に `onSizeChanged()` を呼び出します。同じ値では呼び出しません。
+- `setWidth(float w)` は仮想関数 `setSize(w, getHeight())` を呼び、`App::setSize` などの派生クラスのオーバーライドも使います。
+- 基底の `RectNode::setSize` は幅を範囲制限せずに保存し、もう一方の寸法を保ちます。サイズが変われば `onSizeChanged()` を 1 回呼び、同じサイズでは呼びません。派生クラスではその `setSize` の動作に従います。
 - サイズの単位と境界は `RectNode` を参照してください。
 '''
 details.ko = '''
-- `setWidth(float w)`는 너비를 범위 제한 없이 저장하며 높이는 변경하지 않습니다.
-- 다른 너비를 저장한 직후 `onSizeChanged()`를 호출합니다. 같은 값이면 호출하지 않습니다.
+- `setWidth(float w)`는 가상 함수 `setSize(w, getHeight())`를 호출하며 `App::setSize` 같은 파생 클래스의 재정의도 사용합니다.
+- 기본 `RectNode::setSize`는 너비를 범위 제한 없이 저장하고 다른 크기는 유지합니다. 크기가 바뀌면 `onSizeChanged()`를 한 번 호출하며 같은 크기면 호출하지 않습니다. 파생 클래스에서는 해당 `setSize` 동작을 따릅니다.
 - 크기의 단위와 경계는 `RectNode`를 참조하세요.
 '''
-related = ["RectNode::getWidth", "RectNode::onSizeChanged", "RectNode"]
+related = ["RectNode::getWidth", "RectNode::setSize", "RectNode::onSizeChanged", "App::setSize", "RectNode"]
 
 ["CornerType"]
 keywords = ["corner", "rounded", "squircle", "superellipse", "button"]
@@ -31722,7 +31817,15 @@ void tcApp::draw() {
 
 - Holds vertex and fragment shader programs loaded through a sokol-shdc descriptor function; `load()` returns success or failure, and a new object starts unloaded.
 - Use `begin()` and `end()`, or `pushShader()` and `popShader()`, around drawing calls; configure uniform blocks with `setUniform()` and texture bindings with `setTexture()`.
-- The base vertex layout is position with three components, texture coordinates with two, and color with four. Direct submissions of `PrimitiveType::Lines` and `PrimitiveType::LineStrip` are discarded.
+- The base vertex layout is position with three components, texture coordinates with two, and color with four. `pushShader()` draws immediate lines, shape outlines, Bezier curves and points with the custom shader, on windows and Fbos. `Lines` and `LineStrip` use line-list pipelines; `Points` uses a point pipeline. Lines stay 1 px wide and `setStrokeWeight()` has no effect on them. For thick lines, draw triangle-based strokes:
+```cpp
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
+```
 - The base pipeline always passes the depth test, disables depth writes, and disables face culling. Blending follows the current target state (Alpha by default).
 - Each window has its own shader stack, and each scope belongs to the render-target activation where it began. End scopes in reverse order on that same activation; keep each active shader loaded, alive, and at the same address until its scope ends.
 - Ordinary shader draws record vertices, uniform bytes, and texture bindings for later replay. After ending its scope, the Shader object may be destroyed before replay; owned GPU resources are retained while recorded draws still reference them.
@@ -31784,7 +31887,15 @@ void tcApp::draw() {
 
 - sokol-shdc の記述関数を通して読み込む頂点シェーダーとフラグメントシェーダーを保持します。`load()` は成功または失敗を返し、新しいオブジェクトは未読み込みの状態です。
 - 描画呼び出しを `begin()` と `end()`、または `pushShader()` と `popShader()` で囲みます。uniform ブロックは `setUniform()`、テクスチャの割り当ては `setTexture()` で設定します。
-- 基本の頂点レイアウトは、3 成分の位置、2 成分のテクスチャ座標、4 成分の色です。`PrimitiveType::Lines` と `PrimitiveType::LineStrip` を直接送信した場合は描画を省略します。
+- 基本の頂点レイアウトは、3 成分の位置、2 成分のテクスチャ座標、4 成分の色です。`pushShader()` 内の直接の線、形状の輪郭、Bezier 曲線、点は、ウィンドウと Fbo で独自シェーダーを使って描画します。`Lines` と `LineStrip` は線リスト、`Points` は点のパイプラインを使います。線幅は 1 px のままで、`setStrokeWeight()` は効きません。太い線には三角形ベースのストロークを使います。
+```cpp
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
+```
 - 基本のパイプラインは深度テストを常に通過させ、深度書き込みと裏面カリングを無効にします。ブレンドは描画先の現在の設定（既定は Alpha）に従います。
 - シェーダースタックはウィンドウごとに独立し、各スコープは開始時の描画ターゲットの有効化に結び付きます。同じ有効化の範囲内で、開始と逆順に終了してください。スコープを終了するまでは、シェーダーを読み込み済みのまま存続させ、アドレスも変えないでください。
 - 通常のシェーダー描画は、頂点、uniform のバイト列、テクスチャの割り当てを記録して後で実行します。スコープを終了した後は、実行前に Shader オブジェクトを破棄できます。所有する GPU リソースは、記録済みの描画が参照している間は保持されます。
@@ -31846,7 +31957,15 @@ void tcApp::draw() {
 
 - sokol-shdc의 기술 함수로 로드하는 버텍스 및 프래그먼트 셰이더 프로그램을 보관합니다. `load()`는 성공 여부를 반환하며 새 객체는 로드되지 않은 상태로 시작합니다.
 - 그리기 호출을 `begin()`과 `end()` 또는 `pushShader()`와 `popShader()`로 감쌉니다. uniform 블록은 `setUniform()`으로, 텍스처 바인딩은 `setTexture()`로 설정합니다.
-- 기본 버텍스 레이아웃은 3성분 위치, 2성분 텍스처 좌표, 4성분 색상입니다. `PrimitiveType::Lines`와 `PrimitiveType::LineStrip`을 직접 제출하면 그리기를 생략합니다.
+- 기본 버텍스 레이아웃은 3성분 위치, 2성분 텍스처 좌표, 4성분 색상입니다. `pushShader()` 안의 직접 선, 도형 외곽선, Bezier 곡선과 점은 창과 Fbo에서 사용자 셰이더로 그립니다. `Lines`와 `LineStrip`은 선 목록, `Points`는 점 파이프라인을 사용합니다. 선 너비는 1 px이며 `setStrokeWeight()`는 적용되지 않습니다. 굵은 선은 삼각형 기반 스트로크를 사용하세요.
+```cpp
+void tcApp::draw() {
+    pushShader(shader);
+    setStrokeWeight(6);
+    drawStroke(10, 10, 100, 100);
+    popShader();
+}
+```
 - 기본 파이프라인은 깊이 테스트를 항상 통과하며 깊이 쓰기와 뒷면 컬링을 비활성화합니다. 블렌딩은 타깃의 현재 설정(기본값 Alpha)을 따릅니다.
 - 창마다 별도의 셰이더 스택이 있으며 각 범위는 시작 당시의 렌더 타깃 활성화에 속합니다. 동일한 활성화 안에서 시작한 역순으로 범위를 종료해야 합니다. 범위가 끝날 때까지 셰이더를 로드된 상태로 유지하고 객체의 수명과 주소도 유지해야 합니다.
 - 일반 셰이더 그리기는 버텍스, uniform 바이트, 텍스처 바인딩을 기록하여 나중에 실행합니다. 범위를 종료한 뒤에는 실행 전에 Shader 객체를 소멸시킬 수 있습니다. 소유한 GPU 리소스는 기록된 그리기 명령이 참조하는 동안 유지됩니다.
@@ -40199,7 +40318,7 @@ details.en = '''
 - `rotateTo(float radians)` sets an absolute Z-axis angle, while `rotateTo(const Quaternion& q)` sets a target orientation; all TweenMod angle arguments use radians, with `TAU` representing one full turn.
 - At `start()`, the matching `rotateFrom()` value supplies the start when set; otherwise the scalar overload reads `getRot()` and the quaternion overload reads `getQuaternion()`.
 - Scalar angles interpolate numerically without wrapping to the shortest path, allowing multiple turns; quaternion interpolation uses `Quaternion::slerp`, which selects the shorter path.
-- Each update applies scalar Z rotation first, replacing the node's full orientation with a Z-only rotation; enabled Euler X/Y animations follow, preserving the other Euler components at that step.
+- Each update applies scalar Z rotation first, changing only `getEuler().z` and preserving X/Y with `setEuler()`; enabled Euler X/Y animations follow. `rotateZTo()` and `rotateBy()` use the same Z-component rule.
 - Quaternion animation is applied last and overrides any scalar or Euler rotation configured on the same modifier.
 - Shared configuration, playback, and chaining rules are described in `TweenMod::moveTo`.
 '''
@@ -40207,7 +40326,7 @@ details.ja = '''
 - `rotateTo(float radians)` は Z 軸の絶対角度を、`rotateTo(const Quaternion& q)` は目標姿勢を設定します。TweenMod の角度引数はすべてラジアンで、`TAU` が 1 回転を表します。
 - `start()` 時に対応する `rotateFrom()` が設定されていればその値を開始値にします。それ以外は角度版が `getRot()`、クォータニオン版が `getQuaternion()` を読み取ります。
 - 角度は最短経路への折り返しをせず数値として補間するため、複数回転も指定できます。クォータニオンは短い経路を選ぶ `Quaternion::slerp` で補間します。
-- 更新時は角度指定の Z 回転を最初に適用し、ノードの姿勢全体を Z 軸だけの回転に置き換えます。続いて有効なオイラー角の X/Y アニメーションを適用し、その時点の他のオイラー角成分を保持します。
+- 更新時は角度指定の Z 回転を最初に適用し、`getEuler().z` だけを変更して `setEuler()` で X/Y を保持します。続いて有効なオイラー角の X/Y アニメーションを適用します。`rotateZTo()` と `rotateBy()` も同じ Z 成分の規則に従います。
 - クォータニオンのアニメーションは最後に適用し、同じ Mod に設定した角度指定やオイラー角の回転を上書きします。
 - 共通の設定方法、再生、チェインの扱いは `TweenMod::moveTo` を参照してください。
 '''
@@ -40215,7 +40334,7 @@ details.ko = '''
 - `rotateTo(float radians)`는 Z축 절대 각도를 설정하고, `rotateTo(const Quaternion& q)`는 목표 자세를 설정합니다. TweenMod의 모든 각도 인수는 라디안이며 `TAU`는 한 바퀴를 나타냅니다.
 - `start()` 시 대응하는 `rotateFrom()`을 설정했으면 해당 값을 시작값으로 사용합니다. 그렇지 않으면 각도 버전은 `getRot()`을, 쿼터니언 버전은 `getQuaternion()`을 읽습니다.
 - 각도는 최단 경로로 감지 않고 수치로 보간하므로 여러 바퀴를 지정할 수 있습니다. 쿼터니언은 짧은 경로를 선택하는 `Quaternion::slerp`로 보간합니다.
-- 갱신 시 각도로 지정한 Z 회전을 먼저 적용하여 노드의 전체 자세를 Z축만의 회전으로 교체합니다. 이어서 활성화한 오일러 X/Y 애니메이션을 적용하며, 그 시점의 다른 오일러 성분은 유지합니다.
+- 갱신 시 각도로 지정한 Z 회전을 먼저 적용하며, `getEuler().z`만 바꾸고 `setEuler()`로 X/Y를 유지합니다. 이어서 활성화한 오일러 X/Y 애니메이션을 적용합니다. `rotateZTo()`와 `rotateBy()`도 같은 Z 성분 규칙을 따릅니다.
 - 쿼터니언 애니메이션은 마지막에 적용하며, 같은 Mod에 설정한 각도 지정 회전이나 오일러 회전을 덮어씁니다.
 - 공통 설정 방법, 재생 및 체이닝 규칙은 `TweenMod::moveTo`를 참조하세요.
 '''
@@ -40224,8 +40343,8 @@ snippet = '''
 void tcApp::setup() {
     auto node = make_shared<Node>();
     addChild(node);
-    auto tween = node->addMod<TweenMod>();
-    tween->rotateFrom(0.0f).rotateTo(TAU).duration(2.0f).start();
+    node->setEuler(0.5f, 0.3f, 0.0f);
+    node->addMod<TweenMod>()->rotateZTo(TAU / 4).duration(1.0f).start();
 }
 '''
 
@@ -51901,6 +52020,12 @@ description.en = "Draw fixed-size bitmap text at a 2D position, or as a screen-f
 description.ja = "2D座標に固定サイズのビットマップテキストを描画する。3D空間では画面に正対するラベルとして描画する。"
 description.ko = "2D 좌표에 고정 크기 비트맵 텍스트를 그린다. 3D 공간에서는 화면을 향하는 라벨로 그린다."
 details.en = '''
+- Every overload follows the current `setBlendMode()`, including aligned, scaled, screen-fixed and camera billboard text on windows and Fbos. Restore Alpha when additive text is finished.
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add); drawBitmapString("Glow", 20, 20); resetBlendMode();
+}
+```
 - Draws `text` using the built-in bitmap font. Each ASCII character occupies an 8x16 pixel cell (a 13-pixel-tall glyph plus padding); non-ASCII characters use their own registered width, falling back to a half-width placeholder glyph when not registered. The position (x, y) follows the same coordinate conventions as other 2D drawing — see `drawRect` for the basics.
 - Printable ASCII (`U+0020`–`U+007E`) always uses the built-in glyphs, even after `bitmapfont::registerGlyph()`; use a non-ASCII codepoint such as `U+E000` for a custom glyph.
 - For the `(x, y)` forms, size, alignment, and following the transform are three separate settings. By default (`screenFixed = true`) the text is fixed to the screen: only the position moves with the current matrix, and the glyphs stay upright at their pixel size, ignoring any rotation or scale from `pushMatrix`. Pass `screenFixed = false` as the last argument to make the text rotate and scale together with the current transform.
@@ -51923,6 +52048,12 @@ void tcApp::setup() {
 ```
 '''
 details.ja = '''
+- すべてのオーバーロードは現在の `setBlendMode()` に従います。ウィンドウと Fbo の配置指定、拡大、画面固定、カメラのビルボード文字も同じです。加算で文字を描いた後は Alpha に戻します。
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add); drawBitmapString("Glow", 20, 20); resetBlendMode();
+}
+```
 - `text` を組み込みのビットマップフォントで描画します。ASCII 文字は 8x16 ピクセルのセル（13ピクセルの高さのグリフにパディングを加えたもの）を占め、ASCII 以外の文字は登録済みの幅を使用し、未登録の場合は半角相当のプレースホルダーグリフになります。位置 (x, y) の座標の考え方は他の2D描画と同じです。基本的な考え方は `drawRect` を参照してください。
 - 表示可能な ASCII（`U+0020`〜`U+007E`）は、`bitmapfont::registerGlyph()` で登録しても常に組み込みの字形を使います。独自の字形には `U+E000` など ASCII 以外のコードポイントを使ってください。
 - `(x, y)` を取る形式では、大きさ、揃え、変形への追従の 3 つを別々に指定します。デフォルト（`screenFixed = true`）では、テキストは画面に固定されます。位置だけが現在の行列に従って移動し、グリフはピクセル単位の大きさのまま正立して、`pushMatrix` による回転や拡大縮小の影響を受けません。テキストを現在の変形と一緒に回転・拡大縮小させたい場合は、最後の引数に `screenFixed = false` を指定してください。
@@ -51945,6 +52076,12 @@ void tcApp::setup() {
 ```
 '''
 details.ko = '''
+- 모든 오버로드는 현재 `setBlendMode()`를 따릅니다. 창과 Fbo의 정렬, 배율, 화면 고정 및 카메라 빌보드 텍스트에도 적용됩니다. 가산 텍스트를 그린 후 Alpha로 복원합니다.
+```cpp
+void tcApp::draw() {
+    setBlendMode(BlendMode::Add); drawBitmapString("Glow", 20, 20); resetBlendMode();
+}
+```
 - `text`를 내장된 비트맵 폰트로 그립니다. ASCII 문자는 8x16 픽셀 셀(13픽셀 높이의 글리프에 여백을 더한 것)을 차지하며, ASCII가 아닌 문자는 등록된 고유 너비를 사용하고, 등록되지 않은 경우 반각 크기의 대체 글리프가 사용됩니다. 위치 (x, y)의 좌표 개념은 다른 2D 드로잉과 동일합니다. 기본 개념은 `drawRect`를 참조하세요.
 - 출력 가능한 ASCII(`U+0020`–`U+007E`)는 `bitmapfont::registerGlyph()`로 등록해도 항상 내장 글리프를 사용합니다. 사용자 정의 글리프에는 `U+E000`처럼 ASCII가 아닌 코드 포인트를 사용합니다.
 - `(x, y)`를 받는 형식에서는 크기, 정렬, 변환 추종의 세 가지를 따로 지정합니다. 기본값(`screenFixed = true`)에서는 텍스트가 화면에 고정됩니다. 위치만 현재 행렬을 따라 이동하고 글리프는 픽셀 단위 크기 그대로 똑바로 서며 `pushMatrix`에 의한 회전이나 크기 조절의 영향을 받지 않습니다. 텍스트를 현재 변환과 함께 회전·확대/축소하려면 마지막 인자에 `screenFixed = false`를 지정하세요.
@@ -51986,19 +52123,34 @@ description.en = "Draw bitmap text with a solid background rectangle behind it."
 description.ja = "背景の矩形付きでビットマップテキストを描画する。"
 description.ko = "배경 사각형과 함께 비트맵 텍스트를 그린다."
 details.en = '''
-- Draws `text` the same way as `drawBitmapString`, but first fills a solid rectangle behind it so the text stays readable over any background. `background` defaults to black and `foreground` to white; pass your own `Color` values to change either.
+- Draws `text` the same way as `drawBitmapString`, but first fills a rectangle behind it. Both the background and foreground follow the current blend mode. For a readable overlay independent of the app mode, select Alpha inside a saved style. `background` defaults to black and `foreground` to white; pass your own `Color` values to change either.
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
 - The background rectangle is sized to the text's measured width and height (adding horizontal padding only, so adjacent lines do not overlap) and is positioned using the same alignment currently set by `setTextAlign()`.
 - Unlike `drawBitmapString`, this function has no `Vec3`, `screenFixed` or `scale` overload: it always draws in screen-fixed 2D, at (x, y) in the current coordinate space. As with screen-fixed `drawBitmapString`, only (x, y) goes through the current matrix and the alignment is applied on screen, so the box and its text stay together on the transformed anchor under any rotation or scale.
 - It saves and restores your drawing style internally (equivalent to `pushStyle()`/`popStyle()`), so calling it does not change your current fill/stroke state or color afterward.
 '''
 details.ja = '''
-- `drawBitmapString` と同じ方法で `text` を描画しますが、その前に背景の矩形を塗りつぶして描くため、どんな背景の上でもテキストが読みやすくなります。`background` の既定値は黒、`foreground` の既定値は白です。それぞれ独自の `Color` を渡すことで変更できます。
+- `drawBitmapString` と同じ方法で `text` を描画し、その前に背景の矩形を塗りつぶします。背景と文字の両方が現在のブレンドモードに従います。アプリのモードによらず読みやすい表示にするには、スタイルを保存して Alpha を指定します。`background` の既定値は黒、`foreground` の既定値は白です。それぞれ独自の `Color` を渡すことで変更できます。
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
 - 背景の矩形は、テキストの幅と高さに合わせたサイズになります（水平方向のみパディングを加えるため、隣接する行とは重なりません）。位置は現在 `setTextAlign()` で設定されている配置に合わせて決まります。
 - `drawBitmapString` と異なり、この関数には `Vec3` 版、`screenFixed`、`scale` のオーバーロードはありません。常に画面に固定された2Dとして、現在の座標空間の (x, y) に描画されます。画面に固定された `drawBitmapString` と同じく、現在の行列を通るのは (x, y) だけで、揃えは画面上で適用します。そのため、どんな回転や拡大縮小の下でも、矩形とテキストは変換後の基準点に一緒に揃います。
 - 内部で描画スタイルを保存・復元します（`pushStyle()` / `popStyle()` と同等）。そのため呼び出し後も、現在の塗り・ストロークの状態や色は変わりません。
 '''
 details.ko = '''
-- `drawBitmapString`와 같은 방식으로 `text`를 그리지만, 그 전에 배경 사각형을 채워 그리므로 어떤 배경 위에서도 텍스트를 읽기 쉽게 유지합니다. `background`의 기본값은 검정색, `foreground`의 기본값은 흰색입니다. 각각에 원하는 `Color` 값을 전달해 바꿀 수 있습니다.
+- `drawBitmapString`와 같은 방식으로 `text`를 그리기 전에 배경 사각형을 채웁니다. 배경과 텍스트 모두 현재 블렌드 모드를 따릅니다. 앱 모드에 관계없이 읽기 쉬운 오버레이를 그리려면 스타일을 저장하고 Alpha를 지정합니다. `background`의 기본값은 검정색, `foreground`의 기본값은 흰색입니다. 각각에 원하는 `Color` 값을 전달해 바꿀 수 있습니다.
+```cpp
+void tcApp::draw() {
+    pushStyle(); resetBlendMode(); drawBitmapStringHighlight("Status", 20, 20); popStyle();
+}
+```
 - 배경 사각형은 텍스트의 측정된 너비와 높이에 맞춰 크기가 정해집니다(가로 방향에만 여백을 추가하므로 인접한 줄과 겹치지 않습니다). 위치는 현재 `setTextAlign()`으로 설정된 정렬에 맞춰 결정됩니다.
 - `drawBitmapString`과 달리 이 함수에는 `Vec3`, `screenFixed`, `scale` 오버로드가 없습니다. 항상 화면에 고정된 2D로, 현재 좌표 공간의 (x, y)에 그려집니다. 화면에 고정된 `drawBitmapString`과 마찬가지로 현재 행렬을 거치는 것은 (x, y)뿐이며 정렬은 화면에서 적용합니다. 따라서 어떤 회전이나 확대/축소에서도 사각형과 텍스트가 변환된 기준점에 함께 맞습니다.
 - 내부에서 그리기 스타일을 저장하고 복원합니다(`pushStyle()` / `popStyle()`과 동일). 따라서 호출 후에도 현재의 채우기·선 상태나 색상은 변경되지 않습니다.
@@ -52268,24 +52420,26 @@ description.ko = "점 하나를 그린다."
 details.en = '''
 - Draws one point at `(x, y)`. A `Vec3 pos` version is also available for 3D. The coordinates work the same way as in `drawRect`: local coordinates in logical units.
 - `fill()` and `noFill()` have no effect, because a point is a single mark.
-- The size and the look of the point are not set by `drawPoint` itself. Use `setPointSize` for the size and `setPointStyle` for the look. The look can be a square (`PointStyle::Square`, the default), an anti-aliased round dot (`PointStyle::Round`), or a true 1-pixel point (`PointStyle::Pixel`).
+- `drawPoint()` always draws a 1 px point. `setPointSize()` and `setPointStyle()` apply only to meshes in `PrimitiveMode::Points`. For a sized or round point, use a one-vertex mesh as shown below. `PointStyle::Square` (the default) and `PointStyle::Round` use the point size; `PointStyle::Pixel` ignores it.
 '''
 details.ja = '''
 - `(x, y)` に点を 1 つ描画します。3D 用に `Vec3 pos` を受け取る版もあります。座標の扱いは `drawRect` と同じで、ローカル座標・論理単位です。
 - 点は 1 つの印なので、`fill()` や `noFill()` の設定は関係ありません。
-- 点の大きさと見た目は `drawPoint` 自体では決まりません。大きさは `setPointSize` で、見た目は `setPointStyle` で設定します。見た目は、正方形（`PointStyle::Square`、既定）、アンチエイリアスされた丸い点（`PointStyle::Round`）、本当の 1 ピクセルの点（`PointStyle::Pixel`）から選べます。
+- `drawPoint()` は常に 1 px の点を描きます。`setPointSize()` と `setPointStyle()` は `PrimitiveMode::Points` のメッシュにだけ適用されます。サイズを指定した点や丸い点には、下の例のように頂点が 1 つのメッシュを使います。`PointStyle::Square`（既定）と `PointStyle::Round` は点のサイズを使い、`PointStyle::Pixel` はサイズを無視します。
 '''
 details.ko = '''
 - `(x, y)`에 점 하나를 그립니다. 3D용으로 `Vec3 pos`를 받는 버전도 있습니다. 좌표 처리는 `drawRect`와 같으며, 로컬 좌표와 논리 단위를 사용합니다.
 - 점은 하나의 표시이므로 `fill()`과 `noFill()` 설정은 관계가 없습니다.
-- 점의 크기와 모양은 `drawPoint` 자체로 정해지지 않습니다. 크기는 `setPointSize`로, 모양은 `setPointStyle`로 설정합니다. 모양은 정사각형(`PointStyle::Square`, 기본값), 안티에일리어싱된 둥근 점(`PointStyle::Round`), 실제 1픽셀 점(`PointStyle::Pixel`) 중에서 고를 수 있습니다.
+- `drawPoint()`는 항상 1 px 점을 그립니다. `setPointSize()`와 `setPointStyle()`은 `PrimitiveMode::Points` 메시에만 적용됩니다. 크기를 지정한 점이나 둥근 점은 아래 예제처럼 정점 하나의 메시로 그립니다. `PointStyle::Square`(기본값)와 `PointStyle::Round`는 점 크기를 사용하고, `PointStyle::Pixel`은 크기를 무시합니다.
 '''
 snippet = '''
 void tcApp::draw() {
-    setColor(1.0f, 1.0f, 1.0f);
-    setPointSize(6);
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
     setPointStyle(PointStyle::Round);
-    drawPoint(200, 150);
+    points.draw();
 }
 '''
 
@@ -52355,7 +52509,7 @@ details.en = '''
 - After `fill()` the shape is filled, and after `noFill()` only its outline is drawn.
 - Negative `w` and `h` work in the same way as in `drawRect`.
 - The number of segments in each corner follows the current curve settings. You can change them with `setCurveTolerance` or `setCurveResolution`.
-- The rounded rectangle is always drawn at local `z = 0`, and `pos.z` is ignored. When it falls back to a plain rectangle, `pos.z` is used.
+- The `Vec3` overload draws both the fill and outline at local `pos.z`, including the plain-rectangle fallback. The `(x, y, w, h)` overload uses local `z = 0`.
 '''
 details.ja = '''
 - 角の丸い矩形を描画します。引数 `(x, y, w, h)` または `Vec3 pos, Vec2 size` と、左上の角を基準にする点は `drawRect` と同じです。`radius` は角の丸みの半径です。
@@ -52364,7 +52518,7 @@ details.ja = '''
 - `fill()` のあとでは塗りつぶされ、`noFill()` のあとでは輪郭線だけが描かれます。
 - 負の `w` と `h` は `drawRect` と同じように扱われます。
 - 各角の分割数は現在のカーブ設定に従います。設定は `setCurveTolerance` または `setCurveResolution` で変更できます。
-- 角丸の矩形は常にローカル座標の `z = 0` に描画され、`pos.z` は無視されます。通常の矩形として描画される場合は `pos.z` が使われます。
+- `Vec3` オーバーロードは、通常の矩形に切り替わる場合も含め、塗りつぶしと輪郭線の両方をローカル座標の `pos.z` に描画します。`(x, y, w, h)` オーバーロードはローカル座標の `z = 0` を使います。
 '''
 details.ko = '''
 - 모서리가 둥근 사각형을 그립니다. 인자 `(x, y, w, h)` 또는 `Vec3 pos, Vec2 size`와 왼쪽 위 모서리를 기준으로 하는 점은 `drawRect`와 같습니다. `radius`는 모서리 둥근 부분의 반지름입니다.
@@ -52373,13 +52527,12 @@ details.ko = '''
 - `fill()` 다음에는 채워지고, `noFill()` 다음에는 윤곽선만 그려집니다.
 - 음수 `w`와 `h`는 `drawRect`와 같은 방식으로 처리됩니다.
 - 각 모서리의 분할 수는 현재의 커브 설정을 따릅니다. 설정은 `setCurveTolerance` 또는 `setCurveResolution`으로 바꿀 수 있습니다.
-- 둥근 사각형은 항상 로컬 좌표의 `z = 0`에 그려지며 `pos.z`는 무시됩니다. 일반 사각형으로 그려지는 경우에는 `pos.z`가 사용됩니다.
+- `Vec3` 오버로드는 일반 사각형으로 전환되는 경우에도 채우기와 윤곽선을 모두 로컬 좌표의 `pos.z`에 그립니다. `(x, y, w, h)` 오버로드는 로컬 좌표의 `z = 0`을 사용합니다.
 '''
 related = ["drawRectSquircle", "drawSuperellipse"]
 snippet = '''
 void tcApp::draw() {
-    setColor(1.0f, 1.0f, 1.0f);
-    drawRectRounded(100, 100, 200, 80, 16);   // 16px corner radius
+    drawRectRounded(Vec3(100, 100, -50), Vec2(200, 80), 16);
 }
 '''
 
@@ -60299,7 +60452,9 @@ The file appears a few frames later. To act after it exists, retain an `EventLis
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -60307,17 +60462,24 @@ For pixels in the same frame, retain an `EventListener frameListener` and `Textu
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 
 Paths are fixed at submission and missing parent folders are created. Relative paths use the data folder. macOS/iOS refuse paths inside the app bundle; use writable user data:
 
 ```cpp
-void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath("frame.png")); }
+void tcApp::keyPressed(int key) {
+    if (key == 'S') saveScreenshot(getUserDataPath("frame.png"));
+}
 ```
 
-Closing or ending the App before capture reports failure. A hidden secondary window waits for its own presentation; hiding during an active readback cancels that capture. Native writes across windows run one at a time in capture-completion order. Completion requires an active `runApp` or `runHeadlessApp`; there is no API to deliver an event after that run ends. Headless requests report failure through the same event.
+While the window is minimized, a screenshot request waits and is saved when the window is restored. This also applies if minimization happens after capture has started. There is no upper wait limit. A capture that had already started keeps the frame it captured.
+
+Closing the window or ending the App before capture fails the request and logs the reason. If closing also ends the App that owns the listener, that listener receives no completion event. A hidden secondary window waits for its own presentation; hiding during an active readback cancels that capture. Native writes across windows run one at a time in capture-completion order. Completion requires an active `runApp` or `runHeadlessApp`; there is no API to deliver an event after that run ends. Headless requests report failure through the same event.
 
 Native opaque captures have alpha 255. Transparent macOS captures contain straight RGBA. The Web fallback submits a PNG/JPEG canvas download and fires the event after submission; there is no API to observe the browser's disk-write completion. Vulkan window capture uses synchronous GPU readback. PNG encoding under actual memory exhaustion can abort in stb_image_write; no API guarantees completion under memory exhaustion.
 '''
@@ -60328,7 +60490,9 @@ details.ja = '''
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -60336,17 +60500,24 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 
 パスは要求時に確定し、不足する親フォルダーを作成します。相対パスはデータフォルダーを基準にします。macOS/iOS のアプリバンドル内には保存できないため、書き込み可能なユーザーデータを使います。
 
 ```cpp
-void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath("frame.png")); }
+void tcApp::keyPressed(int key) {
+    if (key == 'S') saveScreenshot(getUserDataPath("frame.png"));
+}
 ```
 
-撮影前にウィンドウを閉じた場合や App が終了した場合は失敗を通知します。非表示の副ウィンドウは自身の画面表示を待ち、読み戻し中に非表示になった場合はその撮影を取り消します。ネイティブでは全ウィンドウの書き込みを撮影完了順に 1 件ずつ行います。通知には実行中の `runApp` または `runHeadlessApp` が必要で、その実行の終了後にイベントを届ける API はありません。ヘッドレス要求も同じイベントで失敗を通知します。
+ウィンドウが最小化されている間、スクリーンショット要求は待機し、復元されたときに保存されます。撮影開始後に最小化した場合も同じです。待機時間の上限はありません。すでに始まっていた撮影は、撮影済みのフレームを保持します。
+
+撮影前にウィンドウを閉じた場合や App が終了した場合は要求が失敗し、理由をログに記録します。閉じる操作でリスナーを所有する App も終了すると、そのリスナーには完了イベントを通知しません。非表示の副ウィンドウは自身の画面表示を待ち、読み戻し中に非表示になった場合はその撮影を取り消します。ネイティブでは全ウィンドウの書き込みを撮影完了順に 1 件ずつ行います。通知には実行中の `runApp` または `runHeadlessApp` が必要で、その実行の終了後にイベントを届ける API はありません。ヘッドレス要求も同じイベントで失敗を通知します。
 
 ネイティブの不透明な撮影画像のアルファは 255 です。macOS の透明ウィンドウはストレート RGBA です。Web の代替経路は PNG/JPEG のキャンバスダウンロードを送信してからイベントを通知します。ブラウザーのディスク書き込み完了を確認する API はありません。Vulkan のウィンドウ撮影は同期 GPU 読み戻しを使います。実際のメモリ枯渇時には stb_image_write 内で PNG エンコードが異常終了する場合があり、メモリ枯渇時の完了を保証する API はありません。
 '''
@@ -60357,7 +60528,9 @@ details.ko = '''
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -60365,17 +60538,24 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 
 경로는 요청 시 확정되며 없는 상위 폴더를 만듭니다. 상대 경로는 데이터 폴더를 기준으로 합니다. macOS/iOS 앱 번들 내부에는 저장할 수 없으므로 쓰기 가능한 사용자 데이터를 사용합니다.
 
 ```cpp
-void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot(getUserDataPath("frame.png")); }
+void tcApp::keyPressed(int key) {
+    if (key == 'S') saveScreenshot(getUserDataPath("frame.png"));
+}
 ```
 
-캡처 전에 창을 닫거나 App이 끝나면 실패를 알립니다. 숨겨진 보조 창은 자신의 화면 표시를 기다리며 읽기 도중 숨겨지면 해당 캡처를 취소합니다. 네이티브에서는 모든 창의 쓰기를 캡처 완료 순서대로 한 건씩 수행합니다. 알림에는 실행 중인 `runApp` 또는 `runHeadlessApp`이 필요하며 실행 종료 후 이벤트를 전달하는 API는 없습니다. 헤드리스 요청도 같은 이벤트로 실패를 알립니다.
+창이 최소화되어 있는 동안 스크린샷 요청은 대기하며 창이 복원되면 저장됩니다. 캡처가 시작된 후 최소화된 경우도 같습니다. 대기 시간 상한은 없습니다. 이미 시작된 캡처는 캡처한 프레임을 유지합니다.
+
+캡처 전에 창을 닫거나 App이 끝나면 요청이 실패하고 이유를 로그에 기록합니다. 창을 닫으면서 리스너를 소유한 App도 끝나면 해당 리스너는 완료 이벤트를 받지 못합니다. 숨겨진 보조 창은 자신의 화면 표시를 기다리며 읽기 도중 숨겨지면 해당 캡처를 취소합니다. 네이티브에서는 모든 창의 쓰기를 캡처 완료 순서대로 한 건씩 수행합니다. 알림에는 실행 중인 `runApp` 또는 `runHeadlessApp`이 필요하며 실행 종료 후 이벤트를 전달하는 API는 없습니다. 헤드리스 요청도 같은 이벤트로 실패를 알립니다.
 
 네이티브 불투명 캡처의 알파는 255입니다. macOS 투명 창은 스트레이트 RGBA입니다. Web 대체 경로는 PNG/JPEG 캔버스 다운로드를 제출한 뒤 이벤트를 알립니다. 브라우저의 디스크 쓰기 완료를 확인하는 API는 없습니다. Vulkan 창 캡처는 동기 GPU 읽기를 사용합니다. 실제 메모리 고갈 시 stb_image_write 내부에서 PNG 인코딩이 중단될 수 있으며 메모리 고갈 시 완료를 보장하는 API는 없습니다.
 '''
@@ -60384,14 +60564,18 @@ platform_note.en = '''
 Extensions are case-insensitive. Linux, Android and iOS support png/jpg/jpeg/bmp; macOS also supports tiff/tif/gif and Windows also supports tga. Missing or unsupported extensions append `.png` and warn with the actual destination. Choose the format explicitly:
 
 ```cpp
-void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot("frame.png"); }
+void tcApp::keyPressed(int key) {
+    if (key == 'S') saveScreenshot("frame.png");
+}
 ```
 
 Web uses only the download filename, supports PNG/JPEG, gives an empty name a timestamp, and appends `.png` for other extensions. It creates no folders or temporary files. `bool` means queued; receive encoding or download failures through the completion listener retained as an `EventListener screenshotListener` member:
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -60401,14 +60585,18 @@ platform_note.ja = '''
 拡張子の大文字と小文字は区別しません。Linux、Android、iOS は png/jpg/jpeg/bmp、macOS はさらに tiff/tif/gif、Windows はさらに tga に対応します。拡張子が未対応または省略されている場合は `.png` を追加し、実際の保存先を警告します。形式を明示して指定します。
 
 ```cpp
-void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot("frame.png"); }
+void tcApp::keyPressed(int key) {
+    if (key == 'S') saveScreenshot("frame.png");
+}
 ```
 
 Web はダウンロードファイル名だけを使い、PNG/JPEG に対応します。空の名前にはタイムスタンプを付け、それ以外の拡張子には `.png` を追加します。フォルダーや一時ファイルは作成しません。`bool` は受付結果で、エンコードやダウンロードの失敗は、`EventListener screenshotListener` をメンバーに保持して受け取ります。
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -60418,14 +60606,18 @@ platform_note.ko = '''
 확장자는 대소문자를 구분하지 않습니다. Linux, Android, iOS는 png/jpg/jpeg/bmp를 지원하며 macOS는 추가로 tiff/tif/gif, Windows는 추가로 tga를 지원합니다. 지원하지 않거나 없는 확장자에는 `.png`를 붙이고 실제 대상을 경고합니다. 형식을 명시하여 지정합니다.
 
 ```cpp
-void tcApp::keyPressed(int key) { if (key == 'S') saveScreenshot("frame.png"); }
+void tcApp::keyPressed(int key) {
+    if (key == 'S') saveScreenshot("frame.png");
+}
 ```
 
 Web은 다운로드 파일 이름만 사용하며 PNG/JPEG를 지원합니다. 빈 이름에는 타임스탬프를 붙이며 다른 확장자에는 `.png`를 덧붙입니다. 폴더나 임시 파일은 만들지 않습니다. `bool`은 등록 결과이며 인코딩 또는 다운로드 실패는 `EventListener screenshotListener`를 멤버로 유지하여 받습니다.
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -60687,7 +60879,7 @@ frag_color = vec4(color.rgb * color.a, color.a);
 ```
 The C++ setting alone cannot transform a custom shader's output.
 
-- Applies to shapes, images, Font::drawString and GlyphBatch::draw on windows and Fbos, including MSAA. Text coverage scales source alpha; Multiply and Screen premultiply that covered source automatically. Custom uses BlendDesc::premultiplySource, like shapes and images. The mode persists until changed.
+- Applies to shapes, images, drawBitmapString, drawBitmapStringHighlight, Font::drawString and GlyphBatch::draw on windows and Fbos, including MSAA. Text coverage scales source alpha; Multiply and Screen premultiply that covered source automatically. Custom uses BlendDesc::premultiplySource, like shapes and images. The mode persists until changed.
 
 With a Font loaded in setup(), draw additive text, then restore Alpha:
 ```cpp
@@ -60723,7 +60915,7 @@ frag_color = vec4(color.rgb * color.a, color.a);
 ```
 C++ の設定だけで独自のシェーダーの出力を変換する API はありません。
 
-- ウィンドウと Fbo（MSAA を含む）の図形、画像、Font::drawString、GlyphBatch::draw に適用します。文字の被覆率を描画元のアルファに掛け、Multiply と Screen ではその描画元を自動で乗算済みにします。Custom は図形・画像と同じ BlendDesc::premultiplySource に従います。変更するまでモードは維持されます。
+- ウィンドウと Fbo（MSAA を含む）の図形、画像、drawBitmapString、drawBitmapStringHighlight、Font::drawString、GlyphBatch::draw に適用します。文字の被覆率を描画元のアルファに掛け、Multiply と Screen ではその描画元を自動で乗算済みにします。Custom は図形・画像と同じ BlendDesc::premultiplySource に従います。変更するまでモードは維持されます。
 
 setup() で読み込んだ Font を使い、加算で文字を描いて Alpha に戻します。
 ```cpp
@@ -60759,7 +60951,7 @@ frag_color = vec4(color.rgb * color.a, color.a);
 ```
 C++ 설정만으로 사용자 셰이더 출력을 변환하는 API는 없습니다.
 
-- 창과 Fbo(MSAA 포함)의 도형, 이미지, Font::drawString, GlyphBatch::draw에 적용됩니다. 텍스트 커버리지는 소스 알파에 곱해지며 Multiply와 Screen은 해당 소스를 자동으로 사전 곱셈합니다. Custom은 도형 및 이미지와 같은 BlendDesc::premultiplySource를 따릅니다. 모드는 변경할 때까지 유지됩니다.
+- 창과 Fbo(MSAA 포함)의 도형, 이미지, drawBitmapString, drawBitmapStringHighlight, Font::drawString, GlyphBatch::draw에 적용됩니다. 텍스트 커버리지는 소스 알파에 곱해지며 Multiply와 Screen은 해당 소스를 자동으로 사전 곱셈합니다. Custom은 도형 및 이미지와 같은 BlendDesc::premultiplySource를 따릅니다. 모드는 변경할 때까지 유지됩니다.
 
 setup()에서 로드한 Font로 가산 텍스트를 그린 다음 Alpha로 복원합니다.
 ```cpp
@@ -61981,6 +62173,7 @@ description.ja = "点のサイズを論理ピクセルで設定する。"
 description.ko = "포인트 크기를 논리 픽셀 단위로 설정한다."
 related = ["getPointSize", "setPointStyle", "PointStyle", "Mesh::drawGpuPoints", "setStrokeWeight"]
 details.en = '''
+- This setting applies only to `PrimitiveMode::Points` meshes; `drawPoint()` always draws a 1 px point. Use the mesh example below for a sized or round point.
 - Sets the size of each point when a mesh is drawn with `PrimitiveMode::Points`. It is the point-cloud counterpart of `setStrokeWeight()`. The default is 1.
 - The unit is **logical pixels**, the same as the stroke weight, so points look the same size on any display density.
 - It applies to the `Square` and `Round` point styles (see `PointStyle`). `Pixel` always draws true 1-pixel points and ignores this size.
@@ -61989,6 +62182,7 @@ details.en = '''
 - Inside an Fbo, the size is measured in the Fbo's own pixels, regardless of the window's display density or pixelPerfect.
 '''
 details.ja = '''
+- この設定は `PrimitiveMode::Points` のメッシュにだけ適用されます。`drawPoint()` は常に 1 px の点を描きます。サイズを指定した点や丸い点には、下のメッシュの例を使います。
 - `PrimitiveMode::Points` でメッシュを描くときの、点 1 つの大きさを設定します。点群用の `setStrokeWeight()` にあたります。デフォルトは 1 です。
 - 単位は線幅と同じ **論理ピクセル** なので、画面の解像度が変わっても点の見た目の大きさは変わりません。
 - 点の形が `Square` と `Round` のときに使われます（`PointStyle` を参照）。`Pixel` は常に本物の 1 ピクセルの点を描くため、このサイズは無視されます。
@@ -61997,12 +62191,23 @@ details.ja = '''
 - Fbo の中では、ウィンドウの解像度や pixelPerfect に関係なく、Fbo 自身のピクセルでサイズが決まります。
 '''
 details.ko = '''
+- 이 설정은 `PrimitiveMode::Points` 메시에만 적용됩니다. `drawPoint()`는 항상 1 px 점을 그립니다. 크기를 지정한 점이나 둥근 점은 아래 메시 예제로 그립니다.
 - `PrimitiveMode::Points`로 메시를 그릴 때 포인트 하나의 크기를 설정합니다. 포인트 클라우드용 `setStrokeWeight()`에 해당합니다. 기본값은 1입니다.
 - 단위는 선 두께와 같은 **논리 픽셀**이므로, 화면 해상도가 달라져도 포인트의 보이는 크기는 변하지 않습니다.
 - 포인트 모양이 `Square`와 `Round`일 때 사용됩니다(`PointStyle` 참고). `Pixel`은 항상 실제 1픽셀 포인트를 그리므로 이 크기는 무시됩니다.
 - `pushStyle()`과 `popStyle()`로 저장·복원됩니다.
 - 포인트의 중심은 현재 그리기 대상의 투영·뷰·모델 행렬에 따라 움직입니다. 다만 모델 행렬로 확대해도 포인트 자체는 커지지 않습니다.
 - Fbo 안에서는 윈도우의 해상도나 pixelPerfect와 관계없이 Fbo 자신의 픽셀 단위로 크기가 정해집니다.
+'''
+snippet = '''
+void tcApp::draw() {
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
+    setPointStyle(PointStyle::Round);
+    points.draw();
+}
 '''
 
 ["getPointSize"]
@@ -62033,22 +62238,35 @@ description.ja = "点の形を設定する：Square / Round / Pixel。"
 description.ko = "포인트 모양을 설정한다: Square / Round / Pixel."
 related = ["getPointStyle", "setPointSize", "PointStyle", "Mesh::drawGpuPoints"]
 details.en = '''
+- This setting applies only to `PrimitiveMode::Points` meshes; `drawPoint()` always draws a 1 px point. Use the mesh example below for a sized or round point.
 - Chooses how a mesh drawn with `PrimitiveMode::Points` looks. The shapes are listed in `PointStyle`, and all of them are drawn on the GPU.
 - `Square` is the default and the lightest to draw. `Square` and `Round` draw a small square or disc that faces the camera, and `setPointSize()` sets its size.
 - `Pixel` draws true 1-pixel points and ignores the point size entirely.
 - `pushStyle()` and `popStyle()` save and restore it.
 '''
 details.ja = '''
+- この設定は `PrimitiveMode::Points` のメッシュにだけ適用されます。`drawPoint()` は常に 1 px の点を描きます。サイズを指定した点や丸い点には、下のメッシュの例を使います。
 - `PrimitiveMode::Points` で描くメッシュの点の見た目を選びます。形の一覧は `PointStyle` を参照してください。どの形も GPU で描画されます。
 - `Square` がデフォルトで、最も軽く描けます。`Square` と `Round` は、カメラの方を向いた小さな四角形や円を描き、その大きさは `setPointSize()` で決まります。
 - `Pixel` は本物の 1 ピクセルの点を描き、点のサイズは完全に無視されます。
 - `pushStyle()` と `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
+- 이 설정은 `PrimitiveMode::Points` 메시에만 적용됩니다. `drawPoint()`는 항상 1 px 점을 그립니다. 크기를 지정한 점이나 둥근 점은 아래 메시 예제로 그립니다.
 - `PrimitiveMode::Points`로 그리는 메시의 포인트 모양을 선택합니다. 모양 목록은 `PointStyle`을 참고하세요. 모든 모양은 GPU에서 그려집니다.
 - `Square`가 기본값이며 가장 가볍게 그려집니다. `Square`와 `Round`는 카메라를 향한 작은 사각형이나 원을 그리며, 그 크기는 `setPointSize()`로 정해집니다.
 - `Pixel`은 실제 1픽셀 포인트를 그리며, 포인트 크기는 완전히 무시됩니다.
 - `pushStyle()`과 `popStyle()`로 저장·복원됩니다.
+'''
+snippet = '''
+void tcApp::draw() {
+    Mesh points;
+    points.setMode(PrimitiveMode::Points);
+    points.addVertex(100, 100);
+    setPointSize(8);
+    setPointStyle(PointStyle::Round);
+    points.draw();
+}
 '''
 
 ["getPointStyle"]
@@ -66100,7 +66318,7 @@ description.en = "Records vertices for deferred drawing with this shader."
 description.ja = "このシェーダーで遅延描画する頂点を記録する。"
 description.ko = "이 셰이더로 지연 렌더링할 정점을 기록한다."
 details.en = '''
-- Accepts `(const ShaderVertex* data, int count, PrimitiveType type)`. Deferred replay draws `Triangles`, `TriangleStrip`, and `Quads` using generated triangle indices; `Lines` and `LineStrip` are ignored, and `Points` produces no draw.
+- Accepts `(const ShaderVertex* data, int count, PrimitiveType type)`. Deferred replay draws `Triangles`, `TriangleStrip`, and `Quads` using generated triangle indices, `Lines` and `LineStrip` as 1 px lines, and `Points` as 1 px points.
 - Copies vertices, stored uniform bytes, and binding handles at submission time, and selects a pipeline for the current target. Later setter calls do not alter that submission; no vertex transformation is applied by this function.
 - Calls `setupBindings()` while capturing bindings. The captured draw can execute without accessing the Shader object; resource lifetime is described in `Shader::clear`, and texture ownership in `Shader::setTexture`.
 - Records into the current target for execution during its drawing flush, including FBO flushes and window presentation. Stream capacity behavior is described in `Shader::createVertexBuffer`.
@@ -66108,7 +66326,7 @@ details.en = '''
 - If no compatible pipeline is available, skips the submission.
 '''
 details.ja = '''
-- `(const ShaderVertex* data, int count, PrimitiveType type)` を受け取ります。遅延実行では三角形のインデックスを生成し、`Triangles`、`TriangleStrip`、`Quads` を描きます。`Lines` と `LineStrip` は無視し、`Points` は描画されません。
+- `(const ShaderVertex* data, int count, PrimitiveType type)` を受け取ります。遅延実行では三角形のインデックスを生成し、`Triangles`、`TriangleStrip`、`Quads` を描きます。`Lines` と `LineStrip` は 1 px の線として、`Points` は 1 px の点として描きます。
 - 送信時に頂点、保存済みユニフォームのバイト列、バインディングのハンドルをコピーし、現在のターゲットに合うパイプラインを選びます。後の設定変更はその送信内容に影響しません。この関数自体は頂点変換を行いません。
 - バインディングの記録時に `setupBindings()` を呼びます。記録後の描画は Shader オブジェクトにアクセスせず実行できます。リソースの寿命は `Shader::clear`、テクスチャの所有権は `Shader::setTexture` を参照してください。
 - 現在のターゲットに記録し、FBO のフラッシュやウィンドウの表示など、ターゲットの描画実行時に処理します。ストリーム容量の扱いは `Shader::createVertexBuffer` を参照してください。
@@ -66116,7 +66334,7 @@ details.ja = '''
 - 適合するパイプラインが得られない場合は、その送信を省略します。
 '''
 details.ko = '''
-- `(const ShaderVertex* data, int count, PrimitiveType type)`를 받습니다. 지연 실행에서는 삼각형 인덱스를 생성하여 `Triangles`, `TriangleStrip`, `Quads`를 그립니다. `Lines`와 `LineStrip`은 무시하며 `Points`는 그려지지 않습니다.
+- `(const ShaderVertex* data, int count, PrimitiveType type)`를 받습니다. 지연 실행에서는 삼각형 인덱스를 생성하여 `Triangles`, `TriangleStrip`, `Quads`를 그립니다. `Lines`와 `LineStrip`은 1 px 선으로, `Points`는 1 px 점으로 그립니다.
 - 제출 시점에 정점, 저장된 유니폼 바이트 및 바인딩 핸들을 복사하고 현재 타깃에 맞는 파이프라인을 선택합니다. 이후의 설정 변경은 해당 제출 내용에 영향을 주지 않습니다. 이 함수 자체는 정점을 변환하지 않습니다.
 - 바인딩을 기록할 때 `setupBindings()`를 호출합니다. 기록한 그리기는 Shader 객체에 접근하지 않고 실행할 수 있습니다. 리소스 수명은 `Shader::clear`, 텍스처 소유권은 `Shader::setTexture`를 참조하세요.
 - 현재 타깃에 기록하고 FBO 플러시나 창 표시를 포함한 타깃의 그리기 실행 시 처리합니다. 스트림 용량 동작은 `Shader::createVertexBuffer`를 참조하세요.
@@ -72179,6 +72397,12 @@ description.ja = "MCP の監視用に名前付きの画像取得関数を公開�
 description.ko = "MCP 모니터링을 위해 이름이 있는 이미지 조회 함수를 공개한다."
 details.en = '''
 - Pass a name and `function<Pixels()>`. `tc_get_status` lists the name, and the ReadOnly tool `tc_get_status_image` fetches the image on demand.
+- Images are published process-wide: fetching by name needs no `window` argument, even with multiple windows. The getter runs on the main thread. App ownership still controls registration cleanup.
+```cpp
+void tcApp::setup() {
+    mcp::statusImage("preview", [] { Pixels pixels; pixels.allocate(32, 16, 3); return pixels; });
+}
+```
 - Fetch width defaults to 512 pixels and is clamped to 16–4096; aspect ratio is preserved and images are never enlarged. JPEG quality defaults to 75 and is clamped to 1–100.
 - An unknown name, a throwing getter, missing pixel data, or nonpositive dimensions produces an error result.
 - Registering the same image name replaces its getter; image names are separate from numeric and string status names.
@@ -72187,6 +72411,12 @@ details.en = '''
 '''
 details.ja = '''
 - 名前と `function<Pixels()>` を渡します。`tc_get_status` が名前を一覧に含め、ReadOnly のツール `tc_get_status_image` が要求時に画像を取得します。
+- 画像はプロセス全体で公開されるため、複数の Window があっても名前で取得でき、`window` 引数は不要です。取得関数はメインスレッドで実行します。登録の削除は引き続き所有する App の寿命に従います。
+```cpp
+void tcApp::setup() {
+    mcp::statusImage("preview", [] { Pixels pixels; pixels.allocate(32, 16, 3); return pixels; });
+}
+```
 - 取得幅の既定値は 512 ピクセルで、16–4096 に制限します。縦横比を維持し、画像を拡大することはありません。JPEG 品質の既定値は 75 で、1–100 に制限します。
 - 未登録の名前、取得関数の例外、ピクセルデータの欠落、0 以下の寸法には、エラーの結果を返します。
 - 同じ画像名を登録すると取得関数を置き換えます。画像名は、数値や文字列のステータス名とは別に管理します。
@@ -72195,6 +72425,12 @@ details.ja = '''
 '''
 details.ko = '''
 - 이름과 `function<Pixels()>`을 전달합니다. `tc_get_status`가 이름을 목록에 포함하며 ReadOnly 도구 `tc_get_status_image`가 요청 시 이미지를 가져옵니다.
+- 이미지는 프로세스 전체에 공개되므로 Window가 여러 개여도 이름으로 가져오며 `window` 인수가 필요하지 않습니다. 조회 함수는 메인 스레드에서 실행됩니다. 등록 정리는 계속 소유 App의 수명을 따릅니다.
+```cpp
+void tcApp::setup() {
+    mcp::statusImage("preview", [] { Pixels pixels; pixels.allocate(32, 16, 3); return pixels; });
+}
+```
 - 요청 너비의 기본값은 512픽셀이며 16–4096으로 제한합니다. 종횡비를 유지하고 이미지를 확대하지 않습니다. JPEG 품질의 기본값은 75이며 1–100으로 제한합니다.
 - 등록되지 않은 이름, 조회 함수의 예외, 픽셀 데이터 누락 또는 0 이하의 크기에는 오류 결과를 반환합니다.
 - 같은 이미지 이름을 등록하면 조회 함수를 교체합니다. 이미지 이름은 숫자 및 문자열 상태 이름과 별도로 관리합니다.
@@ -72633,6 +72869,8 @@ description.ja = "保存や録画・録音の操作結果を表す。"
 description.ko = "저장이나 녹화·녹음 작업의 결과를 나타낸다."
 related = ["SaveError"]
 details.en = '''
+While the window is minimized, a screenshot request waits and is saved when the window is restored.
+
 - Contains a `SaveError` in `error` and a human-readable `message`. A default-constructed result has `error == SaveError::None` and an empty message; `ok()` tests only the error value.
 - Explicit Boolean conversion supports conditions such as `if (saveTextFile(path, text))`; Boolean assignments and function arguments require `.ok()` or an explicit cast.
 - Small-file saves check writing and closing before atomically replacing the destination with the temporary file, and check that replacement succeeds. Append writers and recorders write in place.
@@ -72640,6 +72878,8 @@ details.en = '''
 - `saveScreenshot()` still returns a `bool` indicating queue acceptance. Web screenshot output is handed to the browser, so completion of the browser's disk write is not observable.
 '''
 details.ja = '''
+ウィンドウが最小化されている間、スクリーンショット要求は待機し、復元されたときに保存されます。
+
 - `error` に `SaveError`、`message` に人が読める説明を保持します。既定で構築した結果は `error == SaveError::None` で、メッセージは空です。`ok()` はエラー値だけを確認します。
 - 明示的な bool 変換により、`if (saveTextFile(path, text))` のような条件式で使えます。bool への代入や関数の引数には `.ok()` または明示的なキャストが必要です。
 - 小さいファイルの保存では、書き込みとクローズの成功を確認してから、一時ファイルで保存先をアトミックに置き換え、その成功を確認します。追記処理と録画・録音は対象ファイルに直接書き込みます。
@@ -72647,6 +72887,8 @@ details.ja = '''
 - `saveScreenshot()` は引き続き、キューへの登録成功を表す `bool` を返します。Web のスクリーンショット出力はブラウザーに渡すため、ブラウザーによるディスク書き込みの完了は確認できません。
 '''
 details.ko = '''
+창이 최소화되어 있는 동안 스크린샷 요청은 대기하며 창이 복원되면 저장됩니다.
+
 - `error`에 `SaveError`를, `message`에 사람이 읽을 수 있는 설명을 보관합니다. 기본 생성한 결과는 `error == SaveError::None`이며 메시지는 비어 있습니다. `ok()`는 오류 값만 확인합니다.
 - 명시적 bool 변환을 지원하므로 `if (saveTextFile(path, text))`와 같은 조건식에 사용할 수 있습니다. bool 대입이나 함수 인자에는 `.ok()` 또는 명시적 형 변환이 필요합니다.
 - 작은 파일을 저장할 때는 쓰기와 닫기의 성공을 확인한 뒤 임시 파일로 대상 파일을 원자적으로 교체하고 교체 성공을 확인합니다. 추가 쓰기와 녹화·녹음은 대상 파일에 직접 기록합니다.
@@ -72751,7 +72993,7 @@ description.en = "Identifies a save error."
 description.ja = "保存エラーの種別を表す。"
 description.ko = "저장 오류의 종류를 나타낸다."
 details.en = '''
-- This scoped enum contains `None`, `AccessDenied`, `NoSpace`, `WriteFailed`, and `Unknown`; `None` has value `0` and means success.
+- This scoped enum contains `None`, `AccessDenied`, `NoSpace`, `WriteFailed`, `Unknown`; `None` has value `0` and means success.
 - Shared file-writing helpers map permission errors and read-only filesystems to `AccessDenied`, lack of disk space to `NoSpace`, and other reported write failures to `WriteFailed`. Refusing a write inside the app bundle also returns `AccessDenied`.
 - Replacement failures use the underlying error classification; a destination that has become a non-regular file is reported as `WriteFailed`. `Unknown` is used when an atomic writer throws an exception.
 '''
@@ -73317,14 +73559,16 @@ description.ko = "비동기 스크린샷 요청의 결과를 담는다."
 details.en = '''
 - `path` identifies the destination, and `result` is a `SaveResult` describing success or failure; check it with `if (e.result)`.
 - On native platforms, `path` is the resolved absolute output path after extension normalization; if path resolution throws, it retains the requested path. On Web, it contains only the download filename.
-- `onScreenshotSave()` delivers the result on the main thread in a later frame, including rejected requests. Delivery requires `runApp` or `runHeadlessApp` and is suppressed after the requesting app run ends.
+- `onScreenshotSave()` delivers the result on the main thread in a later frame, including rejected requests. Delivery requires `runApp` or `runHeadlessApp` and is suppressed after the requesting app run ends. An App-owned listener is disconnected when its App ends, including when its window closes.
 - On Web, success means that the download click was submitted; the browser's actual disk-save completion cannot be observed.
 
 The file is written a few frames later. Retain `EventListener screenshotListener` as a tcApp member and act on the completion result:
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73332,21 +73576,26 @@ For pixels in the same frame, retain `EventListener frameListener` and `Texture 
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
 details.ja = '''
 - `path` は保存先を示し、`result` は成功または失敗を表す `SaveResult` です。`if (e.result)` で確認できます。
 - ネイティブ環境の `path` は拡張子の補正後に解決した絶対保存パスです。パス解決で例外が発生した場合は要求時のパスを保持します。Web ではダウンロードファイル名だけを保持します。
-- `onScreenshotSave()` は、受付を拒否した要求も含め、後のフレームのメインスレッドで結果を通知します。通知には `runApp` または `runHeadlessApp` による実行が必要で、要求元のアプリ実行が終了すると通知を抑止します。
+- `onScreenshotSave()` は、受付を拒否した要求も含め、後のフレームのメインスレッドで結果を通知します。通知には `runApp` または `runHeadlessApp` による実行が必要で、要求元のアプリ実行が終了すると通知を抑止します。App に属するリスナーは、ウィンドウを閉じた場合も含め、その App の終了時に登録が解除されます。
 - Web の成功はダウンロード用のクリックを送信したことを示します。ブラウザが実際にディスクへ保存し終えたかは確認できません。
 
 ファイルは数フレーム後に書き込みます。`EventListener screenshotListener` を tcApp のメンバーに保持し、完了結果を受け取ります。
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73354,21 +73603,26 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
 details.ko = '''
 - `path`는 저장 대상을 나타내고 `result`는 성공 또는 실패를 나타내는 `SaveResult`입니다. `if (e.result)`로 확인할 수 있습니다.
 - 네이티브 환경의 `path`는 확장자 보정 후 해석한 절대 출력 경로입니다. 경로 해석 중 예외가 발생하면 요청한 경로를 유지합니다. Web에서는 다운로드 파일 이름만 저장합니다.
-- `onScreenshotSave()`는 거부된 요청도 포함하여 이후 프레임의 메인 스레드에서 결과를 알립니다. 알림에는 `runApp` 또는 `runHeadlessApp` 실행이 필요하며 요청한 앱 실행이 끝나면 알림을 억제합니다.
+- `onScreenshotSave()`는 거부된 요청도 포함하여 이후 프레임의 메인 스레드에서 결과를 알립니다. 알림에는 `runApp` 또는 `runHeadlessApp` 실행이 필요하며 요청한 앱 실행이 끝나면 알림을 억제합니다. App 소유 리스너는 창을 닫는 경우를 포함하여 해당 App이 끝나면 등록이 해제됩니다.
 - Web의 성공은 다운로드 클릭을 제출했다는 뜻입니다. 브라우저가 실제로 디스크 저장을 완료했는지는 확인할 수 없습니다.
 
 파일은 몇 프레임 후에 기록됩니다. `EventListener screenshotListener`를 tcApp 멤버로 유지하고 완료 결과를 받습니다.
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73376,7 +73630,10 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
@@ -73433,7 +73690,9 @@ Deprecated; use `saveScreenshot()`. This void compatibility name forwards to it 
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73441,7 +73700,10 @@ For pixels in the same frame, retain `EventListener frameListener` and `Texture 
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
@@ -73450,7 +73712,9 @@ details.ja = '''
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73458,7 +73722,10 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
@@ -73467,7 +73734,9 @@ details.ko = '''
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73475,7 +73744,10 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
@@ -73492,14 +73764,16 @@ description.ja = "スクリーンショットの非同期保存の完了イベ�
 description.ko = "스크린샷 비동기 저장의 완료 이벤트를 반환한다."
 details.en = '''
 - Returns the host-owned `Event<ScreenshotSaveEventArgs>&`. Register with `onScreenshotSave().listen(...)` and retain the returned `EventListener` as a member; destroying it disconnects the listener.
-- While the requesting application run remains active, each `saveScreenshot` request produces one notification on the main thread in a later frame, including rejected requests. Notification never occurs inside the request call.
+- While the requesting application run remains active, each `saveScreenshot` request produces one notification on the main thread in a later frame, including rejected requests. Notification never occurs inside the request call. An App-owned listener is disconnected when its App ends, including when its window closes; no completion reaches that listener afterward.
 - Notifications are delivered during `runApp` or `runHeadlessApp`. A bare `main()` without an application run receives no completion events, and notifications belonging to an ended run are suppressed.
 
 The file is written a few frames later. Retain `EventListener screenshotListener` as a tcApp member and act on the completion result:
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73507,20 +73781,25 @@ For pixels in the same frame, retain `EventListener frameListener` and `Texture 
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
 details.ja = '''
 - ホストが所有する `Event<ScreenshotSaveEventArgs>&` を返します。`onScreenshotSave().listen(...)` で登録し、返された `EventListener` をメンバーとして保持してください。破棄するとリスナーの登録が解除されます。
-- 要求元のアプリの実行が続いている間は、受付に失敗した要求も含め、`saveScreenshot` の各要求について後のフレームのメインスレッドで 1 回通知します。要求の呼び出し中には通知しません。
+- 要求元のアプリの実行が続いている間は、受付に失敗した要求も含め、`saveScreenshot` の各要求について後のフレームのメインスレッドで 1 回通知します。要求の呼び出し中には通知しません。App に属するリスナーは、ウィンドウを閉じた場合も含め、その App の終了時に登録が解除され、以後は完了通知を受け取りません。
 - 通知は `runApp` または `runHeadlessApp` の実行中に行います。アプリの実行を伴わない単独の `main()` では完了イベントは発生せず、終了したアプリ実行に属する通知も行いません。
 
 ファイルは数フレーム後に書き込みます。`EventListener screenshotListener` を tcApp のメンバーに保持し、完了結果を受け取ります。
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73528,20 +73807,25 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
 details.ko = '''
 - 호스트가 소유하는 `Event<ScreenshotSaveEventArgs>&`를 반환합니다. `onScreenshotSave().listen(...)`으로 등록하고 반환된 `EventListener`를 멤버로 유지해야 합니다. 파괴하면 리스너 등록이 해제됩니다.
-- 요청한 앱의 실행이 유지되는 동안에는 거부된 요청을 포함해 각 `saveScreenshot` 요청에 대해 이후 프레임의 메인 스레드에서 한 번 통지합니다. 요청 호출 중에는 통지하지 않습니다.
+- 요청한 앱의 실행이 유지되는 동안에는 거부된 요청을 포함해 각 `saveScreenshot` 요청에 대해 이후 프레임의 메인 스레드에서 한 번 통지합니다. 요청 호출 중에는 통지하지 않습니다. App 소유 리스너는 창을 닫는 경우를 포함하여 해당 App이 끝나면 등록이 해제되며 이후 완료 통지를 받지 못합니다.
 - 통지는 `runApp` 또는 `runHeadlessApp` 실행 중에 전달됩니다. 앱 실행이 없는 일반 `main()`에서는 완료 이벤트가 발생하지 않으며, 종료된 앱 실행에 속한 통지도 전달하지 않습니다.
 
 파일은 몇 프레임 후에 기록됩니다. `EventListener screenshotListener`를 tcApp 멤버로 유지하고 완료 결과를 받습니다.
 
 ```cpp
 void tcApp::setup() {
-    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) { if (!e.result) logError() << e.result.message; });
+    screenshotListener = onScreenshotSave().listen([](ScreenshotSaveEventArgs& e) {
+        if (!e.result) logError() << e.result.message;
+    });
 }
 ```
 
@@ -73549,7 +73833,10 @@ void tcApp::setup() {
 
 ```cpp
 void tcApp::setup() {
-    frameListener = events().afterFrame.listen([this] { Pixels pixels; if (grabScreen(pixels)) texture.allocate(pixels); });
+    frameListener = events().afterFrame.listen([this] {
+        Pixels pixels;
+        if (grabScreen(pixels)) texture.allocate(pixels);
+    });
 }
 ```
 '''
@@ -81085,7 +81372,7 @@ description.en = "Changes the viewport relative to the last saved viewport, with
 description.ja = "最後の push で保存した viewport を基準に、push せず描画範囲を変更します。"
 description.ko = "마지막 push로 저장한 viewport를 기준으로 push 없이 그리기 영역을 변경합니다."
 details.en = '''
-Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
+Consecutive set calls use the same base and do not nest. Without a push, the base is the full target; set state expires silently at the next frame start or Fbo::end(). Viewport changes preserve the selected blend pipeline and depth-test flag on both windows and Fbos. Explicit setupScreen calls retain their screen-setup pipeline behavior. Every set and reset installs the default screen projection and updates EasyCam aspect and picking origin. Invalid rectangles (non-finite or non-positive size) warn and leave all state unchanged. Normalized units use the same base; Rect(0.5f, 0, 0.5f, 1) selects its right half. A pushed rectangle uses the current viewport as its base. Keep scoped guards alive and balance manual pushes:
 ```cpp
 void tcApp::draw() {
     auto viewport = scopedViewport();
@@ -81095,7 +81382,7 @@ void tcApp::draw() {
 ```
 '''
 details.ja = '''
-連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
+連続した set は同じ基準を使い、入れ子になりません。push がなければ描画先全体が基準です。set の状態は次のフレーム開始時または Fbo::end() で警告なく解除されます。viewport の変更は、ウィンドウと Fbo の両方で選択中のブレンド用パイプラインと深度テストのフラグを保持します。明示的な setupScreen 呼び出しのパイプライン動作は変わりません。set と reset はデフォルトの画面投影を設定し、EasyCam の縦横比とピッキング原点を更新します。非有限の値や正でないサイズは警告して状態を保持します。Normalized も同じ基準を使い、Rect(0.5f, 0, 0.5f, 1) は右半分です。push の矩形は現在の viewport を基準にします。ガードを保持し、手動の push と pop を対応させてください。
 ```cpp
 void tcApp::draw() {
     auto viewport = scopedViewport();
@@ -81105,7 +81392,7 @@ void tcApp::draw() {
 ```
 '''
 details.ko = '''
-연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
+연속 set은 같은 기준을 사용하며 중첩되지 않습니다. push가 없으면 전체 대상이 기준입니다. set 상태는 다음 프레임 시작 또는 Fbo::end()에서 경고 없이 해제됩니다. viewport 변경은 창과 Fbo 모두에서 선택된 블렌드 파이프라인과 깊이 테스트 플래그를 유지합니다. 명시적인 setupScreen 호출의 파이프라인 동작은 유지됩니다. set과 reset은 기본 화면 투영을 설정하고 EasyCam 종횡비와 피킹 원점을 갱신합니다. 유한하지 않은 값이나 양수가 아닌 크기는 경고하고 상태를 유지합니다. Normalized도 같은 기준을 사용하며 Rect(0.5f, 0, 0.5f, 1)은 오른쪽 절반입니다. push 사각형은 현재 viewport를 기준으로 합니다. 가드를 유지하고 수동 push와 pop을 대응시킵니다.
 ```cpp
 void tcApp::draw() {
     auto viewport = scopedViewport();

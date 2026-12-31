@@ -20,6 +20,7 @@
 //
 // =============================================================================
 
+#include <array>
 #include <cstring>
 #include <map>
 #include <vector>
@@ -63,6 +64,10 @@ public:
         if (initialized_) return;
         shader_     = sg_make_shader(tc_pointcloud_point_shader_desc(sg_query_backend()));
         shaderPrim_ = sg_make_shader(tc_pointcloud_point_prim_shader_desc(sg_query_backend()));
+        shaderPremult_ = sg_make_shader(tc_pointcloud_point_premult_shader_desc(sg_query_backend()));
+        shaderPrimPremult_ = sg_make_shader(tc_pointcloud_point_prim_premult_shader_desc(sg_query_backend()));
+        shaderPremultReady_ = internal::internalShaderReady(shaderPremult_, "point premultiplied");
+        shaderPrimPremultReady_ = internal::internalShaderReady(shaderPrimPremult_, "point primitive premultiplied");
         shaderReady_     = internal::internalShaderReady(shader_, "point");
         shaderPrimReady_ = internal::internalShaderReady(shaderPrim_, "point primitive");
 
@@ -82,10 +87,10 @@ public:
         initRecipes();
     }
 
-    // Alpha-to-coverage splats preserve depth without alpha blending.
-    PipelineSelection getPipeline() { return splatRecipe_.select(currentTarget()); }
-    // Pixel style draws true one-device-pixel POINTS, without instancing/a2c.
-    PipelineSelection getPrimPipeline() { return pixelRecipe_.select(currentTarget()); }
+    // Alpha retains the original depth-writing pipeline byte for byte. Other
+    // modes use the same blend equations and depth-write policy as 2D.
+    PipelineSelection getPipeline() { return selectRecipe(false); }
+    PipelineSelection getPrimPipeline() { return selectRecipe(true); }
 
     // Draw a Points mesh. Assumes the mesh has uploaded its point instance buffer.
     void drawMesh(const Mesh& mesh) {
@@ -99,7 +104,10 @@ public:
         cmd.stencilDescKey = currentTarget().stencilDescKey;
         cmd.vsp = makeParams();
         // No shader for this style (warned once in ensureInit()): skip.
-        if (!(getPointStyle() == PointStyle::Pixel ? shaderPrimReady_ : shaderReady_)) return;
+        const bool pixel = getPointStyle() == PointStyle::Pixel;
+        if (!(pixel ? shaderPrimReady_ : shaderReady_)) return;
+        if (premultiply(currentTarget().currentBlendMode, currentTarget().customBlendDesc) &&
+            !(pixel ? shaderPrimPremultReady_ : shaderPremultReady_)) return;
         if (getPointStyle() == PointStyle::Pixel) {
             // True 1px point primitive: draw the point buffer's positions directly.
             const auto selection = getPrimPipeline();
@@ -146,7 +154,7 @@ private:
 
             pd.label = "tc_mesh_point_pipeline";
 
-            splatRecipe_.reset(PipelineKey::raw(PipelineRole::PointSplat, pd));
+            splatDesc_ = pd;
         }
         {
             sg_pipeline_desc pd = {};
@@ -163,8 +171,40 @@ private:
 
             pd.label = "tc_mesh_point_prim_pipeline";
 
-            pixelRecipe_.reset(PipelineKey::raw(PipelineRole::PointPixel, pd));
+            pixelDesc_ = pd;
         }
+        for (size_t i = 0; i < splatRecipes_.size(); ++i) {
+            const auto mode = static_cast<BlendMode>(i);
+            splatRecipes_[i].reset(makeKey(false, mode));
+            pixelRecipes_[i].reset(makeKey(true, mode));
+        }
+    }
+
+    static bool premultiply(BlendMode mode, const BlendDesc& custom) {
+        return mode == BlendMode::Multiply || mode == BlendMode::Screen ||
+            (mode == BlendMode::Custom && custom.premultiplySource);
+    }
+    PipelineKey makeKey(bool pixel, BlendMode mode, const BlendDesc& custom = {}) const {
+        auto pd = pixel ? pixelDesc_ : splatDesc_;
+        if (mode != BlendMode::Alpha) {
+            pd.alpha_to_coverage_enabled = false;
+            pd.colors[0].blend = blendState2D(mode, custom);
+            pd.depth.write_enabled = blendModeWritesDepth(mode);
+            if (premultiply(mode, custom)) pd.shader = pixel ? shaderPrimPremult_ : shaderPremult_;
+        }
+        return PipelineKey::raw(pixel ? PipelineRole::PointPixel : PipelineRole::PointSplat, pd);
+    }
+    PipelineSelection selectRecipe(bool pixel) {
+        auto& target = currentTarget();
+        const auto mode = target.currentBlendMode;
+        if (mode == BlendMode::Custom) {
+            auto& recipes = pixel ? customPixelRecipes_ : customSplatRecipes_;
+            auto [it, inserted] = recipes.try_emplace(target.customBlendId);
+            if (inserted) it->second.reset(makeKey(pixel, mode, target.customBlendDesc));
+            return it->second.select(target);
+        }
+        auto& recipes = pixel ? pixelRecipes_ : splatRecipes_;
+        return recipes[static_cast<size_t>(mode)].select(target);
     }
 
     // Pack the shared vertex-stage uniforms. Size is a logical-pixel point size
@@ -195,7 +235,11 @@ private:
         return vsp;
     }
 
-    PipelineRecipe splatRecipe_, pixelRecipe_;
+    std::array<PipelineRecipe, static_cast<size_t>(BlendMode::Custom)> splatRecipes_, pixelRecipes_;
+    std::map<uint32_t, PipelineRecipe> customSplatRecipes_, customPixelRecipes_;
+    sg_pipeline_desc splatDesc_{}, pixelDesc_{};
+    sg_shader shaderPremult_{}, shaderPrimPremult_{};
+    bool shaderPremultReady_ = false, shaderPrimPremultReady_ = false;
     bool initialized_ = false;
     sg_shader shader_{};       // quad splat (Square/Round)
     sg_shader shaderPrim_{};   // point primitive (Pixel)

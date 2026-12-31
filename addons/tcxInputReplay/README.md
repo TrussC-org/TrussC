@@ -85,3 +85,9 @@ replay->registerMcpTools();
 ```
 
 The five Control-level tools are `tcx_inputreplay_start_recording` (optional `path`, otherwise ring with optional `durationMs`), `tcx_inputreplay_stop_recording`, `tcx_inputreplay_play` (`path`, optional `scale`), `tcx_inputreplay_stop_playback`, and `tcx_inputreplay_flush` (`path`). The most recent explicit registration selects the controlled instance. Recording and playback otherwise use no global addon state.
+
+`Recorder::start(path)` and ring `flush(path)` resolve relative paths in the data folder, keep absolute paths, and create missing parent folders through the core output path helper. Refused paths return `false` and log an Error before opening the file. The Toolbar default folder remains `getDataPath("input-replay")`. Writes inside a macOS / iOS app bundle are refused; choose the user data folder for recordings:
+
+```cpp
+void tcApp::setup() { tcx::inputreplay::Recorder rec(*getWindow()); rec.start(tc::getUserDataPath("session.jsonl")); }
+```

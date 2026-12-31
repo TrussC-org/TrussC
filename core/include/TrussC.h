@@ -980,7 +980,8 @@ namespace internal {
         target.automaticViewport = false;
         updateScreenCameraWithSize(defaultScreenFov(), rect.width, rect.height, 0, 0, !target.isFbo);
         if (sg_isvalid()) {
-            loadPipeline(defaultScreenFov() <= 0 ? activeFill2D() : active3D());
+            // Viewport changes only replace the camera and rectangle. Keep the
+            // selected blend/depth pipeline, including explicit user settings.
             applyTargetDrawingState();
         }
     }
@@ -1675,12 +1676,12 @@ inline void drawBitmapStringHighlight(const std::string& text, float x, float y,
     sgl_load_identity();
 
     // Draw background rect (before text, same ortho coordinate system)
-    internal::loadTemporaryPipeline(internal::activeFill2D());
+    internal::loadTemporaryPipeline(internal::active2D(internal::currentTarget().currentBlendMode));
     setColor(background);
     drawRect(worldX - paddingH, worldY, textWidth + paddingH * 2, exactHeight);
 
     // Draw text in foreground color
-    internal::loadTemporaryPipeline(internal::activeFill2D());
+    internal::loadTemporaryPipeline(internal::active2D(internal::currentTarget().currentBlendMode));
     sgl_enable_texture();
     sgl_texture(atlas.view, atlas.sampler);
 

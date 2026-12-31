@@ -1,3 +1,4 @@
+#include "EmscriptenSdk.h"
 #include "ProjectOps.h"
 #include "PresetRoot.h"
 #include "BuildSetup.h"
@@ -152,6 +153,22 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     ProcessOptions processOptions;
     processOptions.cancel = input.cancel;
     processOptions.hideConsole = true; // These children are CMake console tools.
+    auto prepareWebToolchain = [&](const string& projectPath) {
+        auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
+                                            readPresetState(projectPath).webToolchainFile, "");
+        if (detected.empty()) {
+            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun);
+            detected = ProjectGenerator::detectEmscriptenToolchain();
+            if (input.dryRun && detected.empty())
+                detected = emscriptenSdk::toolchain(emscriptenSdk::cachePath(emscriptenSdk::version())).string();
+        }
+        if (!input.dryRun) {
+            processOptions.environment = emscriptenSdk::environment(detected);
+            if (detected == emscriptenSdk::cachedToolchain())
+                trusscVersion::markCachedUsed(emscriptenSdk::cachePath(emscriptenSdk::version()));
+        }
+        return detected;
+    };
     struct RestoreCommands {
         ProjectGenerator::CommandRunner previous;
         ~RestoreCommands() { ProjectGenerator::commandRunner = std::move(previous); }
@@ -161,9 +178,18 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         if (result.stopped) return {-1, ""};
         string output;
         auto options = commandOptions;
+        auto argv = arguments;
+        // Bootstrap can configure Web while regenerating metadata. Acquire at
+        // that child boundary too, never merely because Web files are generated.
+        if (input.targetPreset == "web") {
+            const auto preset = find(argv.begin(), argv.end(), "--preset");
+            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web")
+                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + prepareWebToolchain(options.workingDirectory));
+        }
         options.cancel = processOptions.cancel;
         options.hideConsole = processOptions.hideConsole;
-        const auto child = runProcess(arguments, [&](const char* data, size_t size) {
+        for (const auto& item : processOptions.environment) options.environment.insert(item);
+        const auto child = runProcess(argv, [&](const char* data, size_t size) {
             output.append(data, size);
         }, options);
         result.stopped |= child.stopped;
@@ -456,6 +482,13 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     vector<string> cfg = {cmake, "--preset", targetPreset};
     cfg.insert(cfg.end(), plan.defines.begin(), plan.defines.end());
     bool needConfigure = plan.configure;
+    if (targetPreset == "web") {
+        // Resolve/acquire only for the configure/build, after validation and
+        // metadata bootstrap. A saved user toolchain is usable without EMSDK.
+        const auto detected = prepareWebToolchain(projectPath);
+        cfg.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
+        needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE") != detected;
+    }
     const string addonPathsJson = Json(resolvedAddonPaths).dump();
     const string cachedAddonPaths = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_ADDON_PATHS");
     bool presetAddonPaths = false;

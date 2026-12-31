@@ -5,6 +5,12 @@ controlled native adapter. It checks coalescing, requested dimensions, full-size
 requests, buffer reuse and ownership, timeout admission, hidden/closed windows,
 and App unload. No elapsed-time assertion or display is needed.
 
+Status-image checks publish through `mcp::statusImage()` and call
+`tc_get_status_image` without a window argument with one and two windows.
+They verify main-thread getter execution, the unchanged tool schema, and
+byte-identical JPEG replies. Run `allCoreTests mcpScreenshot --status-image`
+for the same one-to-two-window transition with native windows.
+
 Crop checks cover the optional numeric-array schema at ReadOnly, point-to-pixel
 conversion, outward rounding, clipping and empty intersections, invalid/huge
 inputs, distinct and identical regions in one transfer, CPU fallback pixels,

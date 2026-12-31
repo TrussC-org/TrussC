@@ -5,6 +5,8 @@
 #include "../../common/tcDisplayTest.h"
 #include "regression.glsl.h"
 #include <array>
+#include <chrono>
+#include <functional>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -57,7 +59,26 @@ constexpr Scene scenes[] = {
     {"resizePixelPerfect", 0}, {"userShaderOtherFormat", 0},
     {"readbackRoundTrip", 0}, {"midFrameFlush", 0}, {"midPassClear", 0},
     {"sglFboInterrupt", 0}, {"textureImmediate", 0}, {"msaaInterrupted", 2}, {"depthStencil", 0}, {"imguiWindowFbo", 0},
-    {"indexedVertices", 0}
+    {"indexedVertices", 0}, {"fontLineHeightEm", 0}, {"tweenRotationZ", 0},
+    {"projectorSquareAspect", 2}, {"projectorWideAspect", 2},
+    {"roundedRectDepth", 0}, {"roundedRect2D", 0},
+    {"viewportBlend", 0}, {"viewportNodeBaseline", 0},
+    {"pointBlendModes", 0}, {"pushShaderPrimitives", 0}
+};
+class StepTween : public TweenMod {
+public:
+    using TweenMod::earlyUpdate;
+};
+class TreeDriver : public Node {
+public:
+    using Node::drawChildren;
+};
+class TweenCard : public Node {
+public:
+    void draw() override {
+        setColor(1, 0, 0);
+        drawRect(-32, -40, 64, 80);
+    }
 };
 int failures = 0;
 bool completed = false;
@@ -172,6 +193,7 @@ class RegressionApp : public App {
     EventListener after_, afterUi_;
     Json samples_ = Json::object();
     Json scissorEvidence_ = Json::object();
+    std::array<tc::Font, 3> lineHeightFonts_;
     size_t scene_ = 0;
     int phase_ = 0, variant_ = 0, settleFrames_ = 0;
     int logicalW_ = 256, logicalH_ = 192;
@@ -203,10 +225,24 @@ class RegressionApp : public App {
     #include "followupScenes.h"
     #include "normalScenes.h"
     #include "lightScenes.h"
+    #include "projectorScenes.h"
     #include "defaultLightScene.h"
     #include "strokeScenes.h"
     #include "cameraNodeScenes.h"
+    #include "roundedRectScenes.h"
+    #include "viewportBlendScenes.h"
+    #include "pointBlendScene.h"
     void prepare() {
+        // The earlier ImGui scene's window marker must not overlay these probes.
+        if (is("projectorSquareAspect") || is("projectorWideAspect")) afterUi_.disconnect();
+        // Earlier UI fixtures leave an onRender marker; isolate the new geometry scenes.
+        if (is("roundedRectDepth") || is("roundedRect2D")) afterUi_.disconnect();
+        if (is("viewportBlend") || is("viewportNodeBaseline")) {
+            // The earlier ImGui fixture's after-render marker must not cover probes.
+            afterUi_.disconnect();
+        }
+        if (is("pointBlendModes")) afterUi_.disconnect();
+        if (is("pushShaderPrimitives")) afterUi_.disconnect();
         if (is("imguiWindowFbo")) {
             screenUi_.setup(); fboUi_.setupOffscreen();
             afterUi_ = events().onRender.listen([this] {
@@ -214,7 +250,7 @@ class RegressionApp : public App {
             },2000);
         }
         phase_ = 0; settleFrames_ = 0;
-        setDefaultScreenFov(is("defaultDepth") ? TAU / 8 : 0);
+        setDefaultScreenFov((is("defaultDepth") || (is("viewportBlend") && variant_ >= 2)) ? TAU / 8 : 0);
         if (is("defaultDepth")) { disableDepthTest(); resetBlendMode(); }
         const bool resize = is("resizePixelPerfect");
         // Four captures in this scene: both sizes with both coordinate modes.
@@ -253,8 +289,35 @@ class RegressionApp : public App {
         pushMatrix(); translate(128,96,24); shadowDraw(triangle_); popMatrix();
         endShadowPass();
     }
+    Shader fixed_;
     void drawScene(float w, float h, bool offscreen) {
-        if (is("pushShaderDraws")) {
+        if (is("fontLineHeightEm")) {
+            setColor(1, 1, 1);
+            for (int i = 0; i < 3; ++i)
+                lineHeightFonts_[i].drawString("A\nA", 24.f + 72.f * i, 32,
+                                              Direction::Left, Direction::Baseline);
+            return;
+        }
+        if (is("viewportBlend")) { drawViewportBlendScene(w,h,offscreen); return; }
+        if (is("viewportNodeBaseline")) { drawViewportNodeBaseline(); return; }
+        if (is("pointBlendModes")) { drawPointBlendScene(w,h); return; }
+        if (is("pushShaderPrimitives")) {
+            const float size[] = {w,h,0,0};
+            fixed_.setUniform(1, size, sizeof(size));
+            setColor(1,0,0); // The shader must override this red with green.
+            pushShader(fixed_);
+            fill(); drawRect(16,16,32,32);
+            noFill(); drawRect(64.5f,16.5f,32,32); fill();
+            setStrokeWeight(9);
+            drawLine(112.5f,32.5f,144.5f,32.5f);
+            drawPoint(176.5f,32.5f);
+            drawBezier(Vec3(16.5f,80.5f,0), Vec3(32.5f,80.5f,0), Vec3(48.5f,80.5f,0));
+            noFill(); drawTriangle(64.5f,64.5f,96.5f,64.5f,80.5f,96.5f); fill();
+            popShader();
+            setStrokeWeight(1);
+            setColor(0,0,1); drawRect(112,64,32,32);
+            return;
+        } else if (is("pushShaderDraws")) {
             // Small #1825 sketch: identical probes on the window and an Fbo.
             setColor(1,1,1);
             const float size[] = {w,h,0,0};
@@ -297,10 +360,12 @@ class RegressionApp : public App {
             // emitted by the later onRender listener installed in setup().
             return;
         }
+        if (drawRoundedRectScene(w, h)) return;
         if (drawCameraNodeScene()) return;
         if (drawStrokeScene()) return;
         if (drawNormalScene(w, h)) return;
         if (drawLightScene()) return;
+        if (drawProjectorScene()) return;
         if (drawDefaultLightScene(w, h)) return;
         if (drawFollowupScene(w, h)) return;
         if (is("defaultDepth")) {
@@ -324,6 +389,10 @@ class RegressionApp : public App {
                 rect(8 + i*40, 16, 32, 64, Color(0.25f, 0.5f, 0.75f));
                 setBlendMode(blends[i]);
                 rect(8 + i*40, 16, 32, 32, Color(1, 0.25f, 0, 0.5f));
+                // The R stem uses the same source/destination as the rect.
+                // Add, Multiply and Screen used to silently select Alpha here.
+                setColor(1, 0.25f, 0, 0.5f);
+                drawBitmapString("R", 16 + i*40, 56);
                 setColor(0.25f,0.75f,1,0.5f);
                 drawCircle(24+i*40,108,14);
                 drawTriangle(10+i*40,160,38+i*40,160,24+i*40,130);
@@ -393,6 +462,26 @@ class RegressionApp : public App {
             rect(w-32, h-32, 16, 16, Color(0, 1, 0));
         } else if (is("fullscreenShader")) {
             fullscreen_.draw();
+        } else if (is("tweenRotationZ")) {
+            setupScreenOrtho();
+            auto& ctx = internal::currentWindowContext();
+            const double savedDelta = ctx.updateDeltaTime;
+            ctx.updateDeltaTime = 0.5;
+            auto driver = std::make_shared<TreeDriver>();
+            for (int method = 0; method < 3; ++method) {
+                auto card = std::make_shared<TweenCard>();
+                card->setPos(w * (method + 1) / 4, h / 2);
+                card->setEuler(TAU / 6, 0.3f, 0);
+                auto tween = card->addMod<StepTween>();
+                if (method == 0) tween->rotateTo(0);
+                if (method == 1) tween->rotateZTo(0);
+                if (method == 2) tween->rotateBy(0);
+                tween->duration(1).start();
+                tween->earlyUpdate();
+                driver->addChild(card);
+            }
+            driver->drawChildren();
+            ctx.updateDeltaTime = savedDelta;
         } else if (is("indexedVertices")) {
             // Two instances, each drawn from a UInt16 (even cells) and a UInt32 (odd cells) buffer.
             grid_.drawVertices(gridEven_, 2);
@@ -462,8 +551,26 @@ class RegressionApp : public App {
         const std::string label = name() + (offscreen ? ".fbo" : ".screen");
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
+        if (is("fontLineHeightEm")) {
+            for (int i = 0; i < 3; ++i) {
+                const float x = 27.f + 72.f * i;
+                const float pitch = i == 2 ? 72.f : 36.f;
+                expect(px, offscreen, label+" first baseline "+std::to_string(i), x, 29,
+                       {255,255,255,255}, s, 0);
+                expect(px, offscreen, label+" em second baseline "+std::to_string(i), x, 26+pitch,
+                       {255,255,255,255}, s, 0);
+                expect(px, offscreen, label+" default spacing absent "+std::to_string(i), x, 29+pitch/2,
+                       {0,0,0,255}, s, 0);
+            }
+        }
+        if (is("viewportBlend")) assertViewportBlendScene(px,offscreen,label,s);
+        if (is("viewportNodeBaseline")) for (int x : {16,96}) {
+            expect(px,offscreen,label+" node interior",float(x+8),24,{255,0,0,255},s,0);
+            expect(px,offscreen,label+" node exterior",float(x+48),24,{0,0,0,255},s,0);
+        }
         assertFollowupScene(px, offscreen, label, s);
         assertLightScene(px, offscreen, label, s);
+        assertProjectorScene(px, label, s);
         if (is("defaultDepth")) {
             const bool depth = variant_ == 0 || variant_ == 2;
             expect(px, offscreen, label+" overlap respects startup or explicit depth", w/2, h/2,
@@ -471,6 +578,7 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" far blue remains visible", w*180/256, h*110/192,
                 {0,0,255,255}, s, 0);
         }
+        assertRoundedRectScene(px, offscreen, label, s);
         assertCameraNodeScene(px, offscreen, label, s);
         if (is("imguiWindowFbo")) {
             expect(px,offscreen,label+" before UI retained",24,24,{0,0,255,255},s,0);
@@ -502,7 +610,13 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" miter corner", 210, 38, strokeInk, s, 1);
             expect(px, offscreen, label+" bevel corner", 210, 154, paper, s, 1);
         }
-        if (is("pushShaderDraws")) {
+        if (is("pushShaderPrimitives")) {
+            for (auto xy : {std::array<int,2>{32,32}, {80,16}, {128,32}, {176,32}, {32,80}, {80,64}})
+                expect(px,offscreen,label+" custom green",float(xy[0]),float(xy[1]),{0,255,0,255},s,0);
+            expect(px,offscreen,label+" outline interior",80,32,{0,0,0,255},s,0);
+            expect(px,offscreen,label+" line stays one pixel",128,34,{0,0,0,255},s,0);
+            expect(px,offscreen,label+" post shader",128,80,{0,0,255,255},s,0);
+        } else if (is("pushShaderDraws")) {
             for (int x : {16,64,112}) {
                 const bool flippedSource = x == 112 && !internal::fboStorageCanonical();
                 expect(px, offscreen, label+" UV upper left", float(x+8), 24,
@@ -520,6 +634,8 @@ class RegressionApp : public App {
                 {64,80,95,255}, {160,144,191,255}, {0,96,191,255}, {255,64,0,128}};
             for (int i=0;i<6;++i)
                 expect(px, offscreen,label+" blend "+std::to_string(i),24.0f+i*40,32,expected[i],s);
+            for (int i=0;i<6;++i)
+                expect(px, offscreen,label+" bitmap blend "+std::to_string(i),18.0f+i*40,60,expected[i],s);
             expect(px, offscreen, label+" background strip", 24, 64, {64,128,191,255}, s);
         } else if (is("text")) {
             // R glyph's vertical stem in the embedded bitmap font.
@@ -575,6 +691,13 @@ class RegressionApp : public App {
                 expect(px, true, label+" corrected left edge", 71, 48, {0,0,0,255}, 1, 2);
                 expect(px, true, label+" corrected interior", 72, 48, {232,0,0,255}, 1, 2);
             }
+        } else if (is("tweenRotationZ")) {
+            for (int method = 0; method < 3; ++method) {
+                const float x = w * (method + 1) / 4;
+                // Avoid the earlier ImGui scene's persistent window overlay at (64,64).
+                expect(px, offscreen, label+" card interior", x-8, h/2, {255,0,0,255}, s, 0);
+                expect(px, offscreen, label+" preserved tilt", x, h/2+30, {0,0,0,255}, s, 0);
+            }
         } else if (is("indexedVertices")) {
             // Cell centers of 4x3 grids at x 1/16..7/16 and 9/16..15/16, y 1/8..7/8 of the target.
             const auto cell = [&](int instance, int column, int row) {
@@ -598,6 +721,8 @@ class RegressionApp : public App {
             expect(px, offscreen, label+" PBR", w/2, h/2, {231,0,0,255}, s, 2);
             expect(px, offscreen,label+" lit receiver",80,80,{128,128,128,255},s,2);
             expect(px, offscreen,label+" shadow receiver",140,104,{42,42,42,255},s,2);
+        } else if (is("pointBlendModes")) {
+            assertPointBlendScene(px,offscreen,label,s);
         } else if (is("pointMeshTransform")) {
             expect(px, offscreen, label+" old GPU point origin", 24, 24, {0,0,0,255}, s);
             expect(px, offscreen, label+" transformed green point", 67, 69, {0,255,0,255}, s);
@@ -638,7 +763,7 @@ class RegressionApp : public App {
         std::string key = name();
         if (is("resizePixelPerfect")) key += "." + std::to_string(logicalW_) + "x" +
             std::to_string(logicalH_) + (internal::pixelPerfectMode() ? ".pixel" : ".logical");
-        if (is("defaultDepth")) key += "." + std::to_string(variant_);
+        if (is("defaultDepth") || is("viewportBlend")) key += "." + std::to_string(variant_);
         key += "." + target;
         captured_.insert(key);
         Json sampled = Json::array();
@@ -736,7 +861,7 @@ class RegressionApp : public App {
             check("grabScreen/readPixels identical RGB pattern", identical);
         }
         phase_ = 0;
-        if ((is("resizePixelPerfect") || is("defaultDepth")) && ++variant_ < 4) { prepare(); return; }
+        if ((is("resizePixelPerfect") || is("defaultDepth") || is("viewportBlend")) && ++variant_ < 4) { prepare(); return; }
         variant_ = 0;
         if (++scene_ < std::size(scenes)) { prepare(); return; }
         if (mode != "--self-check") {
@@ -768,6 +893,7 @@ class RegressionApp : public App {
 public:
     void setup() override {
         randomSeed(821); setDefaultScreenFov(0); gpu_ = gpuName();
+        check("fixed color shader loaded", fixed_.load(regression_fixed_shader_desc));
         check("draw UV shader loaded", drawUv_.load(regression_draw_uv_shader_desc));
         shaderImage_.allocate(1,1); shaderImage_.setColor(0,0,Color(1,1,1)); shaderImage_.update();
         shaderSource_.allocate(4,4); shaderSource_.begin(1,1,1,1); shaderSource_.end();
@@ -856,14 +982,36 @@ public:
         receiver_ = createPlane(160,112);
         light_.setShadowArea(Vec3(128,96,0),128);
         camera_.setDistance(180);
+        // CI compiles with relative source paths, so __FILE__ alone does not
+        // locate the font there; fall back to walking up from the executable.
+        auto lineHeightFixture = fs::path(__FILE__).parent_path() / "../../renderTargetState/src/fixture.ttf";
+        for (auto dir = getExecutableDir(); !fs::exists(lineHeightFixture) && dir.has_relative_path(); dir = dir.parent_path()) {
+            if (fs::exists(dir / "renderTargetState/src/fixture.ttf")) lineHeightFixture = dir / "renderTargetState/src/fixture.ttf";
+        }
+        lineHeightFonts_[0].setLineHeightEm(2.f);
+        for (auto& font : lineHeightFonts_) {
+            font.setGridFit(false);
+            check("line height fixture loads", bool(font.load(lineHeightFixture, 18)));
+        }
+        lineHeightFonts_[1].setLineHeightEm(2.f);
+        lineHeightFonts_[2].setLineHeightEm(2.f);
+        check("line height fixture reloads", bool(lineHeightFonts_[2].load(lineHeightFixture, 36)));
         setupFollowupScenes();
         setupNormalScenes();
+        setupProjectorScenes();
         prepare();
         after_ = events().afterFrame.listen([this] { afterFrame(); });
     }
     void draw() override {
         if (completed) return;
         if (phase_ == 0) return; // All platforms wait for the requested framebuffer size.
+        if (is("pushShaderPrimitives") && std::getenv("TC_RENDER_REGRESSION_LINE_BENCH")) {
+            const auto started = std::chrono::steady_clock::now();
+            for (int i=0; i<10000; ++i) drawLine(0,0,200,100);
+            const double elapsed = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now()-started).count();
+            std::printf("LINE_BENCH 10000 plain drawLine submissions: %.6f ms\n", elapsed);
+        }
         allocateTarget();
         // Explicit setBlendMode would replace the frame's startup selection.
         if (!is("defaultDepth")) setBlendMode(BlendMode::Alpha);
@@ -904,12 +1052,17 @@ public:
         exitApp(failures ? 1 : 0);
     }
 };
+#include "pointBenchmark.h"
 } // namespace
 
 TC_CORE_TEST_MAIN(int argc, char** argv) {
     if (argc == 1) {
         std::printf("SKIP: renderRegression needs a GPU/window; use --self-check, --record <dir>, or --compare <dir>\n");
         return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--point-benchmark") {
+        WindowSettings settings; settings.setSize(256,192); settings.setSwapInterval(0);
+        return tcCoreTest::runDisplayTest<PointBenchmarkApp>(settings, failures);
     }
     mode = argv[1];
     if (!((mode == "--self-check" && argc == 2) ||

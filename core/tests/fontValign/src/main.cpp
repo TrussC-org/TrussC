@@ -107,6 +107,54 @@ void verifyVertical(TestFont& font) {
     font.enableWrap(false);
     font.setWritingMode(WritingMode::Horizontal);
 }
+// Line spacing is resolved against the current atlas, including after reload.
+void verifyLineHeightSettings(const std::filesystem::path& path) {
+    TestFont font;
+    font.setLineHeightEm(1.5f);
+    check("unloaded em height", approxEq(font.getLineHeight(), 0));
+    for (int size : {18, 36}) {
+        check("em fixture loads", bool(font.load(path, size)));
+        check("em before load and reload", approxEq(font.getLineHeight(), 1.5f * font.getDefaultLineHeight()));
+        verify(font, false);
+        verify(font, true);
+        verifyVertical(font);
+    }
+    font.setLineHeightEm(2.f);
+    check("em after load", approxEq(font.getLineHeight(), 2.f * font.getDefaultLineHeight()));
+    Font copied(font), assigned;
+    assigned = font;
+    Font moved(std::move(copied)), moveAssigned;
+    moveAssigned = std::move(assigned);
+    for (Font* clone : {&moved, &moveAssigned}) {
+        check("copied and moved em", approxEq(clone->getLineHeight(), 2.f * clone->getDefaultLineHeight()));
+        check("copied em fixture reloads", bool(clone->load(path, 18)));
+        check("copied and moved em reload", approxEq(clone->getLineHeight(), 2.f * clone->getDefaultLineHeight()));
+    }
+    font.setLineHeight(23.f);
+    check("pixels override em", approxEq(font.getLineHeight(), 23.f));
+    check("pixel fixture reloads", bool(font.load(path, 18)));
+    check("pixels survive reload", approxEq(font.getLineHeight(), 23.f));
+    font.setLineHeightEm(1.5f);
+    check("em overrides pixels", approxEq(font.getLineHeight(), 1.5f * font.getDefaultLineHeight()));
+    font.resetLineHeight();
+    check("reset clears em", approxEq(font.getLineHeight(), font.getDefaultLineHeight()));
+    font.setLineHeight(23.f);
+    font.resetLineHeight();
+    check("reset clears pixels", approxEq(font.getLineHeight(), font.getDefaultLineHeight()));
+    for (float value : {0.f, -1.f}) {
+        font.setLineHeight(23.f);
+        font.setLineHeightEm(value);
+        check("nonpositive em selects default", approxEq(font.getLineHeight(), font.getDefaultLineHeight()));
+        font.setLineHeightEm(2.f);
+        font.setLineHeight(value);
+        check("nonpositive pixels selects default", approxEq(font.getLineHeight(), font.getDefaultLineHeight()));
+    }
+    Font pixelsBeforeLoad;
+    pixelsBeforeLoad.setLineHeight(23.f);
+    check("unloaded pixel height", approxEq(pixelsBeforeLoad.getLineHeight(), 23.f));
+    check("preconfigured pixels fixture loads", bool(pixelsBeforeLoad.load(path, 18)));
+    check("pixels before load", approxEq(pixelsBeforeLoad.getLineHeight(), 23.f));
+}
 void runChecks() {
     check("CPU layout needs no GPU", !sg_isvalid());
     TestFont unloaded;
@@ -121,6 +169,7 @@ void runChecks() {
     for (bool withGap : {false, true}) {
         TestFont font;
         const auto path = withGap ? src / "half-leading.ttf" : src / "../../renderTargetState/src/fixture.ttf";
+        verifyLineHeightSettings(path);
         check("fixture loads", bool(font.load(path, 18)));
         if (!font.isLoaded()) continue;
         check("ascent", approxEq(font.getAscent(), 14.4f));

@@ -11,9 +11,9 @@
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
-#if defined(__ANDROID__)
+#if defined(SOKOL_GLES3) && defined(__ANDROID__)
 #include <GLES3/gl3.h>
-#elif defined(__linux__) && !defined(__EMSCRIPTEN__)
+#elif defined(__linux__) && !defined(__EMSCRIPTEN__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3))
 #define GL_GLEXT_PROTOTYPES
 #include <GL/gl.h>
 #include <GL/glext.h>
@@ -96,7 +96,7 @@ class CaptureApp : public App {
     }
 
     void captureFailure() {
-#if defined(__linux__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && !defined(__EMSCRIPTEN__) && (defined(SOKOL_GLCORE) || defined(SOKOL_GLES3))
         // The preceding successful capture has distinct top/bottom rows, so
         // comparing every byte also detects a flip after a failed GL read.
         const std::vector<unsigned char> previous(pixels.getData(),

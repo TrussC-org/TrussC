@@ -68,7 +68,10 @@ void finishWindowCapture(WindowCaptureRequest&, std::shared_ptr<WindowCaptureBuf
 bool windowCaptureNeedsFrame(const WindowContext&);
 // Poll with the target window context current; only start readbacks after a frame.
 void advanceWindowCaptures(const void* target, bool frameAvailable = true);
+bool windowCaptureMinimized(const WindowContext&);
 void failWindowCaptures(WindowContext&, bool includeWaiting = true) noexcept;
+// Scheduler cancellation uses the same minimized snapshot as tick admission.
+void failWindowCaptures(WindowContext&, bool includeWaiting, bool minimized) noexcept;
 void cancelWindowCaptures(WindowContext&) noexcept;
 void allocateWindowCapture(WindowCaptureBuffer&, int width, int height);
 void prepareWindowCapture(WindowCaptureBuffer&);

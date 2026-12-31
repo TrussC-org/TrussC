@@ -66,12 +66,14 @@
 // / fontconfig per platform). Web keeps URLs since browsers don't expose system
 // fonts — Font::load handles URL inputs directly via bounded streaming fetch.
 #ifdef __EMSCRIPTEN__
-    // Web: Use Google Fonts via jsDelivr CDN (async load)
-    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@latest/latin-400-normal.ttf"
-    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@latest/latin-400-normal.ttf"
-    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@latest/latin-400-normal.ttf"
-    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@latest/japanese-400-normal.ttf"
-    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@latest/japanese-400-normal.ttf"
+    // Web: Noto fonts via jsDelivr CDN (async load). Versions are pinned: the
+    // URL is fetched at run time, so "@latest" changes published apps without a
+    // rebuild (6.0.0 dropped ASCII from the japanese files).
+    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@5.3.1/latin-400-normal.ttf"
+    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@5.3.2/japanese-400-normal.ttf"
+    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@5.3.2/japanese-400-normal.ttf"
 #elif defined(_WIN32)
     // Windows — resolved via DirectWrite
     #define TC_FONT_SANS     "Segoe UI"
@@ -1567,6 +1569,7 @@ private:
         alignH_ = other.alignH_;
         alignV_ = other.alignV_;
         lineHeight_ = other.lineHeight_;
+        lineHeightEm_ = other.lineHeightEm_;
         writingMode_ = other.writingMode_;
         tcyDigitMax_ = other.tcyDigitMax_;
         tcyDigitInMode_ = other.tcyDigitInMode_;
@@ -1696,15 +1699,17 @@ public:
     // -------------------------------------------------------------------------
     void setLineHeight(float pixels) {
         lineHeight_ = pixels;
+        lineHeightEm_ = 0;
     }
 
     // Set in em units (1.0 = font's default line height, 1.5 = 1.5x)
     void setLineHeightEm(float multiplier) {
-        lineHeight_ = getDefaultLineHeight() * multiplier;
+        lineHeight_ = 0;
+        lineHeightEm_ = multiplier;
     }
 
     void resetLineHeight() {
-        lineHeight_ = 0;  // 0 = use font's default line height
+        lineHeight_ = lineHeightEm_ = 0;  // Use font's default line height
     }
 
     // -------------------------------------------------------------------------
@@ -2765,7 +2770,7 @@ public:
 
     virtual float getLineHeight() const {
         if (lineHeight_ > 0) return lineHeight_;
-        return atlasManager_ ? atlasManager_->getLineHeight() / dpiScale_ : 0;
+        return getDefaultLineHeight() * (lineHeightEm_ > 0 ? lineHeightEm_ : 1.f);
     }
 
     // Get font's default line height (unaffected by setLineHeight)
@@ -2852,7 +2857,8 @@ protected:
     // Settings (protected - accessible to subclasses)
     Direction alignH_ = Direction::Left;
     Direction alignV_ = Direction::Top;
-    float lineHeight_ = 0;  // 0 = use font's default line height
+    float lineHeight_ = 0;    // Positive logical-pixel override
+    float lineHeightEm_ = 0;  // Positive multiplier of current default line height
 
     // Vertical writing settings (default = horizontal, no behavior change)
     WritingMode writingMode_         = WritingMode::Horizontal;

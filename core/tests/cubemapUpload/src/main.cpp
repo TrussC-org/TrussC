@@ -6,14 +6,14 @@
 #include <cstdio>
 #include <cstring>
 
-#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && defined(SOKOL_GLCORE)
 #include <GL/gl.h>
 #endif
 
 using namespace tc;
 
 namespace {
-#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && defined(SOKOL_GLCORE)
 int failures = 0;
 bool completed = false;
 
@@ -177,7 +177,7 @@ private:
 } // namespace
 
 TC_CORE_TEST_MAIN(int argc, char** argv) {
-#if defined(__linux__) && !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && defined(SOKOL_GLCORE)
     if (argc > 1 && std::strcmp(argv[1], "--gpu-check") == 0) {
         WindowSettings settings;
         settings.setSize(32, 32);
@@ -190,6 +190,6 @@ TC_CORE_TEST_MAIN(int argc, char** argv) {
     (void)argc;
     (void)argv;
 #endif
-    std::printf("SKIP: cubemapUpload needs --gpu-check on Linux with a display\n");
+    std::printf("SKIP: cubemapUpload needs --gpu-check on Linux OpenGL with a display\n");
     return 0;
 }

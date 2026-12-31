@@ -87,6 +87,13 @@
 
 namespace trussc {
 
+void Light::setProjectionTexture(const Texture* tex) {
+    projectionTexture_ = tex;
+    if (tex && tex->isAllocated() && tex->getWidth() > 0 && tex->getHeight() > 0) {
+        projectorAspect_ = static_cast<float>(tex->getWidth()) / tex->getHeight();
+    }
+}
+
 fs::path getWorkingDir() {
     std::error_code ec;
     fs::path path = fs::current_path(ec);
@@ -2042,6 +2049,9 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
     auto* window = ctx.hostWindow;
     if (window) ctx.suspended = window->isOccluded();
     const bool hidden = nativeDrawGated || ctx.suspended || ctx.lifecycleSuspended;
+#ifndef __EMSCRIPTEN__
+    const bool minimized = windowCaptureMinimized(ctx);
+#endif
     // EVENT_DRIVEN captures request a frame; scheduled captures wait.
     // Visibility and native draw gates below still control admission.
     const bool capturePending = forceDraw || windowCaptureNeedsFrame(ctx);
@@ -2055,7 +2065,7 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
             if (!presentation && tc_internal_gpu_frame_has_work()) endGpuFrame();
         }
 #ifndef __EMSCRIPTEN__
-        if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false);
+        if (hidden || currentWindowCloseRecorded()) failWindowCaptures(ctx, false, minimized);
         // WindowEntryScope has made this window's GL context current even
         // when native drawing is gated. Poll only existing readbacks here.
         // Expiry does not require a frame. Keep producers queued for a safe

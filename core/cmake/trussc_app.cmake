@@ -1136,6 +1136,8 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
 
     elseif(EMSCRIPTEN)
         # Emscripten: HTML output
+        include("${TRUSSC_DIR}/cmake/tc_web_paths.cmake")
+        tc_web_paths(${PROJECT_NAME} PRIVATE)
         set_target_properties(${PROJECT_NAME} PROPERTIES
             SUFFIX ".html"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
@@ -1190,9 +1192,8 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/bin/data")
             file(GLOB _TC_DATA_FILES "${CMAKE_CURRENT_SOURCE_DIR}/bin/data/*")
             if(_TC_DATA_FILES)
-                target_link_options(${PROJECT_NAME} PRIVATE
-                    --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/bin/data@/data
-                )
+                include("${TRUSSC_DIR}/cmake/tc_web_data.cmake")
+                tc_web_data(${PROJECT_NAME} "${CMAKE_CURRENT_SOURCE_DIR}/bin/data")
                 message(STATUS "[${PROJECT_NAME}] Preloading data folder for Emscripten")
             endif()
         endif()

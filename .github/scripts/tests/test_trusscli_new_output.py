@@ -241,6 +241,16 @@ class MissingTargetTests(unittest.TestCase):
 
 
 class TargetBuildTests(OutputFixture):
+    def setUp(self):
+        super().setUp()
+        # These tests exercise configure/build with a fake CMake. Supply the
+        # matching user SDK so real Web-build acquisition is never needed.
+        sdk = self.base / 'emsdk'
+        toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        toolchain.parent.mkdir(parents=True)
+        toolchain.touch()
+        self.env['EMSDK'] = str(sdk)
+
     def test_missing_build_files_bootstrap_the_requested_cross_target(self):
         for missing in ('both', 'CMakePresets.json', 'CMakeLists.txt'):
             with self.subTest(missing=missing):

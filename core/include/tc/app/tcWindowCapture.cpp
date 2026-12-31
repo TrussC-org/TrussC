@@ -96,9 +96,21 @@ void finishWindowCapture(WindowCaptureRequest& request, std::shared_ptr<WindowCa
     auto callback = std::move(request.completed);
     if (callback) callback(request.image);
 }
+bool windowCaptureMinimized(const WindowContext& ctx) {
+    if (!ctx.hostWindow) return false;
+    const auto& binding = WindowRequestAccess::binding(*ctx.hostWindow);
+    return binding.bound && binding.metadata.trust_hidden_signals && binding.metadata.iconified;
+}
 void failWindowCaptures(WindowContext& ctx, bool includeWaiting) noexcept {
+    failWindowCaptures(ctx, includeWaiting, windowCaptureMinimized(ctx));
+}
+void failWindowCaptures(WindowContext& ctx, bool includeWaiting, bool minimized) noexcept {
     auto& queue = ctx.windowCaptures;
     TeardownSteps steps;
+    includeWaiting |= ctx.hostWindow && WindowRequestAccess::closeRequested(*ctx.hostWindow);
+    // Keep both queued and active transfers intact until restore. Native
+    // staging buffers/results survive without polling; close must still win.
+    if (!includeWaiting && minimized) return;
     for (auto& weak : queue.pending) if (auto request = weak.lock()) {
         if (includeWaiting || !request->waitWhileHidden) steps.run("capture cancellation", [&] { finishWindowCapture(*request); });
     }
@@ -136,6 +148,7 @@ void advanceWindowCaptures(const void* target, bool frameAvailable) {
     auto& ctx = *found->second;
     auto& queue = ctx.windowCaptures;
     if (queue.pending.empty() && queue.active.empty()) return;
+    if (windowCaptureMinimized(ctx) && !WindowRequestAccess::closeRequested(*ctx.hostWindow)) return;
     if (ctx.hostWindow && (!ctx.hostWindow->isVisible() || ctx.hostWindow->isOccluded() ||
                            WindowRequestAccess::closeRequested(*ctx.hostWindow))) {
         failWindowCaptures(ctx, false);

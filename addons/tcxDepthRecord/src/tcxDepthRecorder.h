@@ -47,12 +47,8 @@ public:
                std::uint32_t streams = REC_ALL,
                DepthCodecId depthCodec = DepthCodecId::HiloLZ4,
                ColorCodecId colorCodec = ColorCodecId::LZ4) {
-        // getDataPath passes absolute paths through unchanged
-        std::filesystem::path rp = getDataPath(path);
-        if (rp.has_parent_path()) {
-            std::error_code ec;
-            std::filesystem::create_directories(rp.parent_path(), ec);
-        }
+        std::filesystem::path rp;
+        if (!internal::prepareOutputPath(path, rp, "tcxDepthRecord")) return false;
         file_.open(rp, std::ios::binary | std::ios::trunc);
         if (!file_) {
             logError("tcxDepthRecord") << "DepthRecorder: cannot open " << rp;

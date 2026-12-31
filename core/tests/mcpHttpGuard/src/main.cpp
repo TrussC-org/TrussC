@@ -37,7 +37,7 @@
 #include <TrussC.h>
 #ifndef __EMSCRIPTEN__
 #include "impl/httplib.h"
-static_assert(CPPHTTPLIB_LISTEN_BACKLOG == 32);
+static_assert(CPPHTTPLIB_LISTEN_BACKLOG == 128);
 #endif
 #include "../../common/tcCoreTest.h"
 #if defined(__APPLE__)
@@ -378,7 +378,8 @@ static void testConcurrentCompleteRefusals(int port, const string& name,
         vector<socket_t> sockets;
         ~SocketGroup() { for (const auto sock : sockets) httplib::detail::close_socket(sock); }
     } group;
-    // Bound (test admission): 28 refusals plus the valid request fit the default 32 outstanding slots.
+    // Bound (test admission): 28 refusals plus the valid request fit MCP's default
+    // 32 outstanding slots, independently of httplib's 128-entry listen backlog.
     constexpr int refusalCount = 28;
     for (int i = 0; i < refusalCount; ++i) {
         const auto sock = socket(AF_INET, SOCK_STREAM, 0);

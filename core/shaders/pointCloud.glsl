@@ -12,9 +12,9 @@
 //  unit convention of strokeWeight.
 //
 //  Round splats use analytic coverage (fwidth/smoothstep) written into alpha and
-//  resolved by alpha-to-coverage, so the disc edge is anti-aliased and sub-pixel
-//  points fade instead of shimmering — without alpha blending, so depth stays
-//  correct and order-independent (requires a multisampled target).
+//  resolved by alpha-to-coverage in Alpha mode (with depth writes). Other blend
+//  modes use edge alpha in their blend equation and leave depth unchanged;
+//  Disabled overwrites and writes depth. Multiply/Screen use premultiplied RGB.
 //
 //  The header is generated automatically by the build (sokol-shdc, see
 //  core/CMakeLists.txt) into core/include/tc/gpu/shaders/pointCloud.glsl.h.
@@ -70,6 +70,28 @@ void main() {
 
 @program point vs fs
 
+@fs fs_premult
+in vec4 color;
+in vec2 uv;
+in float vRound;
+out vec4 frag;
+
+void main() {
+    float a = color.a;
+    if (vRound > 0.5) {
+        // Analytic edge coverage, fed to alpha-to-coverage. uv is [-0.5,0.5];
+        // d = 0 at center, 1 at the inscribed circle.
+        float d   = length(uv) * 2.0;
+        float w   = fwidth(d);
+        float cov = 1.0 - smoothstep(1.0 - w, 1.0 + w, d);
+        a *= cov;
+    }
+    frag = vec4(color.rgb * a, a);
+}
+@end
+
+@program point_premult vs fs_premult
+
 //------------------------------------------------------------------------------
 //  point_prim - true 1px GPU point primitive (PointStyle::Pixel)
 //  Draws the per-point buffer directly as POINTS (one vertex per point, no quad
@@ -105,3 +127,13 @@ void main() {
 @end
 
 @program point_prim vs_prim fs_prim
+
+// Premultiplied output for Multiply, Screen and opted-in Custom equations.
+@fs fs_prim_premult
+in vec4 color;
+out vec4 frag;
+void main() {
+    frag = vec4(color.rgb * color.a, color.a);
+}
+@end
+@program point_prim_premult vs_prim fs_prim_premult

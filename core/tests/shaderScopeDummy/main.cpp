@@ -27,6 +27,8 @@ sg_shader sglPremultShader() { return {}; }
 sg_shader sglCoverageShader() { return {}; }
 sg_shader sglCoveragePremultShader() { return {}; }
 }
+#include "bitmapLineVertices.h"
+
 // One-shot failure at the real deferred replay allocation, as in the review.
 static bool failAllocation = false;
 // Unlike the older one-shot probes, reject every allocation until explicitly
@@ -144,6 +146,28 @@ bool shaderTextureDrawProbe() {
               draws.back().bindings.views[0].id == texture.getView().id;
     }
     std::printf("SHADER TEXTURE routed=%d ok=%d\n", routed, ok);
+    // #1918: immediate lines, strips and points retain separate lazy cached
+    // pipelines while using the same captured stream as triangle draws.
+    const auto triangles = draws.back().pipeline;
+    const auto queuedPrimitives = draws.size();
+    drawLine(0,0,8,8);
+    const auto lines = draws.back().pipeline;
+    drawPoint(4,4);
+    const auto points = draws.back().pipeline;
+    noFill(); drawRect(0,0,8,8); fill();
+    bool primitives = draws.size() == queuedPrimitives + 3 &&
+        draws.back().type == PrimitiveType::LineStrip && draws.back().pipeline.id == lines.id &&
+        lines.id != points.id && lines.id != triangles.id && points.id != triangles.id &&
+        sg_query_pipeline_desc(lines).primitive_type == SG_PRIMITIVETYPE_LINES &&
+        sg_query_pipeline_desc(points).primitive_type == SG_PRIMITIVETYPE_POINTS;
+    const auto cachedPrimitives = internal::currentTarget().resources().rawCache->cache.size();
+    drawLine(0,0,8,8);
+    primitives &= draws.back().pipeline.id == lines.id;
+    drawPoint(4,4);
+    primitives &= draws.back().pipeline.id == points.id &&
+        internal::currentTarget().resources().rawCache->cache.size() == cachedPrimitives;
+    ok &= primitives;
+    std::printf("SHADER PRIMITIVES cached=%d\n", primitives);
     for (auto mode : {PrimitiveMode::Triangles, PrimitiveMode::TriangleStrip, PrimitiveMode::TriangleFan}) {
         for (bool indexed : {false, true}) for (bool textured : {false, true}) {
             Mesh mesh; mesh.setMode(mode);
@@ -2568,6 +2592,12 @@ int main(int argc, char** argv) {
     desc.environment.defaults.sample_count = 1;
     sg_setup(&desc);
     sgl_desc_t gl = {}; gl.pipeline_pool_size = 256; sgl_setup(&gl);
+    const bool bitmapLines = bitmapLineVertices::run() == 0;
+    if (argc == 2 && std::strcmp(argv[1], "--bitmap-line-vertices") == 0) {
+        sgl_shutdown();
+        sg_shutdown();
+        return bitmapLines ? 0 : 1;
+    }
     DrawingWindowState rootFixture;
     auto& fixture = rootFixture.context;
     renderFixture = &fixture;
@@ -2635,7 +2665,7 @@ int main(int argc, char** argv) {
     const bool curveRollback = curveRollbackProbe();
     const bool retirementRestart = retirementRestartProbe();
     const bool shadowRestart = shadowDeviceRestartProbe();
-    const int result=shaderTextureDraws && textureUploads && strokeStyles && curveRollback && retirementRestart && closedWindows && targetStacks && shadowReplay && shadowRestart && teardown && inherited && replay && normal && flushed && failedLease && stores && pipelines && recipes && lazyResize && tickRestore && interleaved && parity && rawKinds && parking && shadowOwnership && shadowParking && capturePhase && foreignTeardown && retirement && growth && overflowWarning && rawFailure && resizeBeforeDraw && scissorLogical && destruction ? 0 : 1;
+    const int result=bitmapLines && shaderTextureDraws && textureUploads && strokeStyles && curveRollback && retirementRestart && closedWindows && targetStacks && shadowReplay && shadowRestart && teardown && inherited && replay && normal && flushed && failedLease && stores && pipelines && recipes && lazyResize && tickRestore && interleaved && parity && rawKinds && parking && shadowOwnership && shadowParking && capturePhase && foreignTeardown && retirement && growth && overflowWarning && rawFailure && resizeBeforeDraw && scissorLogical && destruction ? 0 : 1;
     return result;
 }
 #else

@@ -307,7 +307,7 @@ Use ReadOnly permission to inspect app-published status; see [Enabling MCP Mode]
 | Tool | Arguments | Description |
 | --- | --- | --- |
 | `tc_get_status` | (none) | App-published ops status (see [Publishing custom ops status](#publishing-custom-ops-status)): `{values: [{name, value, mode}], images: [names]}`. `mode` is `"status"` (show as-is) or `"graph"` (plot over time). Empty when the app publishes nothing |
-| `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch an app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot` |
+| `tc_get_status_image` | `name`, `width`, `quality` (last two optional) | Fetch a process-wide app-published image registered via `mcp::statusImage()`, downscaled + JPEG-encoded exactly like `tc_get_screenshot`. Fetch by name without a `window` argument, including in multi-window apps; the getter runs on the main thread |
 | `tc_get_alerts` | - | Consumes pending alerts (each alert is returned once); meant for a monitoring supervisor |
 
 ### Node tree inspection

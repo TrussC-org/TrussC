@@ -1,10 +1,13 @@
 """Offline affected-addon selection, runner filtering and required-gate checks."""
 import importlib.util
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +23,79 @@ spec.loader.exec_module(runner)
 
 
 class AddonSelectionTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == 'win32', 'requires build-directory symlink fixtures')
+    def test_example_cleanup_is_opt_in_and_happens_before_next_project(self):
+        for flags, cleaned in (([], ()), (['--clean-after-build'], ('build-linux',)),
+                               (['--clean-after-build', '--web'], ('build-linux', 'build-web')),
+                               (['--clean-after-build', '--web-only'], ('build-web',))):
+            for failure in (None, 'native-build', 'web-conf'):
+                with self.subTest(flags=flags, failure=failure), tempfile.TemporaryDirectory(dir=ROOT) as temp:
+                    root = Path(temp)
+                    projects = [root / 'examples' / name for name in ('first', 'second')]
+                    for project in projects:
+                        for name in ('build-linux', 'build-web', 'bin'):
+                            (project / name / 'nested').mkdir(parents=True)
+                            (project / name / 'nested/output').touch()
+                        (project / 'src').mkdir()
+                        (project / 'src/main.cpp').touch()
+                        (project / 'bin' / project.name).touch()
+                        for suffix in ('.html', '.js', '.wasm', '.data'):
+                            (project / 'bin' / (project.name + suffix)).touch()
+                    shared = root / 'core/build-core'
+                    shared.mkdir(parents=True)
+                    (shared / 'keep').touch()
+                    for project in projects:
+                        (project / 'build-linux/shared-link').symlink_to(shared, target_is_directory=True)
+                    # Exercise the build-cache layout without deleting its link.
+                    target = root / 'cached-build'
+                    (projects[0] / 'build-linux').rename(target)
+                    (projects[0] / 'build-linux').symlink_to(target, target_is_directory=True)
+
+                    def build(project, *unused):
+                        if Path(project) == projects[1]:
+                            for name in ('build-linux', 'build-web'):
+                                self.assertEqual(list((projects[0] / name).iterdir()) == [], name in cleaned)
+                        return failure if Path(project) == projects[0] else None
+
+                    with patch.object(runner, 'ROOT_DIR', str(root)), \
+                            patch.object(sys, 'argv', ['build_all.py', '--verbose', *flags]), \
+                            patch.object(runner, 'get_platform_info', return_value={'os': 'linux', 'build_dir': 'build-linux'}), \
+                            patch.object(runner, 'find_project_generator', return_value='pg'), \
+                            patch.object(runner, 'find_examples', return_value=[str(p) for p in projects]), \
+                            patch.object(runner, 'discover_self_check_examples', return_value=[projects[0]]), \
+                            patch.object(runner, 'build_example', side_effect=build) as builds, \
+                            redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                        runner.main()
+                    self.assertEqual(raised.exception.code, int(failure is not None))
+                    self.assertEqual(builds.call_count, 2)
+                    self.assertTrue((projects[0] / 'build-linux').is_symlink())
+                    for project in projects:
+                        self.assertTrue((project / 'bin/nested/output').is_file())
+                        self.assertTrue((project / 'src/main.cpp').is_file())
+                        self.assertEqual((project / 'bin' / project.name).exists(),
+                                         'build-linux' not in cleaned or project == projects[0])
+                        for suffix in ('.html', '.js', '.wasm', '.data'):
+                            self.assertEqual((project / 'bin' / (project.name + suffix)).exists(),
+                                             'build-web' not in cleaned)
+                    self.assertTrue((shared / 'keep').is_file())
+
+    def test_native_cleanup_handles_each_daily_platform_and_preserves_data(self):
+        for platform, suffix in (('linux', ''), ('macos', '.app'), ('windows', '.exe')):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory(dir=ROOT) as temp:
+                project = Path(temp) / 'example'
+                (project / 'bin/data').mkdir(parents=True)
+                (project / 'bin/data/source.txt').touch()
+                output = project / 'bin' / ('example' + suffix)
+                if platform == 'macos':
+                    output.mkdir()
+                    (output / 'bundle-file').touch()
+                else:
+                    output.touch()
+                runner.clean_example_builds(str(project), {'os': platform, 'build_dir': 'build-' + platform},
+                                            SimpleNamespace(web=False, web_only=False))
+                self.assertFalse(output.exists())
+                self.assertTrue((project / 'bin/data/source.txt').is_file())
+
     def test_example_discovery_accepts_both_prefix_styles(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temp:
             root = Path(temp)

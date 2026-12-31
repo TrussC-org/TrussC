@@ -1,32 +1,26 @@
-# Bitmap line alignment (#1832)
+# Bitmap line alignment (#1832, #1938)
 
-The combined `allCoreTests bitmapLineAlign` fixture checks CPU metrics, UTF-8,
-controls, tabs and Font agreement. Also run the Linux emitted-vertex test below:
-the CPU helper checks alone cannot detect missing integration in a drawing loop.
+`allCoreTests bitmapLineAlign` checks CPU metrics, UTF-8, controls, tabs and
+Font agreement. The emitted-vertex regression runs automatically as part of
+`shaderScopeDummy`, which CI builds through `build_all --core-tests-only`.
+It can also be run alone after building that test:
 
 ```sh
-cmake -S core/tests/bitmapLineAlign -B .build/bitmap-line-vertices -DCMAKE_BUILD_TYPE=Release
-cmake --build .build/bitmap-line-vertices
-ctest --test-dir .build/bitmap-line-vertices --output-on-failure
+core/tests/shaderScopeDummy/build-linux/shaderScopeDummy --bitmap-line-vertices
 ```
 
-Use the repository's build wrapper where required. This standalone target uses
-Sokol's dummy GPU backend, following `shaderScopeDummy`; it requires no X server.
-It calls the real bitmap drawing implementations from the core archive and
-inspects the vertices recorded by Sokol, without mocking glyph emission.
+The Linux dummy GPU fixture calls the real bitmap drawing implementations and
+inspects Sokol's recorded glyph cells. It needs no X server and makes no
+assumptions about the selected pipeline. CPU helper checks alone cannot detect
+a missing per-line offset in a drawing loop.
 
-Ten API cases cover all seven modified drawing loops: fixed and transformed 2D,
-scale 2, both explicit-alignment 2D branches, the Vec3 billboard overloads
-(fixed/world scale, scale 2 and explicit alignment), and highlighted text. Each
-case checks all glyph cell origins and opposite corners, every horizontal and
-vertical alignment, short/long lines in both orders, and leading, interior and
-trailing empty lines. Explicit alignment is tested against conflicting ambient
-alignment. Highlight cases also assert one background quad spanning the block.
+Ten API cases cover fixed and transformed 2D, scale 2, both explicit-alignment
+2D branches, Vec3 billboard overloads (fixed/world scale, scale 2 and explicit
+alignment), and highlighted text. Each checks glyph origins and opposite
+corners for every horizontal and vertical alignment, unequal line lengths in
+both orders, and leading, interior and trailing empty lines. Explicit alignment
+uses conflicting ambient alignment. Highlight cases also check the single
+background rectangle spanning the block.
 
-`evidence/comparison.csv` preserves before/after emitted cell coordinates, including
-Center and Right short lines for every case. The before binary used exactly the
-same test with `origin/main`'s drawing implementations and highlight wrapper,
-retaining the new helper. It must fail. Full run logs and the temporary baseline
-build script are listed in REPORT.md. These are vertex comparisons, not GPU
-pixel captures. The existing `bitmapStringBounds --gpu-check` and
-`renderRegression --self-check` remain separate display tests.
+For GPU pixels, run the existing `bitmapStringBounds --gpu-check` and
+`renderRegression --self-check` display tests under a private Xvfb on Linux.

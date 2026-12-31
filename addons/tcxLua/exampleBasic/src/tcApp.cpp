@@ -1,3 +1,7 @@
+// =============================================================================
+// exampleBasic - Draw a rotating wireframe box from an embedded Lua function using tcxLua.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

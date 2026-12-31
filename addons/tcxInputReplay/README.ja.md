@@ -85,3 +85,9 @@ replay->registerMcpTools();
 ```
 
 Control レベルのツールは `tcx_inputreplay_start_recording`（任意の `path`、省略時はリングで任意の `durationMs`）、`tcx_inputreplay_stop_recording`、`tcx_inputreplay_play`（`path` と任意の `scale`）、`tcx_inputreplay_stop_playback`、`tcx_inputreplay_flush`（`path`）の5つです。最後に明示的に登録したインスタンスが操作対象になります。それ以外の録画・再生処理はアドオンのグローバル状態を使いません。
+
+`Recorder::start(path)` と ring の `flush(path)` は相対パスを data フォルダ内で解決し、絶対パスの保存先は変えず、core の出力パス helper で親フォルダを作成します。拒否されたパスはファイルを開く前に Error を記録し `false` を返します。Toolbar の既定フォルダは `getDataPath("input-replay")` のままです。macOS / iOS の app bundle 内への書き込みは拒否されるため、録画には user data フォルダを指定してください:
+
+```cpp
+void tcApp::setup() { tcx::inputreplay::Recorder rec(*getWindow()); rec.start(tc::getUserDataPath("session.jsonl")); }
+```

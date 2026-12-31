@@ -100,6 +100,13 @@ int main(int argc, char** argv) {
         input.cancel = &cancel;
         input.jobs = 1;
         if (mode == "ios") input.targetPreset = "ios";
+        if (mode == "sdk-web-build") {
+            input.targetPreset = "web";
+            input.confirmFetch = [&](const std::vector<std::string>&) {
+                fetchAsked = true;
+                return false;
+            };
+        }
         input.verbose = true;
         input.phase = [&](projectOps::OperationPhase phase) { phases.push_back(static_cast<int>(phase)); };
         input.progress = [&](const BuildOutputFilter::Progress& value) {

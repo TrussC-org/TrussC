@@ -1,14 +1,14 @@
 // =============================================================================
-// example-basic - View a lit sphere or a dropped OBJ model with materials and textures.
+// example-basic - View the bundled OBJ model, or a dropped one, with materials and textures.
 // =============================================================================
 
 #include "tcApp.h"
 
 void tcApp::setup() {
-    // Create a sphere mesh as default
+    // Sphere: export source ('E') and fallback when no model is loaded
     sphereMesh_ = createSphere(1.0f, 16);
     cam_.enableMouseInput();
-    cam_.setDistance(1.5f);
+    cam_.setDistance(4.0f);
 
     // Lighting
     light_.setDirectional(-1.0f, -1.0f, -1.0f);
@@ -20,7 +20,7 @@ void tcApp::setup() {
     env_.loadProcedural();
     setEnvironment(env_);
 
-    // Optionally load a local model (not bundled) and center camera on it.
+    // Load the bundled model (bin/data/pottedPlant.obj) and center camera on it.
     const auto modelPath = getDataPath("pottedPlant.obj");
     if (fs::exists(modelPath) && loader_.load(modelPath)) {
         hasModel_ = true;

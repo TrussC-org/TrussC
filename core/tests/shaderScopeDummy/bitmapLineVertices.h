@@ -1,36 +1,19 @@
-// Exercise the real drawing loops without a display. Only the GPU backend is
-// replaced; inspect Sokol's recorded vertices after the public draw calls.
-#undef SOKOL_GLCORE
-#define SOKOL_DUMMY_BACKEND
-#define SOKOL_GFX_IMPL
-#include "sokol/sokol_gfx.h"
-#undef SOKOL_GFX_IMPL
-#define SOKOL_GL_IMPL
-#include "sokol/util/sokol_gl_tc.h"
-#undef SOKOL_GL_IMPL
-#include <TrussC.h>
-#include <cstdio>
-#include <cmath>
+// Recorded glyph cells from the real drawing loops; independent of pipeline selection.
+#pragma once
 
-
-namespace trussc::internal {
-sg_shader sglPremultShader() { return {}; }
-sg_shader sglCoverageShader() { return {}; }
-sg_shader sglCoveragePremultShader() { return {}; }
-}
-using namespace tc;
 namespace {
+namespace bitmapLineVertices {
 int failures = 0;
 void check(const char* label, bool ok) {
     if (!ok) { std::printf("FAIL: %s\n", label); ++failures; }
 }
-bool equal(float a, float b) { return std::abs(a - b) < .001f; }
+bool approxEq(float a, float b) { return std::abs(a - b) < .001f; }
 const char* modes[] = {"fixed", "transformed", "scaled", "direction-fixed",
                        "direction-transformed", "billboard-fixed", "billboard-world",
                        "billboard-scaled", "billboard-direction", "highlight"};
 
 // Inspect the real emitted cell coordinates before Sokol applies the MVP.
-// All six context loops emit block-relative cells; the highlight emits cells
+// The context loops emit block-relative cells; the highlight emits cells
 // in screen coordinates. Neither expectation calls the alignment helper.
 Vec2 emittedVertex(int index) {
     const auto& p = _sgl.cur_ctx->vertices.ptr[index].pos;
@@ -90,10 +73,10 @@ void verify(int mode, const std::string& text, const std::vector<int>& lengths,
             const float x = mode == 9 ? 200 + factor*lengths[line]*8 + col*8 :
                             factor*(lengths[line]-widest)*8 + col*8;
             const float y = (mode == 9 ? 100 + yOffset : 0) + line*24;
-            check("glyph cell x", equal(p.x, x));
-            check("glyph cell y", equal(p.y, y));
+            check("glyph cell x", approxEq(p.x, x));
+            check("glyph cell y", approxEq(p.y, y));
             Vec2 corner = emittedVertex(background + glyph*6 + 2);
-            check("glyph cell size", equal(corner.x, x + 8) && equal(corner.y, y + 16));
+            check("glyph cell size", approxEq(corner.x, x + 8) && approxEq(corner.y, y + 16));
             if (col == 0) std::printf("%s,%s,%d,%d,%zu,%.3f,%.3f,%.3f,%.3f\n", modes[mode],
                 text.front() == '\n' ? "empty-lines" : lengths.front() == 1 ? "short-first" : "long-first",
                 int(h), int(v), line, p.x, p.y, x, y);
@@ -101,20 +84,14 @@ void verify(int mode, const std::string& text, const std::vector<int>& lengths,
     }
     if (mode == 9) {
         const Vec2 a = emittedVertex(0), b = emittedVertex(2);
-        check("single block highlight rectangle", equal(a.x, 200 + factor*widest*8 - 4) &&
-            equal(a.y, 100 + yOffset) && equal(b.x-a.x, widest*8 + 8) && equal(b.y-a.y, height));
+        check("single block highlight rectangle", approxEq(a.x, 200 + factor*widest*8 - 4) &&
+            approxEq(a.y, 100 + yOffset) && approxEq(b.x-a.x, widest*8 + 8) && approxEq(b.y-a.y, height));
     }
     check("Sokol recorder has no errors", !sgl_error().any);
 }
-}
-int main() {
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    sg_desc desc = {};
-    desc.environment.defaults.color_format = SG_PIXELFORMAT_RGBA8;
-    desc.environment.defaults.depth_format = SG_PIXELFORMAT_DEPTH_STENCIL;
-    desc.environment.defaults.sample_count = 1;
-    sg_setup(&desc);
-    sgl_desc_t gl = {}; sgl_setup(&gl);
+
+int run() {
+    failures = 0;
     {
         Window owner;
         auto& window = internal::WindowRequestAccess::context(owner);
@@ -138,9 +115,15 @@ int main() {
                     verify(mode, "AAAA\nA", {4,1}, h, v);
                     verify(mode, "\nA\n\nAAAA\n", {0,1,0,4,0}, h, v);
                 }
+        sgl_tc_context_reset(sgl_default_context());
+        sg_destroy_view(atlas.view);
+        sg_destroy_image(atlas.texture);
+        sg_destroy_sampler(atlas.sampler);
+        atlas = {};
         internal::currentWindowCtx() = previous;
     }
-    sgl_shutdown(); sg_shutdown();
     std::printf("bitmapLineAlign vertices: %d failures\n", failures);
     return failures ? 1 : 0;
 }
+} // namespace bitmapLineVertices
+} // namespace
