@@ -26,6 +26,46 @@ trusscli run --web
 Linux에서는 `PATH`에 `python3`가 필요합니다. macOS와 Windows에서는 SDK에 포함된 Python을 사용합니다.
 SDK를 설치하거나 선택하는 C++ API는 없습니다.
 
+## API의 Web 지원 확인
+
+`TC_PLATFORMS`는 API가 지원하는 플랫폼, `TC_BACKENDS`는 지원하는 렌더링 백엔드를 나타냅니다.
+앱에서 호출한 API의 목록에 `web` 또는 선택한 WebGPU/WebGL2 백엔드가 없으면 Web 빌드에서
+호출 위치에 경고가 표시됩니다. 이 주석은 레퍼런스 배지에도 사용됩니다. 네이티브 빌드에서는 이 경고가 나오지 않습니다.
+정확한 경고 문구는 다음과 같습니다(목록 부분은 선언의 문자열로 바뀝니다).
+
+```text
+not available on Web (works on: macos, windows, linux)
+not available with the WebGPU backend (works with: metal, d3d11, opengl, gles, vulkan, webgl2)
+not available with the WebGL2 backend (works with: metal, d3d11, opengl, gles, vulkan, webgpu)
+not available on Web without pthreads (works on: macos, windows, linux, android, ios)
+```
+
+선택적 힌트는 닫는 괄호 뒤에 붙습니다. pthreads가 없는 Web 빌드에서는 스레드 API에 경고가 나옵니다.
+`tcApp::setup()` 안에서 네이티브 전용 호출을 가드하여 브라우저에서는 지원되는 경로를 사용하세요.
+
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
+`trusscli build --web`은 마지막에 앱의 경고를 중복 없는 **Web API warnings** 목록으로 다시 표시합니다.
+파일, 행, 열, API 이름과 경고 문구를 포함하며 원래 컴파일러 경고도 그대로 표시합니다.
+네이티브 앱이나 Web 출력을 빌드하거나 링크하지 않고 확인하려면 다음을 실행하세요.
+
+```bash
+trusscli build --check-web
+```
+
+프로젝트의 `web` 프리셋을 `build-web/`에 구성하고 셰이더 헤더를 준비한 뒤 `compile_commands.json`의 컴파일러로
+앱 자체 소스에만 `-fsyntax-only`를 실행합니다. include, define, 애드온, 저장된 Web 백엔드와
+`__EMSCRIPTEN__` 분기는 Web 빌드와 같습니다. SDK 선택과 설치 승인도 `--web`과 같습니다.
+먼저 위의 `trusscli update --web`으로 Web 타깃을 활성화하세요. 마지막에 같은 경고 목록을 표시하며,
+발견된 항목이 없으면 `No Web-unavailable API is used.`를 표시합니다. 구문 검사가 성공하면 경고가
+있어도 종료 코드는 0입니다. 컴파일 오류는 표시하고 0이 아닌 코드를 반환합니다.
+`--check-web`은 단독으로 사용하세요. `--web`, `--android`, `--ios`와 함께 쓰면 오류입니다.
+이것은 CLI 설정이며 검사를 실행하는 C++ API는 없습니다.
+
 ## 저장 경로와 기존 SDK
 
 SDK는 `~/.trussc/emsdk/<version>`에 공유 저장합니다. Windows에서는 `%USERPROFILE%/.trussc/emsdk/<version>`을 사용합니다.

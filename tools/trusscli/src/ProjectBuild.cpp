@@ -1,5 +1,6 @@
 #include "EmscriptenSdk.h"
 #include "WebToolchain.h"
+#include "WebCheckCommands.h"
 #include "ProjectOps.h"
 #include "PresetRoot.h"
 #include "BuildSetup.h"
@@ -529,6 +530,12 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         cfg.push_back("-DTRUSSC_DIR=" + coreDir);
         needConfigure = needConfigure || fs::path(cachedRoot) != fs::path(coreDir);
     }
+    if (input.checkWeb) {
+        // Always refresh the database: source lists and local.cmake settings
+        // may have changed since the last check without changing the cache.
+        cfg.push_back("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+        needConfigure = true;
+    }
 
     if (dryRun) {
         // Print the commands instead of running them (one line each).
@@ -541,7 +548,9 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             out << "\n";
         };
         if (needConfigure) printCommand(cfg);
-        printCommand(cmd);
+        if (input.checkWeb) out << "[dry-run] check app sources from "
+            << (buildFolder / "compile_commands.json").string() << " with -fsyntax-only\n";
+        else printCommand(cmd);
         return 0;
     }
 
@@ -607,7 +616,46 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
 
     int rc = 0;
     if (needConfigure) rc = runFiltered(cfg, BuildOutputFilter::Phase::Configure);
-    if (rc == 0 && !result.stopped && !(input.cancel && input.cancel->stopRequested())) rc = runFiltered(cmd, BuildOutputFilter::Phase::Build);
+    const auto checkHeaders = buildFolder / "_tc_web_check_headers.cmake";
+    if (rc == 0 && input.checkWeb && !result.stopped && fs::exists(checkHeaders))
+        rc = runFiltered({cmake, "-P", fs::absolute(checkHeaders).string()}, BuildOutputFilter::Phase::Configure);
+    if (rc == 0 && !result.stopped && !(input.cancel && input.cancel->stopRequested())) {
+        if (input.checkWeb) {
+            ifstream commands(buildFolder / "compile_commands.json");
+            if (!commands) throw runtime_error("cannot read Web compile_commands.json");
+            const auto database = Json::parse(commands);
+            if (!database.is_array()) throw runtime_error("Web compile_commands.json must contain an array");
+            size_t checked = 0;
+            for (const auto& entry : database) {
+                auto directory = fs::path(entry.at("directory").get<string>());
+                if (directory.is_relative()) directory = buildFolder / directory;
+                auto source = fs::path(entry.at("file").get<string>());
+                if (source.is_relative()) source = directory / source;
+                if (!webWarnings->includesSource(source)) continue;
+                const auto arguments = entry.contains("arguments")
+                    ? entry.at("arguments").get<vector<string>>()
+                    : splitWebCompileCommand(entry.at("command").get<string>());
+                processOptions.workingDirectory = directory.string();
+                if (input.phase) input.phase(OperationPhase::Building);
+                // Keep every syntax diagnostic visible, using the normal build
+                // filter's screen line handling and unchanged raw log output.
+                BuildOutputFilter::Options syntaxOptions;
+                syntaxOptions.verbose = true;
+                BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, syntaxOptions);
+                filter.begin();
+                const auto child = runProcess(webSyntaxCommand(arguments), [&](const char* data, size_t size) {
+                    webWarnings->write(data, size);
+                    filter.write(data, size);
+                }, processOptions);
+                filter.end(child.exitCode, elapsedSeconds());
+                result.stopped |= child.stopped;
+                rc = child.exitCode;
+                ++checked;
+                if (rc != 0 || result.stopped || (input.cancel && input.cancel->stopRequested())) break;
+            }
+            if (!checked) throw runtime_error("no app sources found in Web compile_commands.json");
+        } else rc = runFiltered(cmd, BuildOutputFilter::Phase::Build);
+    }
 #ifdef _WIN32
     // CMake owns this decision and may update it during an automatic reconfigure.
     string hotReloadState;
@@ -685,7 +733,7 @@ Result build(const BuildInput& input, const LogCallback& callback) {
                 }
                 log(result.message + "\n", MessageKind::Output);
             }
-            if (!input.dryRun) {
+            if (!input.dryRun && !input.checkWeb) {
                 try { recordSuccessfulBuild(advice); }
                 catch (const exception& error) { log(error.what(), MessageKind::Warning); }
             }

@@ -477,6 +477,7 @@ const publicMacros = {
     TC_VALUE: 'tc/utils/tcReflect.h',
     TC_ENUM_LABELS: 'tc/utils/tcReflect.h',
     TC_PLATFORMS: 'tc/utils/tcAnnotations.h',
+    TC_BACKENDS: 'tc/utils/tcAnnotations.h',
     TC_LUA_BIND: 'tc/utils/tcAnnotations.h',
     TC_LUA_SKIP: 'tc/utils/tcAnnotations.h',
 };

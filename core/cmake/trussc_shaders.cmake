@@ -161,6 +161,7 @@ function(trussc_compile_shaders _TC_TARGET _TC_SOURCE_DIR)
 
     set(_TC_SHADER_MANIFEST_PATH "${_TC_SHADER_TMP_DIR}/generate.cmake")
     file(GENERATE OUTPUT "${_TC_SHADER_MANIFEST_PATH}" CONTENT "${_TC_SHADER_MANIFEST}")
+    set_property(TARGET ${_TC_TARGET}_shaders PROPERTY TC_SHADER_GENERATE_SCRIPT "${_TC_SHADER_MANIFEST_PATH}")
     add_custom_target(${_TC_TARGET}_shaders_gen
         COMMAND "${CMAKE_COMMAND}" -P "${_TC_SHADER_MANIFEST_PATH}"
         BYPRODUCTS ${_TC_SHADER_RULE_OUTPUTS}

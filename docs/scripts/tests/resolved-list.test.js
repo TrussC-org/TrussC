@@ -73,8 +73,9 @@ const data = JSON.parse(fs.readFileSync(structureFile, 'utf8'));
 
 test('public macros include object-like definitions and remain non-callable', () => {
     const macros = Object.values(data).filter(e => e.kind === 'macro');
-    assert.equal(macros.length, 11);
+    assert.equal(macros.length, 12);
     assert.ok(data.TC_RUN_APP);
+    assert.ok(data.TC_BACKENDS);
     assert.ok(data.TC_LUA_SKIP); // no parentheses in this macro's #define
     for (const entry of macros) {
         assert.equal(entry.platforms, null, entry.id);
