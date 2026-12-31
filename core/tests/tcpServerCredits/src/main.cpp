@@ -3,6 +3,9 @@
 #include "tc/network/tcTcpServer.h"
 #include <future>
 #include <limits>
+#ifndef _WIN32
+#include <netinet/tcp.h>
+#endif
 
 namespace trussc::internal {
 struct TcpServerTestAccess {
@@ -70,6 +73,17 @@ struct TcpServerTestAccess {
         auto ch = state(server)->findChannel(id);
         std::lock_guard<std::mutex> lock(ch->mutex);
         return ch->queue.size();
+    }
+    // The option as the OS reports it: 1 on, 0 off, -1 no socket.
+    static int noDelay(TcpServer& server, int id) {
+        auto ch = state(server)->findChannel(id);
+        if (!ch) return -1;
+        std::lock_guard<std::mutex> lock(ch->mutex);
+        int value = 0;
+        socklen_t size = sizeof(value);
+        if (ch->socket == INVALID_SOCKET ||
+            ::getsockopt(ch->socket, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<char*>(&value), &size) != 0) return -1;
+        return value != 0;
     }
 };
 }
@@ -202,6 +216,33 @@ void nowWorks() {
     server.stop();
     CLOSE_SOCKET(fd);
 }
+
+void noDelaySetting() {
+    TcpServer server;
+    std::atomic<int> atConnect{-2};
+    auto listener = server.onClientConnect.listen([&](TcpClientConnectEventArgs& e) {
+        atConnect = Access::noDelay(server, e.clientId);
+    });
+    require("noDelay server starts", server.start(0));
+    auto a = peer(server.getPort(), false);
+    require("first noDelay peer connects", until([&] { return atConnect != -2; }));
+    const int first = server.getClientIds()[0];
+    check("server noDelay is off by default", atConnect == 0);
+    server.setNoDelay(true);
+    check("server noDelay reaches a connected client", Access::noDelay(server, first) == 1);
+    atConnect = -2;
+    auto b = peer(server.getPort(), false);
+    require("second noDelay peer connects", until([&] { return atConnect != -2; }));
+    check("server noDelay is set before onClientConnect", atConnect == 1);
+    server.setNoDelay(false);
+    bool cleared = true;
+    for (int id : server.getClientIds()) cleared &= Access::noDelay(server, id) == 0;
+    check("server noDelay can be cleared for every client", cleared && server.getClientCount() == 2);
+    server.stop();
+    server.setNoDelay(true);
+    CLOSE_SOCKET(a);
+    CLOSE_SOCKET(b);
+}
 }
 TC_CORE_TEST_MAIN() {
     Watchdog watchdog;
@@ -209,5 +250,6 @@ TC_CORE_TEST_MAIN() {
     Access::pendingOverflow();
     connectionBounds();
     nowWorks();
+    noDelaySetting();
     return failures ? 1 : 0;
 }

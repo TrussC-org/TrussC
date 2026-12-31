@@ -2,6 +2,9 @@
 #include "../../common/tcCoreTest.h"
 #include <future>
 #include <limits>
+#ifndef _WIN32
+#include <netinet/tcp.h>
+#endif
 
 namespace trussc::internal {
 struct TcpClientTestAccess {
@@ -43,6 +46,16 @@ struct TcpClientTestAccess {
     }
     static std::weak_ptr<void> state(const TcpClient& client) {
         return std::weak_ptr<void>(sharedLoad(client.state_));
+    }
+    // The option as the OS reports it: 1 on, 0 off, -1 no socket.
+    static int noDelay(const TcpClient& client) {
+        auto s = sharedLoad(client.state_);
+        std::lock_guard<std::mutex> lock(s->socketMutex_);
+        int value = 0;
+        socklen_t size = sizeof(value);
+        if (s->socket_ == INVALID_SOCKET ||
+            ::getsockopt(s->socket_, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<char*>(&value), &size) != 0) return -1;
+        return value != 0;
     }
 };
 } // namespace trussc::internal
@@ -185,6 +198,35 @@ void receiveRestartAndMove() {
     if (peer != INVALID_SOCKET) CLOSE_SOCKET(peer);
 }
 
+void noDelaySetting() {
+    using Access = internal::TcpClientTestAccess;
+    for (bool threads : {true, false}) {
+        RawListener listener;
+        TcpClient client;
+        client.setUseThread(threads);
+        auto connected = [&] {
+            if (!client.connect("127.0.0.1", listener.port)) return false;
+            return until([&] { if (!threads) client.processNetwork(); return client.isConnected(); });
+        };
+        client.setNoDelay(true);
+        check("setNoDelay without a socket is accepted", Access::noDelay(client) == -1);
+        check("noDelay client connects", connected());
+        check("noDelay set before connect reaches the socket", Access::noDelay(client) == 1);
+        client.setNoDelay(false);
+        check("noDelay can be cleared while connected", Access::noDelay(client) == 0);
+        client.setNoDelay(true);
+        check("noDelay can be set while connected", Access::noDelay(client) == 1);
+        client.disconnect();
+        check("noDelay client reconnects", connected());
+        check("noDelay survives a reconnect", Access::noDelay(client) == 1);
+        client.disconnect();
+    }
+    RawListener listener;
+    TcpClient client;
+    check("default client connects", client.connect("127.0.0.1", listener.port));
+    check("noDelay is off by default", Access::noDelay(client) == 0);
+}
+
 void scenario() {
     // Destruction can win before the connect worker has even entered connect().
     RawListener listener;
@@ -292,6 +334,7 @@ TC_CORE_TEST_MAIN() {
     destroyWithOlderDeliveryHeld();
     receiveReconnectWithWriterHeld();
     receiveRestartAndMove();
+    noDelaySetting();
     scenario();
     return failures ? 1 : 0;
 }

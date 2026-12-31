@@ -5468,6 +5468,7 @@ bool TcpClient::send(const void * data, size_t size) [+2] [macos,windows,linux,a
 SendResult TcpClient::sendAsync(const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues owned bytes for asynchronous sending.
 void TcpClient::setBlocking(bool blocking) [macos,windows,linux,android,ios]  // Requests a socket blocking mode.
 void TcpClient::setConnectTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the TCP connection timeout.
+void TcpClient::setNoDelay(bool noDelay) [macos,windows,linux,android,ios]  // Sets whether small sends go out immediately.
 void TcpClient::setReceiveBufferSize(size_t size) [macos,windows,linux,android,ios]  // Sets the receive chunk size.
 void TcpClient::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android,ios]  // Sets the send queue high-water mark.
 void TcpClient::setSendTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the allowed idle time during a send.
@@ -5528,6 +5529,7 @@ bool TcpServer::isRunning() const [macos,windows,linux,android,ios]  // Returns 
 bool TcpServer::send(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Sends data to a specified client.
 SendResult TcpServer::sendAsync(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues data for a specified client.
 void TcpServer::setBindAddress(const std::string & address) [macos,windows,linux,android,ios]  // Chooses the local IPv4 address for TCP connections.
+void TcpServer::setNoDelay(bool noDelay) [macos,windows,linux,android,ios]  // Sets whether small sends go out immediately.
 void TcpServer::setReceiveBufferSize(size_t size) [macos,windows,linux,android,ios]  // Sets the client receive buffer size.
 void TcpServer::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android,ios]  // Sets the per-client send high-water mark.
 void TcpServer::setSendTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the send inactivity timeout.

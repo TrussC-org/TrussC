@@ -140,6 +140,7 @@ void tcxLuaGenShard_07(const std::shared_ptr<sol::state>& lua) {
         t["sendAsync"] = [](trussc::TcpClient& self, const std::string & message) { return self.sendAsync(message); };
         t["setBlocking"] = &trussc::TcpClient::setBlocking;
         t["setConnectTimeout"] = &trussc::TcpClient::setConnectTimeout;
+        t["setNoDelay"] = &trussc::TcpClient::setNoDelay;
         t["setReceiveBufferSize"] = &trussc::TcpClient::setReceiveBufferSize;
         t["setSendAsyncBufferSize"] = &trussc::TcpClient::setSendAsyncBufferSize;
         t["setSendTimeout"] = &trussc::TcpClient::setSendTimeout;
