@@ -1,6 +1,6 @@
 #include "TrussC.h"
 #include "Share.h"
-#include "tc/utils/tcProcess.h"
+#include "ProcessCapture.h"
 #include "impl/httplib.h"
 #include <atomic>
 #include <chrono>
@@ -12,60 +12,55 @@
 #endif
 
 namespace share {
-namespace {
-// Process inherits the environment. Restore it immediately after spawning.
-struct Environment {
-    std::string name, previous;
-    bool existed;
-    Environment(const char* key, const char* value) : name(key), existed(std::getenv(key) != nullptr) {
-        if (existed) previous = std::getenv(key);
-        set(value);
-    }
-    void set(const char* value) {
-#ifdef _WIN32
-        _putenv_s(name.c_str(), value ? value : "");
-#else
-        if (value) setenv(name.c_str(), value, 1);
-        else unsetenv(name.c_str());
-#endif
-    }
-    ~Environment() { set(existed ? previous.c_str() : nullptr); }
-};
-}
 bool captureNative(const fs::path& project, const fs::path& binary,
                    const fs::path& destination, std::string& error) {
     using namespace std::chrono_literals;
     fs::path executable = binary;
     if (const char* fixture = std::getenv("TRUSSC_INTERNAL_SHARE_NATIVE_BIN")) executable = fixture;
     std::atomic<int> port{0};
-    tc::Process app;
-    auto listener = app.onLine.listen([&](auto& event) {
+    projectOps::CancelHandle cancel;
+    projectOps::ProcessOptions options;
+    options.cancel = &cancel;
+    options.workingDirectory = project.string();
+    options.environment = {{"TRUSSC_MCP", "1"}, {"TRUSSC_MCP_HOST", "127.0.0.1"},
+                           {"TRUSSC_MCP_PORT", "0"}, {"TRUSSC_MCP_TOKEN", ""}};
+    std::atomic<bool> running{true};
+    auto readLine = [&](const std::string& line) {
         // Reuse the MCP server's actual OS-assigned port, announced after bind.
         const std::string prefix = "HTTP server listening on http://127.0.0.1:";
-        const auto address = event.line.find(prefix);
+        const auto address = line.find(prefix);
         if (address != std::string::npos) {
             const auto start = address + prefix.size();
-            const auto end = event.line.find("/mcp", start);
+            const auto end = line.find("/mcp", start);
             if (end == std::string::npos) return;
-            const char* first = event.line.data() + start;
-            const char* last = event.line.data() + end;
+            const char* first = line.data() + start;
+            const char* last = line.data() + end;
             int value = 0;
             const auto parsed = std::from_chars(first, last, value);
             // Bound (port): MCP announcements must name a TCP port in 1–65535.
             if (parsed.ec == std::errc() && parsed.ptr == last && value >= 1 && value <= 65535)
                 port.store(value);
         }
+    };
+    std::thread app([&] {
+        std::string pending;
+        projectOps::runProcess({executable.string()}, [&](const char* data, size_t size) {
+            pending.append(data, size);
+            size_t end;
+            while ((end = pending.find('\n')) != std::string::npos) {
+                readLine(pending.substr(0, end));
+                pending.erase(0, end + 1);
+            }
+        }, options);
+        running.store(false);
     });
-    {
-        Environment enabled("TRUSSC_MCP", "1"), host("TRUSSC_MCP_HOST", "127.0.0.1"),
-                    assignedPort("TRUSSC_MCP_PORT", "0"), token("TRUSSC_MCP_TOKEN", "");
-        if (!app.startAsync({executable.string()}, project)) {
-            error = "could not launch native app";
-            return false;
-        }
-    }
+    struct Reap {
+        projectOps::CancelHandle& cancel;
+        std::thread& app;
+        ~Reap() { cancel.forceStop(); app.join(); }
+    } reap{cancel, app};
     const auto deadline = std::chrono::steady_clock::now() + 15s;
-    while (!port.load() && app.isRunning() && std::chrono::steady_clock::now() < deadline)
+    while (!port.load() && running.load() && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(50ms);
     bool captured = false;
     if (port.load()) {
@@ -108,10 +103,9 @@ bool captureNative(const fs::path& project, const fs::path& binary,
         call("tc_quit");
     } else error = "native app exited or MCP startup timed out (permission dialog may be open)";
     const auto quitDeadline = std::chrono::steady_clock::now() + 3s;
-    while (app.isRunning() && std::chrono::steady_clock::now() < quitDeadline)
+    while (running.load() && std::chrono::steady_clock::now() < quitDeadline)
         std::this_thread::sleep_for(50ms);
-    if (app.isRunning()) app.kill(); // Process tracks only this launch's PID/process group/job.
-    app.waitForExit();
+    // Reap stops only this launch's process group/job and joins the reader.
     return captured;
 }
 void viewScreenshot(const fs::path& path) {
@@ -119,16 +113,12 @@ void viewScreenshot(const fs::path& path) {
     // Use the desktop association, equivalent to start, without cmd quoting.
     ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
-    auto viewer = std::make_unique<tc::Process>();
 #ifdef __APPLE__
     std::vector<std::string> args{"open", path.string()};
 #else
     std::vector<std::string> args{"xdg-open", path.string()};
 #endif
-    if (!viewer->startAsync(args)) return;
-    // Reap the helper off the prompt thread, allowing the desktop viewer to stay open.
-    viewer->setKillOnDestroy(false);
-    std::thread([process = std::move(viewer)] { process->waitForExit(); }).detach();
+    projectOps::launchDetached(args);
 #endif
 }
 } // namespace share

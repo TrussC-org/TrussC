@@ -1,0 +1,156 @@
+# First online share trial (owner-run only)
+
+This checklist is for steps 2 and 3 of #2153. No online trial was performed in step 1. Use a disposable public repository owned by the authenticated account, outside the TrussC checkout. Keep the repository until the observations have been recorded. All commands below are for a POSIX terminal; Windows execution still needs a separate check.
+
+## Prepare
+
+Use the rebuilt experimental CLI by its full path, never an installed CLI selected through PATH. On Linux, the worker build is `.build/cli/bin/trusscli` inside this checkout. On macOS, build `tools/trusscli` in a separate build directory and use its `TrussC Hub.app/Contents/MacOS/TrussC Hub` executable. Do not use the old `tools` CMake source directory or an installation script. Set these paths before changing directories:
+
+```sh
+TC_ROOT="$PWD"
+TC_SHARE="$TC_ROOT/.build/cli/bin/trusscli"
+TRIAL_PARENT="$HOME/trussc-share-trial"
+OWNER="YOUR_GITHUB_LOGIN"
+REPO="trussc-share-2153-trial"
+SLUG="$OWNER/$REPO"
+export TRUSSC_DIR="$TC_ROOT"
+"$TC_SHARE" info
+```
+
+`info` must identify this branch's checkout. Inspect `env | sort` locally and unset every `TRUSSC_INTERNAL_SHARE_*` variable used by offline fixtures; also unset test-only `GIT_CONFIG_*` overrides and use the ordinary `git` and `gh` executables. Do not paste credentials into the evidence.
+
+Install Git, GitHub CLI, CMake, the native compiler, and a supported browser. Use an existing Emscripten SDK by sourcing its `emsdk_env.sh`, or allow the normal SDK consent prompt during share. Dependencies needed by the native/Web project must already be available, or be explicitly prepared by the owner before the trial. SDK installation downloads pinned archives; that is a separate permission from uploading the app. The worker must not perform that installation or any other download.
+
+Authenticate as an account with repository administration and content-write permissions. A classic token with `repo` scope covers this disposable public-repo trial; authorize it for SSO if applicable. `gh auth status` must succeed. No token should be put in the origin URL. The repository's plan/policy must allow public GitHub Pages and branch-based Pages builds.
+
+```sh
+gh auth status
+mkdir -p "$TRIAL_PARENT"
+cd "$TRIAL_PARENT"
+"$TC_SHARE" new "$REPO" --tc-root "$TC_ROOT" --web
+cd "$REPO"
+git config user.name "YOUR NAME"
+git config user.email "YOUR VERIFIED OR NOREPLY EMAIL"
+git add .
+git commit -m "Create disposable share trial"
+gh repo create "$SLUG" --public --source=. --remote=origin --push
+gh repo view "$SLUG" --json visibility,url
+git ls-remote --heads origin
+```
+
+Expect `visibility: PUBLIC`, an ordinary GitHub origin, and only the initial development branch. Do not use a pre-existing repository, a repository with existing Pages content, or a user-site repository named `OWNER.github.io`. Leave Pages disabled initially. Share will create branch-based Pages with source `gh-pages:/`. If Pages already uses another branch/path or Actions, share publishes the branch and then stops with the corrective `gh api -X PUT ...` command; it never changes that existing setting automatically. Review it before using it.
+
+## Preview, publish, list, and inspect
+
+Use a normal desktop session. For an owner-run Linux headless check, use an explicitly chosen unused high display number:
+
+```sh
+Xvfb :92153 -screen 0 1280x720x24 -nolisten tcp > xvfb.log 2>&1 &
+XVFB_PID=$!
+export DISPLAY=:92153
+```
+
+No framework API grants camera/microphone permissions. If a permission dialog prevents capture, dismiss/approve it in the OS, or supply a reviewed `screenshot.png`/`screenshot.jpg` in the project root and rerun share. A failed capture exits with an error; `skip` cancels publication. A screenshot is required for every published site.
+
+```sh
+"$TC_SHARE" share
+```
+
+First do a dry publishing rehearsal: if asked `Download now? [Y/n]`, decide only whether to install the displayed SDK/cache item. That prompt occurs before the build and grants no upload permission. Inspect the screenshot in the OS viewer; choose `retake` if needed, then `y`. Check the displayed staged file names, sizes, total, and any `Bundled into ...data` asset list. The site must include `screenshot.png` or `screenshot.jpg`, `.trussc-share`, `.nojekyll`, `index.html`, JS, WASM, and optional data, without native binaries/source/private files. Answer `n` at `Publish these files ... ? [y/N]`. Expect `Publish canceled; nothing pushed.` and no gh-pages branch.
+
+```sh
+git ls-remote --heads origin
+"$TC_SHARE" share
+```
+
+For the actual run, approve the screenshot, answer `y` to publishing, then `y` to the separate `List this app on trussc.org/share? [y/N]` prompt. Expect `Pages: https://OWNER.github.io/REPO/` and the first-deploy notice before the listing question. Leaving the listing answer blank means No. Pthread/shared-memory outputs stop with a COOP/COEP error: GitHub Pages cannot supply those headers; no framework API enables those response headers on Pages. Use a non-threaded Web build for this trial.
+
+```sh
+gh api "repos/$SLUG/pages"
+git fetch origin gh-pages
+git rev-list --count origin/gh-pages
+git cat-file -p origin/gh-pages
+git ls-tree -r --name-only origin/gh-pages
+git show origin/gh-pages:.trussc-share
+git show origin/gh-pages:trussc-share.json
+gh repo view "$SLUG" --json repositoryTopics
+git ls-remote --heads origin
+gh browse --repo "$SLUG" --branch gh-pages
+```
+
+Expect one commit with no `parent` line; the marker is `generator: trusscli share`; the listing JSON has schema 1, title, description, author, TrussC version, and screenshot file name. Expect the `trussc-share` topic. Compare development-branch hashes with the pre-run values. Open `https://OWNER.github.io/REPO/` in the browser after Pages finishes building (check the repo's Pages/Actions status). Verify the app actually renders, input works, JS/WASM/data load without errors, the screenshot URL opens, and reload works. Record browser/OS/SDK/backend versions and the Pages build result. Gallery ingestion can lag; record its actual behavior separately rather than assuming a topic proves ingestion.
+
+Republish once with `y` for screenshot/publication and blank for listing. Verify one parentless commit again and no topic/JSON listing. Republish with listing Yes again before testing unshare.
+
+```sh
+"$TC_SHARE" share --unshare
+git fetch origin gh-pages
+git rev-list --count origin/gh-pages
+git ls-tree -r --name-only origin/gh-pages
+gh repo view "$SLUG" --json repositoryTopics
+git ls-remote --heads origin
+```
+
+Expect `Listing removed. Pages and gh-pages remain.` The JSON listing and topic disappear; all other site bytes, screenshot, Pages settings, and development branches remain. The page must still load after redeployment. Record what the real GitHub/browser/viewer experience reveals beyond fixtures in the issue and `BRANCH_NOTES.md`.
+
+## Undo the disposable trial
+
+Unshare deliberately does not delete the site. After collecting evidence, the owner can remove it explicitly:
+
+```sh
+gh api -X DELETE "repos/$SLUG/pages"
+git push origin --delete gh-pages
+```
+
+Optionally delete the entire throwaway repository after reviewing its name (requires GitHub's separate `delete_repo` scope):
+
+```sh
+gh repo delete "$SLUG" --yes
+```
+
+If Xvfb was started, stop only its recorded PID:
+
+```sh
+kill "$XVFB_PID"
+```
+
+Remove the disposable local project only after preserving the results. No installed CLI or shell configuration is changed by this checklist.
+
+## Network command inventory for the implementation
+
+Here `PROJECT`, `STAGE`, `ORIGIN`, `SLUG`, `COMMIT`, and `INSPECTED` are values computed by share, not shell-expanded fragments. Every subprocess receives an argument vector. The staging repository is temporary; share never checks out or commits in the user's repository.
+
+| Invocation | Effect |
+| --- | --- |
+| `git -C PROJECT rev-parse --is-inside-work-tree` | Local validation only. |
+| `git -C PROJECT remote get-url origin` | Local GitHub URL validation only. |
+| `git -C PROJECT config --get user.name` / `user.email` | Local staging identity lookup only. |
+| `gh auth status` | Checks login; gh may contact GitHub to validate it. |
+| `gh repo view SLUG --json visibility` | Reads visibility; non-public is refused before building. |
+| `git -C STAGE init -q`, `config ...` | Local staging setup. |
+| `git ls-remote --heads ORIGIN refs/heads/gh-pages` | Reads exactly the publishing branch. |
+| `git -C STAGE fetch -q --depth=1 ORIGIN refs/heads/gh-pages` | Fetches the publishing branch to inspect its marker and commit. |
+| `git -C STAGE rev-parse FETCH_HEAD`, `cat-file -t FETCH_HEAD:.trussc-share`, `show FETCH_HEAD:.trussc-share` | Local ownership checks. |
+| `git -C STAGE add --force -- FILES...`, `ls-files -z`, `cat-file -s :FILE` | Local exact upload preview. |
+| `git -C STAGE write-tree`, `commit-tree TREE -m "Publish with trusscli share"`, `update-ref HEAD COMMIT` | Local parentless commit, including listing/unshare passes. |
+| `git -C STAGE push --force-with-lease=refs/heads/gh-pages:INSPECTED ORIGIN HEAD:refs/heads/gh-pages` | The only remote Git write. Initial absence uses an empty lease. Listing repeats the same command with the just-published commit as lease. A concurrent update refuses the push. |
+| `gh api repos/SLUG/pages` | Reads Pages configuration. |
+| `gh api -X POST repos/SLUG/pages -f source[branch]=gh-pages -f source[path]=/` | Creates Pages only after a missing (404) endpoint. |
+| `gh repo view SLUG --json description` | Reads listing description only after listing Yes. |
+| `gh repo edit SLUG --add-topic trussc-share` | Adds listing topic only after listing Yes. |
+| `gh repo edit SLUG --remove-topic trussc-share` | Removes listing topic after listing No or unshare. |
+| `git -C STAGE checkout -q FETCH_HEAD -- .`, `rm --force --ignore-unmatch -- trussc-share.json` | Local unshare staging; the same leased push publishes it. |
+
+`share` never runs `git push` for any other ref or deletes a remote branch. Printed `gh api -X PUT`, `gh api -X DELETE`, and `git push origin --delete gh-pages` commands are advice only, never executed by share. Share contacts no gallery endpoint directly; topic/JSON discovery is external.
+
+The build callback is the ordinary `projectOps::build` via `cmdBuild --web`: it can acquire the selected framework/addons with their existing archive/registry/cache machinery and download the pinned Emscripten SDK after the normal consent prompt. Prepare those sources/cache first when only publishing traffic is intended. SDK acquisition invokes the embedded CMake installer and downloads its pinned HTTPS release archives; these are additional download operations, not git/gh publishing operations. Native capture configures `cmake -S PROJECT -B SCRATCH --preset NATIVE -DCMAKE_BUILD_TYPE=RelWithDebInfo -DTRUSSC_MCP_DEV=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCMAKE_PROJECT_INCLUDE=HOOK`, builds scratch, and talks HTTP only to its spawned app on `127.0.0.1` (`tc_get_screenshot`, `tc_quit`). Custom project build steps can run their own commands; inspect the throwaway project's CMake/addons before approving a build.
+
+
+Inherited build acquisition commands (only when the selected framework/addons/SDK are missing and their normal consent is granted):
+
+- Registry: `curl -sfL --connect-timeout 10 --max-time 60 https://raw.githubusercontent.com/TrussC-org/trussc-addons/gh-pages/registry.json`.
+- Framework/addon archive: `curl --location --fail --silent --show-error --max-filesize 1073741824 --max-time 300 --output ARCHIVE --write-out "\n%{http_code}" --url https://github.com/OWNER/REPOSITORY/archive/ENCODED_REF.tar.gz` (tag lookup may fall back from `refs/tags/REF` to `REF`).
+- Short commit resolution when needed: `curl --location --fail --silent --show-error --max-filesize 1048576 --max-time 300 --output RESPONSE --write-out "\n%{http_code}" --url https://api.github.com/repos/OWNER/REPOSITORY/commits/ENCODED_REF`.
+- SDK: `cmake -Dcommand=install -Dcache=CACHE -Dversion=PINNED_VERSION -Dmanifest=PIN_JSON -Dhost=HOST -P PRIVATE_INSTALL_SCRIPT`; the script uses CMake `file(DOWNLOAD ...)` for the `storage.googleapis.com/webassembly/emscripten-releases-builds/` URLs in `EmscriptenPin.inc`. It does not use git/gh or a Python installer. Cleanup may run the same command with `-Dcommand=clean` and without the manifest/host options.
+
+These inherited acquisition paths are avoided by preparing the explicit local framework, empty addon selection, and existing SDK for the disposable trial. They do not add any remote branch-writing command.

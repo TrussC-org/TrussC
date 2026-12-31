@@ -1,4 +1,5 @@
 #include "Share.h"
+#include "PromptInput.h"
 #include "nlohmann/json.hpp"
 #include <algorithm>
 #include <chrono>
@@ -33,7 +34,7 @@ string trim(string text) {
 string ask(const string& prompt) {
     cout << prompt << ' ' << flush;
     string answer;
-    getline(cin, answer);
+    if (!trusscli::readPromptLine(answer)) return "";
     answer = trim(answer);
     transform(answer.begin(), answer.end(), answer.begin(), [](unsigned char c) { return tolower(c); });
     return answer;
@@ -116,8 +117,9 @@ int run(const fs::path& project, const string& name, const string& version,
         args.insert(args.begin(), {"git", "-C", project.string()});
         return command(std::move(args));
     };
-    if (gitProject({"rev-parse", "--is-inside-work-tree"}).code != 0)
-        throw runtime_error("share requires a git repo");
+    const auto workingTree = gitProject({"rev-parse", "--is-inside-work-tree"});
+    if (workingTree.code != 0 || trim(workingTree.output) != "true")
+        throw runtime_error("share requires a git repo working tree");
     auto remote = gitProject({"remote", "get-url", "origin"});
     if (remote.code != 0) throw runtime_error("share requires a GitHub origin remote");
     const string origin = trim(remote.output);
@@ -157,8 +159,9 @@ int run(const fs::path& project, const string& name, const string& version,
         git({"fetch", "-q", "--depth=1", transport, "refs/heads/gh-pages"});
         inspected = git({"rev-parse", "FETCH_HEAD"});
         auto marker = command({"git", "-C", stage.string(), "cat-file", "-t", "FETCH_HEAD:.trussc-share"});
-        if (marker.code != 0 || trim(marker.output) != "blob")
-            throw runtime_error("gh-pages looks hand-made: .trussc-share is missing; nothing pushed");
+        if (marker.code != 0 || trim(marker.output) != "blob" ||
+            git({"show", "FETCH_HEAD:.trussc-share"}) != "generator: trusscli share")
+            throw runtime_error("gh-pages looks hand-made: .trussc-share is missing or unrecognized; nothing pushed");
         return true;
     };
     vector<string> manifest;
@@ -221,13 +224,13 @@ int run(const fs::path& project, const string& name, const string& version,
             } else captured = services.capture(candidate, error);
             if (!captured) {
                 cout << "Screenshot failed: " << error << "\n";
-                ask("Continue without a screenshot [skip]:");
-                break;
+                cout << "A screenshot is required; publication canceled. Add screenshot.png or screenshot.jpg and run share again.\n";
+                return 1;
             }
         }
         cout << "Screenshot: " << candidate.string() << "\n";
         if (!internalEnv("TRUSSC_INTERNAL_SHARE_NO_VIEWER")) services.view(candidate);
-        const string answer = ask("Use this screenshot? [y / retake / skip]");
+        const string answer = ask("Use this screenshot? [y / retake / skip (cancel)]");
         if (answer == "retake") { candidate.clear(); continue; }
         if (answer == "y" || answer == "yes") {
             if (captured) {
@@ -237,6 +240,10 @@ int run(const fs::path& project, const string& name, const string& version,
             screenshot = candidate.filename().string();
             copyFile(candidate, stage / screenshot);
             manifest.push_back(screenshot);
+        }
+        if (screenshot.empty()) {
+            cout << "A screenshot is required; publication canceled.\n";
+            return 0;
         }
         break;
     }

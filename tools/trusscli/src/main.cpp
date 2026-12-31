@@ -20,6 +20,7 @@
 #include "RunMcpInfo.h"
 #include "Dist.h"
 #include "Share.h"
+#include "PresetRoot.h"
 #include "TrussCVersion.h"
 #include "AddonVersions.h"
 #include "PromptInput.h"
@@ -2981,9 +2982,11 @@ static int cmdShare(const vector<string>& args) {
         if (arg == "-h" || arg == "--help") {
             cout << "Usage: trusscli share [options]\n\n"
                  << "Experimental: publish a public GitHub project's Web build to Pages.\n"
-                 << "Asks before publishing and separately before listing on trussc.org/share.\n\n"
+                 << "Requires a screenshot; skipping it cancels publication.\n"
+                 << "SDK downloads ask for consent before building. Publishing and gallery listing\n"
+                 << "each ask separately after the preview.\n\n"
                  << "Options:\n"
-                 << "      --unshare              Remove the gallery listing; keep Pages\n"
+                 << "      --unshare               Remove the gallery listing; keep Pages\n"
                  << "  -p, --path <dir>            Project path (default: current project)\n"
                  << "  -h, --help                  Show this help\n";
             return 0;
@@ -3006,18 +3009,13 @@ static int cmdShare(const vector<string>& args) {
             cerr << "Error: no Web target; enable it with trusscli update --web\n";
             return 1;
         }
+        // Build owns SDK/cache consent. It never authorizes the later publish or listing.
         return cmdBuild({"-p", project.string(), "--web"});
     };
     const string name = sanitizeProjectName(project.filename().string());
     services.capture = [&](const fs::path& output, string& error) {
         const fs::path build = output.parent_path() / "native-build";
         const fs::path bin = build / "capture-bin";
-        fs::path executable = bin / name;
-#ifdef __APPLE__
-        executable = bin / (name + ".app") / "Contents" / "MacOS" / name;
-#elif defined(_WIN32)
-        executable += ".exe";
-#endif
         if (!getenv("TRUSSC_INTERNAL_SHARE_NATIVE_BIN")) {
             fs::create_directories(bin);
             const fs::path hook = build / "capture-output.cmake";
@@ -3040,8 +3038,8 @@ endif()
             if (!script) { error = "cannot write capture build configuration"; return false; }
             const string cmake = findCMake();
             vector<string> configure{cmake, "-S", project.string(), "-B", build.string()};
-            if (kNativePreset && fs::is_regular_file(project / "CMakePresets.json"))
-                configure.insert(configure.end(), {"--preset", kNativePreset});
+            if (projectOps::kNativePreset && fs::is_regular_file(project / "CMakePresets.json"))
+                configure.insert(configure.end(), {"--preset", projectOps::kNativePreset});
             configure.insert(configure.end(), {"-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DTRUSSC_MCP_DEV=ON",
                 "-DFETCHCONTENT_FULLY_DISCONNECTED=ON", "-DCMAKE_PROJECT_INCLUDE=" + hook.string()});
             auto execute = [](const vector<string>& argv) {
@@ -3060,6 +3058,13 @@ endif()
                 if (ec) { error = "cannot link project data for capture: " + ec.message(); return false; }
             }
         }
+        const string captureName = builtAppName(build, name);
+        fs::path executable = bin / captureName;
+#ifdef __APPLE__
+        executable = bin / (captureName + ".app") / "Contents" / "MacOS" / captureName;
+#elif defined(_WIN32)
+        executable += ".exe";
+#endif
         return share::captureNative(project, executable, output, error);
     };
     services.view = share::viewScreenshot;

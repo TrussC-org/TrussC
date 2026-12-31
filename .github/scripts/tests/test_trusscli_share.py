@@ -13,8 +13,8 @@ import unittest
 if os.name != "nt":
     import resource
 
-ROOT = Path(__file__).resolve().parents[2]
-CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/bin/trusscli")).absolute()
+ROOT = Path(__file__).resolve().parents[3]
+CLI = Path(os.environ.get("TRUSSCLI", ROOT / "tools/trusscli/bin/trusscli")).absolute()
 # A valid one-pixel PNG; screenshot fixtures need no renderer or viewer.
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+afo8AAAAASUVORK5CYII=")
 
@@ -64,7 +64,7 @@ elif args[:1] == ["api"]:
 ''', encoding="utf-8")
         gh.chmod(0o755)
         self.env = dict(os.environ, PATH=str(self.fakebin) + os.pathsep + os.environ["PATH"], TMPDIR=str(self.base),
-                        TRUSSC_DIR=str(ROOT), SHARE_GH_LOG=str(self.log),
+                        TRUSSC_DIR=str(ROOT), SHARE_GH_LOG=str(self.log), GIT_CEILING_DIRECTORIES=str(self.base),
                         TRUSSC_INTERNAL_SHARE_REMOTE=str(self.remote),
                         TRUSSC_INTERNAL_SHARE_WEB_DIR=str(self.web),
                         TRUSSC_INTERNAL_SHARE_NO_VIEWER="1")
@@ -122,6 +122,17 @@ elif args[:1] == ["api"]:
         shutil.rmtree(self.project / ".git")
         self.assertIn("git repo", self.cli(expected=1))
 
+    def test_git_metadata_directory_is_not_a_working_tree(self):
+        self.project = self.project / ".git"
+        self.assertIn("git repo working tree", self.cli("", expected=1))
+        self.assertFalse(self.refs())
+        self.assertFalse(self.calls())
+
+    def test_screenshot_eof_cancels(self):
+        self.assertIn("publication canceled", self.cli(""))
+        self.assertFalse(self.refs())
+        self.assertFalse(any(c[:2] == ["repo", "edit"] for c in self.calls()))
+
     def test_non_github_origin(self):
         self.git("remote", "set-url", "origin", "https://example.invalid/owner/repo")
         self.assertIn("github.com", self.cli(expected=1))
@@ -154,6 +165,19 @@ elif args[:1] == ["api"]:
         self.assertEqual(self.refs(), before)
         self.assertFalse(any(c[:2] == ["repo", "edit"] for c in self.calls()))
 
+    def test_unrecognized_marker_is_not_owned(self):
+        self.seed(True)
+        seed = self.base / "seed"
+        (seed / ".trussc-share").write_text("another generator\n", encoding="utf-8")
+        self.git("add", ".", cwd=seed)
+        self.git("commit", "-m", "foreign marker", cwd=seed)
+        self.git("push", str(self.remote), "HEAD:refs/heads/gh-pages", cwd=seed)
+        before = self.refs()
+        self.assertIn("unrecognized", self.cli(expected=1))
+        self.assertIn("unrecognized", self.cli("", "--unshare", expected=1))
+        self.assertEqual(self.refs(), before)
+        self.assertFalse(any(c[:2] == ["repo", "edit"] for c in self.calls()))
+
     def test_owned_replaced_and_listing_no(self):
         self.seed(True)
         self.cli()
@@ -183,7 +207,12 @@ elif args[:1] == ["api"]:
         self.assertEqual(marker["screenshot"], "screenshot.png")
         self.assertIn(["repo", "edit", "author/myApp", "--add-topic", "trussc-share"], self.calls())
         self.assertIn(["api", "-X", "POST", "repos/author/myApp/pages", "-f", "source[branch]=gh-pages", "-f", "source[path]=/"], self.calls())
+        before = {name: self.show(name) for name in self.files() if name != "screenshot.png"}
+        screenshot_before = subprocess.check_output(["git", "--git-dir=" + str(self.remote), "show", "gh-pages:screenshot.png"])
         self.cli("", "--unshare")
+        self.assertEqual({name: self.show(name) for name in self.files() if name != "screenshot.png"},
+                         {name: value for name, value in before.items() if name != "trussc-share.json"})
+        self.assertEqual(subprocess.check_output(["git", "--git-dir=" + str(self.remote), "show", "gh-pages:screenshot.png"]), screenshot_before)
         self.assertSingleCommit()
         self.assertNotIn("trussc-share.json", self.files())
         self.assertIn(".trussc-share", self.files())
@@ -202,17 +231,17 @@ elif args[:1] == ["api"]:
     def test_capture_failure_skip(self):
         (self.project / "screenshot.png").unlink()
         self.env["TRUSSC_INTERNAL_SHARE_CAPTURE"] = str(self.base / "missing")
-        self.assertIn("Screenshot failed", self.cli("skip\ny\ny\n"))
-        self.assertNotIn("screenshot.png", self.files())
-        self.assertNotIn("screenshot", json.loads(self.show("trussc-share.json")))
+        self.assertIn("Screenshot failed", self.cli("skip\ny\ny\n", expected=1))
+        self.assertFalse(self.refs())
 
     def test_jpeg_and_skip(self):
         (self.project / "screenshot.png").rename(self.project / "screenshot.jpg")
         self.cli("y\ny\ny\n")
         self.assertEqual(json.loads(self.show("trussc-share.json"))["screenshot"], "screenshot.jpg")
-        self.cli("skip\ny\ny\n")
-        self.assertNotIn("screenshot", json.loads(self.show("trussc-share.json")))
-        self.assertNotIn("screenshot.jpg", self.files())
+        before = self.refs()
+        self.assertIn("publication canceled", self.cli("skip\ny\ny\n"))
+        self.assertEqual(self.refs(), before)
+        self.assertIn("screenshot.jpg", self.files())
 
     def test_threaded_build_rejected(self):
         for source in ("new SharedArrayBuffer(1024)",
@@ -227,7 +256,7 @@ elif args[:1] == ["api"]:
         (self.web / "myApp.js").write_text(
             "// PThreads reuse the runtime\nconst supported = typeof SharedArrayBuffer !== 'undefined'; const prefs = {shared: true};",
             encoding="utf-8")
-        self.cli("skip\nn\n")
+        self.cli("y\nn\n")
         self.assertFalse(self.refs())
 
     def test_missing_web_target(self):
@@ -245,6 +274,12 @@ elif args[:1] == ["api"]:
                                    "binaryDir": "${sourceDir}/build-web"}],
             "buildPresets": [{"name": "web", "configurePreset": "web"}],
         }), encoding="utf-8")
+        toolchain = self.base / "user-toolchain.cmake"
+        toolchain.touch()
+        presets_path = self.project / "CMakePresets.json"
+        presets = json.loads(presets_path.read_text(encoding="utf-8"))
+        presets["configurePresets"][0]["toolchainFile"] = str(toolchain)
+        presets_path.write_text(json.dumps(presets), encoding="utf-8")
         cmake_log = self.base / "cmake.jsonl"
         self.env["SHARE_CMAKE_LOG"] = str(cmake_log)
         cmake = self.fakebin / "cmake"
@@ -256,10 +291,13 @@ if sys.argv[1:] == ["--version"]:
     print("cmake version 3.28.3")
 ''', encoding="utf-8")
         cmake.chmod(0o755)
-        self.cli("y\nn\n")
+        output = self.cli("y\nn\n")
+        self.assertNotIn("Download now?", output)
+        self.assertTrue((self.project / "build-web/build.log").is_file())
         commands = [json.loads(line) for line in cmake_log.read_text(encoding="utf-8").splitlines()]
         self.assertTrue(any(c[:2] == ["--preset", "web"] for c in commands), commands)
-        self.assertTrue(any(c[:3] == ["--build", "--preset", "web"] for c in commands), commands)
+        self.assertTrue(any("--build" in c and c[c.index("--build"):c.index("--build") + 3] ==
+                            ["--build", "--preset", "web"] for c in commands), commands)
         self.assertFalse(self.refs())
 
     def test_no_additional_flags(self):
@@ -283,7 +321,7 @@ if "push" in args:
     log = Path(os.environ["SHARE_PUSH_LOG"])
     count = len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0
     remote = os.environ["TRUSSC_INTERNAL_SHARE_REMOTE"]
-    before = subprocess.check_output([real, "ls-remote", remote, "refs/heads/gh-pages"], text=True).split()
+    before = subprocess.check_output([real, "ls-remote", remote, "refs/heads/gh-pages"], text=True, encoding="utf-8").split()
     with log.open("a", encoding="utf-8") as file:
         file.write(json.dumps({"args": args, "before": before[0] if before else ""}) + "\\n")
     if count + 1 == int(os.environ["SHARE_RACE_PUSH"]):
@@ -300,7 +338,8 @@ os.execv(real, [real, *args])
         self.assertEqual(len(pushes), 2 if mode == "listing" else 1)
         for i, push in enumerate(pushes):
             expected = inspected if i == 0 else push["before"]
-            self.assertIn("--force-with-lease=refs/heads/gh-pages:" + expected, push["args"])
+            self.assertEqual(push["args"][2:], ["push", "--force-with-lease=refs/heads/gh-pages:" + expected,
+                                                  str(self.remote), "HEAD:refs/heads/gh-pages"])
         self.assertFalse(any(c[:2] == ["repo", "edit"] for c in self.calls()[-2:]))
 
     def test_creation_lease(self):
@@ -396,9 +435,9 @@ time.sleep(120)
             result = subprocess.run([str(CLI), "share", "-p", str(self.project)], env=self.env,
                                     input="skip\nn\n", capture_output=True, text=True, encoding="utf-8", timeout=35,
                                     preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("MCP startup timed out", result.stdout)
-            self.assertIn("Continue without a screenshot [skip]", result.stdout)
+            self.assertIn("A screenshot is required", result.stdout)
             self.assertFalse(list(self.base.glob("trusscli-share-*")))
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid.read_text(encoding="utf-8")), 0)
@@ -439,16 +478,16 @@ elif "--build" in args:
         build = Path(os.environ["SHARE_NATIVE_BUILD"])
     output = build / "capture-bin"
     output.mkdir(parents=True, exist_ok=True)
-    binary = output / "myApp"
+    binary = output / "Capture App"
     if sys.platform == "darwin":
-        binary = output / "myApp.app/Contents/MacOS/myApp"
+        binary = output / "Capture App.app/Contents/MacOS/Capture App"
     binary.parent.mkdir(parents=True, exist_ok=True)
     binary.write_text("#!/usr/bin/env python3\\nimport sys\\nfrom pathlib import Path\\nbin = Path(__file__).parents[3] if sys.platform == 'darwin' else Path(__file__).parent\\nassert (bin / 'data/asset').read_bytes() == b'runtime asset'\\nPath('capture-data-checked').touch()\\nsys.exit(0)\\n", encoding="utf-8")
     binary.chmod(0o755)
 else:
     build = Path(args[args.index("-B") + 1]) if "-B" in args else Path(os.environ["SHARE_NATIVE_BUILD"])
     build.mkdir(parents=True, exist_ok=True)
-    (build / "CMakeCache.txt").write_text("TRUSSC_MCP_DEV:BOOL=ON\\n", encoding="utf-8")
+    (build / "CMakeCache.txt").write_text("TRUSSC_MCP_DEV:BOOL=ON\\nTC_APP_OUTPUT_NAME:INTERNAL=Capture App\\n", encoding="utf-8")
     # Validate that capture actually overrides trussc_app's target properties.
     hooks = [a.split("=", 1)[1] for a in args if a.startswith("-DCMAKE_PROJECT_") and "INCLUDE=" in a]
     if hooks:
@@ -462,7 +501,7 @@ else:
             return {str(p.relative_to(self.project)): p.read_bytes()
                     for root in (native_build, binary.parent) for p in root.rglob("*") if p.is_file()}
         before = snapshot()
-        output = self.cli("skip\nn\n")
+        output = self.cli("skip\nn\n", expected=1)
         self.assertEqual(snapshot(), before)
         self.assertIn("Screenshot failed", output)
         self.assertTrue((self.project / "capture-data-checked").exists())
@@ -472,6 +511,136 @@ else:
         self.assertFalse(scratch.exists())
         self.assertTrue(any(c[:2] == ["--build", str(scratch)] for c in commands))
         self.assertIn("-DTRUSSC_MCP_DEV=ON", configure)
+
+
+    def test_listing_defaults_to_no(self):
+        output = self.cli("y\ny\n\n")
+        self.assertIn("List this app on trussc.org/share? [y/N]", output)
+        self.assertNotIn("trussc-share.json", self.files())
+        self.assertFalse(any("--add-topic" in c for c in self.calls()))
+        self.assertSingleCommit()
+
+    def test_other_remote_branches_are_unchanged(self):
+        self.seed(True)
+        commit = self.refs().split()[0]
+        for branch in ("main", "work", "release"):
+            self.git("--git-dir=" + str(self.remote), "update-ref", "refs/heads/" + branch, commit)
+        expected = self.git("ls-remote", "--heads", str(self.remote)).splitlines()
+        expected = [line for line in expected if not line.endswith("refs/heads/gh-pages")]
+        self.cli("y\ny\ny\n")
+        self.cli("", "--unshare")
+        actual = self.git("ls-remote", "--heads", str(self.remote)).splitlines()
+        self.assertEqual([line for line in actual if not line.endswith("refs/heads/gh-pages")], expected)
+        self.assertSingleCommit()
+
+    def test_help_and_completions(self):
+        for shell in ("bash", "zsh"):
+            result = subprocess.run([str(CLI), "completion", shell], env=self.env,
+                                    capture_output=True, text=True, encoding="utf-8", check=True)
+            self.assertIn("share", result.stdout)
+            self.assertIn("--unshare", result.stdout)
+            self.assertIn("pack", result.stdout)
+            self.assertIn("dist", result.stdout)
+        result = subprocess.run([str(CLI), "share", "--help"], env=self.env,
+                                capture_output=True, text=True, encoding="utf-8", check=True)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("  ")]
+        # Descriptions follow the options at the same column as build/pack help.
+        import re
+        self.assertEqual({re.search(r"\s{2,}(\S.*)$", line.lstrip()).start(1) + len(line) - len(line.lstrip())
+                          for line in lines}, {30})
+        self.assertIn("Requires a screenshot", result.stdout)
+
+    def test_missing_sdk_requires_separate_consent(self):
+        del self.env["TRUSSC_INTERNAL_SHARE_WEB_DIR"]
+        for key in ("EMSDK", "EM_CONFIG", "EMSDK_PYTHON", "EM_NODE_JS", "EM_LLVM_ROOT", "EM_BINARYEN_ROOT"):
+            self.env.pop(key, None)
+        self.env["PATH"] = str(self.fakebin) + os.pathsep + "/usr/bin:/bin"
+        self.env["TRUSSC_CACHE_DIR"] = str(self.base / "empty-cache")
+        (self.project / "CMakeLists.txt").write_text("# fixture\n", encoding="utf-8")
+        (self.project / "CMakePresets.json").write_text(json.dumps({"version": 3,
+            "configurePresets": [{"name": "web", "generator": "Unix Makefiles",
+                                   "binaryDir": "${sourceDir}/build-web"}],
+            "buildPresets": [{"name": "web", "configurePreset": "web"}]}), encoding="utf-8")
+        output = self.cli("y\ny\ny\n", expected=1)
+        self.assertIn("download was not approved", output)
+        self.assertNotIn("Publish these files", output)
+        self.assertFalse(self.refs())
+        self.assertFalse((self.base / "empty-cache").exists())
+
+    def test_sdk_terminal_decline_asks_once(self):
+        import errno
+        import pty
+        import select
+        import signal
+        import time
+        self.test_missing_sdk_requires_separate_consent()
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execve(str(CLI), [str(CLI), "share", "-p", str(self.project)], self.env)
+        output = b""
+        status = None
+        sent = False
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if select.select([terminal], [], [], 0.05)[0]:
+                    try:
+                        output += os.read(terminal, 4096)
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                if b"Download now? [Y/n]" in output and not sent:
+                    os.write(terminal, b"n\n")
+                    sent = True
+                ended, code = os.waitpid(pid, os.WNOHANG)
+                if ended:
+                    status = code
+                    break
+            self.assertIsNotNone(status, output)
+            self.assertEqual(os.waitstatus_to_exitcode(status), 1, output)
+            self.assertEqual(output.count(b"Download now? [Y/n]"), 1, output)
+            self.assertNotIn(b"Publish these files", output)
+            self.assertFalse(self.refs())
+            self.assertFalse((self.base / "empty-cache").exists())
+        finally:
+            os.close(terminal)
+            if status is None:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+
+    def test_native_loopback_capture(self):
+        (self.project / "screenshot.png").unlink()
+        native = self.base / "native"
+        native.write_text('''#!/usr/bin/env python3
+import base64, json, os, threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
+assert os.environ["TRUSSC_MCP"] == "1"
+assert os.environ["TRUSSC_MCP_HOST"] == "127.0.0.1"
+assert os.environ["TRUSSC_MCP_PORT"] == "0"
+assert os.environ["TRUSSC_MCP_TOKEN"] == ""
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args): pass
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        tool = request["params"]["name"]
+        content = [{"type":"image", "mimeType":"image/png", "data":os.environ["SHARE_PNG"]}] if tool == "tc_get_screenshot" else []
+        body = json.dumps({"jsonrpc":"2.0", "id":1, "result":{"content":content}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        if tool == "tc_quit": threading.Thread(target=server.shutdown).start()
+server = HTTPServer(("127.0.0.1", 0), Handler)
+print("HTTP server listening on http://127.0.0.1:" + str(server.server_port) + "/mcp", flush=True)
+server.serve_forever()
+server.server_close()
+''', encoding="utf-8")
+        native.chmod(0o755)
+        self.env.update(TRUSSC_INTERNAL_SHARE_NATIVE_BIN=str(native), SHARE_PNG=base64.b64encode(PNG).decode("ascii"),
+                        TRUSSC_MCP_HOST="inherited.invalid", TRUSSC_MCP_PORT="12345", TRUSSC_MCP_TOKEN="inherited")
+        self.cli()
+        self.assertEqual((self.project / "screenshot.png").read_bytes(), PNG)
+        self.assertIn("screenshot.png", self.files())
 
 
 if __name__ == "__main__":
