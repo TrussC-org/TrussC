@@ -74,6 +74,7 @@ struct BuildInput {
     bool clean = false;
     bool mcp = false;
     bool warnings = false;
+    bool checkWeb = false; // Configure Web, then syntax-check only the app sources.
     bool dryRun = false;
     bool verbose = false;
     bool rememberType = true;

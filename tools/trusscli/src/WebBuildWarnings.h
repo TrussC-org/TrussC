@@ -76,6 +76,15 @@ public:
         return std::move(warnings_);
     }
 
+    // Use the same app/library boundary for the syntax pass and its summary.
+    bool includesSource(const std::filesystem::path& source) const {
+        std::error_code error;
+        const auto path = std::filesystem::weakly_canonical(source, error);
+        if (error || project_.empty() || !within(path, project_)) return false;
+        for (const auto& excluded : excluded_) if (within(path, excluded)) return false;
+        return true;
+    }
+
 private:
     static bool within(const std::filesystem::path& file, const std::filesystem::path& root) {
         const auto relative = file.lexically_relative(root);
@@ -145,8 +154,7 @@ private:
                 path = exists ? fromProject : buildDirectory_ / path;
             }
             path = std::filesystem::weakly_canonical(path, error);
-            if (error || !within(path, project_)) return;
-            for (const auto& excluded : excluded_) if (within(path, excluded)) return;
+            if (error || !includesSource(path)) return;
             pending_ = WebBuildWarning{path.lexically_relative(project_).generic_string(),
                 row, column, "", std::string(message)};
         } else if (pending_ && pending_->api.empty()) {

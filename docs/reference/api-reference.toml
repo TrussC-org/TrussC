@@ -153,13 +153,95 @@ details.ko = "enum에 사람이 읽을 수 있는 문자열 라벨을 위치 순
 
 [TC_PLATFORMS]
 category = "utility"
-signature = "TC_PLATFORMS(\"macos,windows,linux,web,android,ios\") <decl>"
-description.en = "Annotate a symbol as available only on the listed platforms (reference metadata)."
-description.ja = "シンボルを「指定プラットフォームのみで利用可」と注釈する（リファレンス用 metadata）。"
-description.ko = "심볼을 '지정한 플랫폼에서만 사용 가능'으로 주석한다(레퍼런스 메타데이터)."
-details.en = "A source annotation read by the reference generator (not runtime code). It records which platforms a function/type exists on, so the reference can badge it (e.g. \"iOS only\"). Comma-separated from `macos, windows, linux, web, android, ios`; an empty list means \"supported nowhere\" (a stub that always fails). It expands to `[[clang::annotate(...)]]` under Clang and to nothing on other compilers — zero runtime, ABI, or codegen cost. Mainly for core/addon authors annotating platform-gated API; place it immediately before the declaration."
-details.ja = "リファレンス生成器が読む **ソース注釈**（実行コードではない）。関数/型がどのプラットフォームに存在するかを記録し、リファレンスがバッジ表示できるようにする（例「iOS のみ」）。`macos, windows, linux, web, android, ios` からカンマ区切り。空リストは「どこでも非対応」（常に失敗する stub）の意味。Clang では `[[clang::annotate(...)]]` に、他コンパイラでは何も無しに展開＝実行時/ABI/コード生成コストゼロ。主にプラットフォーム限定 API を注釈するコア/アドオン作者向け。宣言の直前に置く。"
-details.ko = "레퍼런스 생성기가 읽는 **소스 주석**(런타임 코드 아님). 함수/타입이 어떤 플랫폼에 존재하는지 기록해 레퍼런스가 배지를 달 수 있게 한다(예 \"iOS 전용\"). `macos, windows, linux, web, android, ios`에서 쉼표로 구분. 빈 목록은 \"어디서도 미지원\"(항상 실패하는 stub)을 뜻한다. Clang에서는 `[[clang::annotate(...)]]`, 다른 컴파일러에서는 아무것도 아닌 것으로 확장 — 런타임/ABI/코드 생성 비용 0. 주로 플랫폼 한정 API를 주석하는 코어/애드온 작성자용. 선언 바로 앞에 둔다."
+signature = "TC_PLATFORMS(\"macos, windows, linux, web, android, ios\" [, \"hint\"]) <decl>"
+description.en = "List an API's supported platforms for reference badges and Web call-site warnings."
+description.ja = "API の対応プラットフォームを示し、リファレンスのバッジと Web 呼び出し時の警告に使う。"
+description.ko = "API의 지원 플랫폼을 나열하여 레퍼런스 배지와 Web 호출 위치 경고에 사용한다."
+details.en = '''
+For app authors, a call to an API whose list omits `web` warns in a Web Clang build: `not available on Web (works on: macos, windows, linux)`. The list is printed verbatim; an optional second string adds a hint after the closing parenthesis. Thread APIs also warn without pthreads: `not available on Web without pthreads (works on: macos, windows, linux, android, ios)`. Native builds retain metadata only. There is no runtime, ABI, or codegen cost.
+
+Inside `tcApp::setup()`, guard a native-only call:
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
+`trusscli build --web` repeats a de-duplicated list of the app's warnings at the end. `trusscli build --check-web` configures the same Web preset and runs Emscripten with `-fsyntax-only` on app sources, without building or linking an app. It prints the same list, or `No Web-unavailable API is used.`; findings alone keep exit code 0, while compile errors return nonzero. Use this option alone; there is no C++ API for running the CLI check.
+
+Core/addon authors place the annotation immediately before a declaration, using comma-separated `macos, windows, linux, web, android, ios`. An empty list means supported nowhere. Classes keep reference metadata; annotate their constructors for call-site warnings. `TC_BACKENDS` adds graphics-backend restrictions.
+'''
+details.ja = '''
+アプリから、一覧に `web` がない API を呼ぶと Web の Clang ビルドで警告が出ます：`not available on Web (works on: macos, windows, linux)`。一覧は宣言の文字列をそのまま表示し、任意の第2文字列は閉じ括弧の後にヒントとして付きます。pthread を使わない場合、スレッド API にも警告が出ます：`not available on Web without pthreads (works on: macos, windows, linux, android, ios)`。ネイティブビルドでは metadata のみです。実行時・ABI・コード生成のコストはありません。
+
+`tcApp::setup()` の中でネイティブ専用の呼び出しをガードします。
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
+`trusscli build --web` は最後にアプリの警告を重複のない一覧として再表示します。`trusscli build --check-web` は同じ Web プリセットを構成し、アプリのソースに Emscripten の `-fsyntax-only` を実行します。アプリのビルドやリンクは行いません。同じ警告一覧、または `No Web-unavailable API is used.` を表示します。警告だけなら終了コード 0、コンパイルエラーは非 0 です。このオプションは単独で使います。CLI の確認を実行する C++ API はありません。
+
+コア・アドオン作者は宣言の直前に置き、`macos, windows, linux, web, android, ios` をカンマ区切りで指定します。空リストは全環境で非対応の意味です。クラスには metadata が付き、呼び出し時の警告にはコンストラクターにも注釈を付けます。`TC_BACKENDS` は描画バックエンドの制限を加えます。
+'''
+details.ko = '''
+앱에서 목록에 `web`이 없는 API를 호출하면 Web Clang 빌드에서 경고가 나옵니다: `not available on Web (works on: macos, windows, linux)`. 목록은 선언의 문자열 그대로 표시되며 선택적인 두 번째 문자열은 닫는 괄호 뒤에 힌트로 붙습니다. pthreads가 없으면 스레드 API에도 경고가 나옵니다: `not available on Web without pthreads (works on: macos, windows, linux, android, ios)`. 네이티브 빌드에서는 메타데이터만 남습니다. 런타임, ABI, 코드 생성 비용은 없습니다.
+
+`tcApp::setup()` 안에서 네이티브 전용 호출을 가드하세요.
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
+`trusscli build --web`은 마지막에 앱의 경고를 중복 없는 목록으로 다시 표시합니다. `trusscli build --check-web`은 같은 Web 프리셋을 구성하고 앱 소스에 Emscripten의 `-fsyntax-only`를 실행합니다. 앱을 빌드하거나 링크하지 않습니다. 같은 경고 목록 또는 `No Web-unavailable API is used.`를 표시합니다. 경고만 있으면 종료 코드 0, 컴파일 오류는 0이 아닌 코드를 반환합니다. 이 옵션은 단독으로 사용하세요. CLI 검사를 실행하는 C++ API는 없습니다.
+
+코어 및 애드온 작성자는 선언 바로 앞에 주석을 두고 `macos, windows, linux, web, android, ios`를 쉼표로 구분합니다. 빈 목록은 모든 환경에서 미지원을 뜻합니다. 클래스는 메타데이터를 유지하며 호출 위치 경고에는 생성자에도 주석을 붙입니다. `TC_BACKENDS`는 렌더링 백엔드 제한을 추가합니다.
+'''
+
+[TC_BACKENDS]
+category = "utility"
+signature = "TC_BACKENDS(\"metal, d3d11, opengl, gles, vulkan, webgl2, webgpu\" [, \"hint\"]) <decl>"
+description.en = "List an API's supported graphics backends for reference badges and Web call-site warnings."
+description.ja = "API の対応描画バックエンドを示し、リファレンスのバッジと Web 呼び出し時の警告に使う。"
+description.ko = "API의 지원 렌더링 백엔드를 나열하여 레퍼런스 배지와 Web 호출 위치 경고에 사용한다."
+details.en = '''
+In a Web build, calling an API whose list omits the selected backend warns: `not available with the WebGPU backend (works with: metal, d3d11, opengl, gles, vulkan, webgl2)` or `not available with the WebGL2 backend (works with: metal, d3d11, opengl, gles, vulkan, webgpu)`. Lists are printed verbatim; an optional second string appends a hint. Native builds retain metadata only. The annotation also supplies reference badges and can accompany `TC_PLATFORMS` on one declaration.
+
+For example, `Fbo::readPixels` supports WebGL2. Inside `tcApp::setup()`, guard synchronous readback for the supported backends:
+```cpp
+#if !defined(__EMSCRIPTEN__) || defined(SOKOL_GLES3)
+tc::Fbo fbo; fbo.allocate(16, 16); tc::Pixels pixels; fbo.readPixels(pixels);
+#endif
+```
+
+`trusscli build --web` repeats the app's warnings at the end. `trusscli build --check-web` checks app sources without building or linking an app, using the project's Web backend. There is no C++ API for invoking that CLI check. Core/addon authors put the macro immediately before a declaration and list comma-separated `metal, d3d11, opengl, gles, vulkan, webgl2, webgpu`.
+'''
+details.ja = '''
+Web ビルドで、一覧に選択中のバックエンドがない API を呼ぶと警告が出ます：`not available with the WebGPU backend (works with: metal, d3d11, opengl, gles, vulkan, webgl2)` または `not available with the WebGL2 backend (works with: metal, d3d11, opengl, gles, vulkan, webgpu)`。一覧は宣言どおりに表示し、任意の第2文字列をヒントとして付けます。ネイティブビルドでは metadata のみです。注釈はリファレンスのバッジにも使い、同じ宣言で `TC_PLATFORMS` と併用できます。
+
+たとえば `Fbo::readPixels` は WebGL2 に対応します。`tcApp::setup()` の中で同期読み戻しを対応バックエンドにガードします。
+```cpp
+#if !defined(__EMSCRIPTEN__) || defined(SOKOL_GLES3)
+tc::Fbo fbo; fbo.allocate(16, 16); tc::Pixels pixels; fbo.readPixels(pixels);
+#endif
+```
+
+`trusscli build --web` は最後にアプリの警告を再表示します。`trusscli build --check-web` はアプリをビルド・リンクせず、プロジェクトの Web バックエンドでソースを確認します。CLI の確認を実行する C++ API はありません。コア・アドオン作者は宣言の直前に置き、`metal, d3d11, opengl, gles, vulkan, webgl2, webgpu` をカンマ区切りで指定します。
+'''
+details.ko = '''
+Web 빌드에서 목록에 선택한 백엔드가 없는 API를 호출하면 경고가 나옵니다: `not available with the WebGPU backend (works with: metal, d3d11, opengl, gles, vulkan, webgl2)` 또는 `not available with the WebGL2 backend (works with: metal, d3d11, opengl, gles, vulkan, webgpu)`. 목록은 선언 그대로 표시되며 선택적인 두 번째 문자열은 힌트로 붙습니다. 네이티브 빌드에서는 메타데이터만 남습니다. 주석은 레퍼런스 배지에도 사용되며 같은 선언에서 `TC_PLATFORMS`와 함께 쓸 수 있습니다.
+
+예를 들어 `Fbo::readPixels`는 WebGL2를 지원합니다. `tcApp::setup()` 안에서 동기 읽기를 지원하는 백엔드로 가드하세요.
+```cpp
+#if !defined(__EMSCRIPTEN__) || defined(SOKOL_GLES3)
+tc::Fbo fbo; fbo.allocate(16, 16); tc::Pixels pixels; fbo.readPixels(pixels);
+#endif
+```
+
+`trusscli build --web`은 마지막에 앱의 경고를 다시 표시합니다. `trusscli build --check-web`은 앱을 빌드하거나 링크하지 않고 프로젝트의 Web 백엔드로 소스를 검사합니다. CLI 검사를 실행하는 C++ API는 없습니다. 코어 및 애드온 작성자는 선언 바로 앞에 두고 `metal, d3d11, opengl, gles, vulkan, webgl2, webgpu`를 쉼표로 구분합니다.
+'''
 
 [TC_LUA_BIND]
 category = "utility"
@@ -167,9 +249,9 @@ signature = "TC_LUA_BIND(\"float,Vec2,Vec3,Color\") <template decl>"
 description.en = "Declare which template instantiations the Lua binding generator should bind (reference metadata)."
 description.ja = "Lua バインド生成器が実体化・バインドすべきテンプレート型を宣言する（リファレンス用 metadata）。"
 description.ko = "Lua 바인딩 생성기가 인스턴스화·바인딩할 템플릿 타입을 선언한다(레퍼런스 메타데이터)."
-details.en = "A source annotation that names which concrete instantiations of a template the generators should expose. `TC_LUA_BIND(\"float,Vec2,Vec3\")` on `Tween<T>` marks those three; without it a template can't be bound — the generator has no way to know which `T` to use. What the instantiations are *called* in Lua is decided by whoever binds them: the usertype generator would name them `Tween_float`/`Tween_Vec2`/`Tween_Vec3`, but a type whose Lua glue is hand-written is excluded from generation and keeps the hand-written names. `Tween` is exactly that case — `defineTween` registers `TweenFloat`, `TweenVec2`, `TweenVec3` and `TweenColor` — while the annotation still drives the sketch reference. Give a comma-separated type list and place it on the class (after the `class` keyword). Like `TC_PLATFORMS`, it expands to `[[clang::annotate(...)]]` under Clang and nothing otherwise — pure metadata, no runtime effect."
-details.ja = "Lua バインド生成器やドキュメント生成器に、テンプレートのどの具体的な実体を公開するかを伝える **ソース注釈**。`Tween<T>` に `TC_LUA_BIND(\"float,Vec2,Vec3\")` を付けるとその3つが対象になる。これが無いとテンプレートはバインドできない（どの `T` を使うか分からない）。Lua 側の**名前**はバインドする側が決める。usertype 生成器が出す場合は `Tween_float`・`Tween_Vec2`・`Tween_Vec3` という名前になるが、Lua グルーを手書きしている型は生成対象から除外され、手書き側の名前がそのまま使われる。`Tween` はまさにこれで、`defineTween` が `TweenFloat`・`TweenVec2`・`TweenVec3`・`TweenColor` を登録する（注釈自体はスケッチリファレンスの生成に効いている）。カンマ区切りの型リストを与え、クラスに（`class` キーワードの後に）置く。`TC_PLATFORMS` と同様、Clang では `[[clang::annotate(...)]]`、他では何も無しに展開＝純粋な metadata で実行時影響なし。"
-details.ko = "Lua 바인딩 생성기와 문서 생성기에 템플릿의 어떤 구체적 인스턴스를 공개할지 알려주는 **소스 주석**. `Tween<T>`에 `TC_LUA_BIND(\"float,Vec2,Vec3\")`를 붙이면 그 셋이 대상이 된다. 없으면 템플릿을 바인딩할 수 없다(어떤 `T`를 쓸지 알 수 없으므로). Lua 쪽 **이름**은 바인딩하는 쪽이 정한다. usertype 생성기가 내보내는 경우에는 `Tween_float`·`Tween_Vec2`·`Tween_Vec3`가 되지만, Lua 글루를 직접 작성한 타입은 생성 대상에서 제외되고 직접 작성한 쪽 이름이 그대로 쓰인다. `Tween`이 바로 이 경우로, `defineTween`이 `TweenFloat`·`TweenVec2`·`TweenVec3`·`TweenColor`를 등록한다(주석 자체는 스케치 레퍼런스 생성에 쓰인다). 쉼표로 구분한 타입 목록을 주고 클래스에(`class` 키워드 뒤에) 둔다. `TC_PLATFORMS`처럼 Clang에서는 `[[clang::annotate(...)]]`, 그 외에는 아무것도 아닌 것으로 확장 — 순수 메타데이터로 런타임 영향 없음."
+details.en = "A source annotation that names which concrete instantiations of a template the generators should expose. `TC_LUA_BIND(\"float,Vec2,Vec3\")` on `Tween<T>` marks those three; without it a template can't be bound — the generator has no way to know which `T` to use. What the instantiations are *called* in Lua is decided by whoever binds them: the usertype generator would name them `Tween_float`/`Tween_Vec2`/`Tween_Vec3`, but a type whose Lua glue is hand-written is excluded from generation and keeps the hand-written names. `Tween` is exactly that case — `defineTween` registers `TweenFloat`, `TweenVec2`, `TweenVec3` and `TweenColor` — while the annotation still drives the sketch reference. Give a comma-separated type list and place it on the class (after the `class` keyword). It expands to `[[clang::annotate(...)]]` under Clang and nothing otherwise — pure metadata, no runtime effect."
+details.ja = "Lua バインド生成器やドキュメント生成器に、テンプレートのどの具体的な実体を公開するかを伝える **ソース注釈**。`Tween<T>` に `TC_LUA_BIND(\"float,Vec2,Vec3\")` を付けるとその3つが対象になる。これが無いとテンプレートはバインドできない（どの `T` を使うか分からない）。Lua 側の**名前**はバインドする側が決める。usertype 生成器が出す場合は `Tween_float`・`Tween_Vec2`・`Tween_Vec3` という名前になるが、Lua グルーを手書きしている型は生成対象から除外され、手書き側の名前がそのまま使われる。`Tween` はまさにこれで、`defineTween` が `TweenFloat`・`TweenVec2`・`TweenVec3`・`TweenColor` を登録する（注釈自体はスケッチリファレンスの生成に効いている）。カンマ区切りの型リストを与え、クラスに（`class` キーワードの後に）置く。Clang では `[[clang::annotate(...)]]`、他では何も無しに展開＝純粋な metadata で実行時影響なし。"
+details.ko = "Lua 바인딩 생성기와 문서 생성기에 템플릿의 어떤 구체적 인스턴스를 공개할지 알려주는 **소스 주석**. `Tween<T>`에 `TC_LUA_BIND(\"float,Vec2,Vec3\")`를 붙이면 그 셋이 대상이 된다. 없으면 템플릿을 바인딩할 수 없다(어떤 `T`를 쓸지 알 수 없으므로). Lua 쪽 **이름**은 바인딩하는 쪽이 정한다. usertype 생성기가 내보내는 경우에는 `Tween_float`·`Tween_Vec2`·`Tween_Vec3`가 되지만, Lua 글루를 직접 작성한 타입은 생성 대상에서 제외되고 직접 작성한 쪽 이름이 그대로 쓰인다. `Tween`이 바로 이 경우로, `defineTween`이 `TweenFloat`·`TweenVec2`·`TweenVec3`·`TweenColor`를 등록한다(주석 자체는 스케치 레퍼런스 생성에 쓰인다). 쉼표로 구분한 타입 목록을 주고 클래스에(`class` 키워드 뒤에) 둔다. Clang에서는 `[[clang::annotate(...)]]`, 그 외에는 아무것도 아닌 것으로 확장 — 순수 메타데이터로 런타임 영향 없음."
 
 [TC_LUA_SKIP]
 category = "utility"
@@ -177,9 +259,9 @@ signature = "TC_LUA_SKIP <decl>"
 description.en = "Mark a declaration as not exposed to Lua (reference metadata)."
 description.ja = "宣言を「Lua には公開しない」と注釈する（リファレンス用 metadata）。"
 description.ko = "선언을 'Lua에 공개하지 않음'으로 주석한다(레퍼런스 메타데이터)."
-details.en = "A source annotation read by the reference generator. The Lua binding generators (luagen, luagen-types) and the sketch reference emitters skip a declaration that carries it, so the symbol stays in C++ but is not visible from Lua. Use it for API that is unsafe to call from Lua, such as a callback that runs on a thread other than the main thread: `Node::callAfterAsync`, `callEveryAsync`, `cancelAsyncTimer` and `cancelAllAsyncTimers` carry it, and Lua scripts use `callAfter` / `callEvery` instead. It takes no arguments and can be combined with `TC_PLATFORMS` on the same declaration. Like the other `TC_*` annotations, it expands to `[[clang::annotate(...)]]` under Clang and to nothing otherwise — pure metadata, no runtime effect."
-details.ja = "リファレンス生成器が読む **ソース注釈**。Lua バインド生成器（luagen, luagen-types）とスケッチリファレンスの生成器は、これが付いた宣言をスキップする。シンボルは C++ にはそのまま残り、Lua からは見えない。メインスレッド以外でコールバックを呼ぶ API など、Lua から呼ぶと安全でない API に使う。`Node::callAfterAsync`・`callEveryAsync`・`cancelAsyncTimer`・`cancelAllAsyncTimers` に付いており、Lua スクリプトでは代わりに `callAfter` / `callEvery` を使う。引数は無く、同じ宣言に `TC_PLATFORMS` と併用できる。他の `TC_*` 注釈と同様、Clang では `[[clang::annotate(...)]]`、他では何も無しに展開＝純粋な metadata で実行時影響なし。"
-details.ko = "레퍼런스 생성기가 읽는 **소스 주석**. Lua 바인딩 생성기(luagen, luagen-types)와 스케치 레퍼런스 생성기는 이것이 붙은 선언을 건너뛴다. 심볼은 C++에는 그대로 남고 Lua에서는 보이지 않는다. 메인 스레드가 아닌 스레드에서 콜백을 부르는 API처럼 Lua에서 호출하면 안전하지 않은 API에 쓴다. `Node::callAfterAsync`·`callEveryAsync`·`cancelAsyncTimer`·`cancelAllAsyncTimers`에 붙어 있으며, Lua 스크립트에서는 대신 `callAfter` / `callEvery`를 쓴다. 인자는 없고 같은 선언에 `TC_PLATFORMS`와 함께 쓸 수 있다. 다른 `TC_*` 주석처럼 Clang에서는 `[[clang::annotate(...)]]`, 그 외에는 아무것도 아닌 것으로 확장 — 순수 메타데이터로 런타임 영향 없음."
+details.en = "A source annotation read by the reference generator. The Lua binding generators (luagen, luagen-types) and the sketch reference emitters skip a declaration that carries it, so the symbol stays in C++ but is not visible from Lua. Use it for API that is unsafe to call from Lua, such as a callback that runs on a thread other than the main thread: `Node::callAfterAsync`, `callEveryAsync`, `cancelAsyncTimer` and `cancelAllAsyncTimers` carry it, and Lua scripts use `callAfter` / `callEvery` instead. It takes no arguments and can be combined with `TC_PLATFORMS` on the same declaration. It expands to `[[clang::annotate(...)]]` under Clang and to nothing otherwise — pure metadata, no runtime effect."
+details.ja = "リファレンス生成器が読む **ソース注釈**。Lua バインド生成器（luagen, luagen-types）とスケッチリファレンスの生成器は、これが付いた宣言をスキップする。シンボルは C++ にはそのまま残り、Lua からは見えない。メインスレッド以外でコールバックを呼ぶ API など、Lua から呼ぶと安全でない API に使う。`Node::callAfterAsync`・`callEveryAsync`・`cancelAsyncTimer`・`cancelAllAsyncTimers` に付いており、Lua スクリプトでは代わりに `callAfter` / `callEvery` を使う。引数は無く、同じ宣言に `TC_PLATFORMS` と併用できる。Clang では `[[clang::annotate(...)]]`、他では何も無しに展開＝純粋な metadata で実行時影響なし。"
+details.ko = "레퍼런스 생성기가 읽는 **소스 주석**. Lua 바인딩 생성기(luagen, luagen-types)와 스케치 레퍼런스 생성기는 이것이 붙은 선언을 건너뛴다. 심볼은 C++에는 그대로 남고 Lua에서는 보이지 않는다. 메인 스레드가 아닌 스레드에서 콜백을 부르는 API처럼 Lua에서 호출하면 안전하지 않은 API에 쓴다. `Node::callAfterAsync`·`callEveryAsync`·`cancelAsyncTimer`·`cancelAllAsyncTimers`에 붙어 있으며, Lua 스크립트에서는 대신 `callAfter` / `callEvery`를 쓴다. 인자는 없고 같은 선언에 `TC_PLATFORMS`와 함께 쓸 수 있다. Clang에서는 `[[clang::annotate(...)]]`, 그 외에는 아무것도 아닌 것으로 확장 — 순수 메타데이터로 런타임 영향 없음."
 
 ["App"]
 keywords = ["event", "priority", "listener", "ofApp", "tcApp", "ofBaseApp", "lifecycle", "entry point", "setup update draw"]

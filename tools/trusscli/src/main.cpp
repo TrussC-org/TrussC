@@ -2768,6 +2768,7 @@ static void printBuildHelp() {
          << "\n"
          << "Options:\n"
          << "      --web                  Build for WebAssembly\n"
+         << "      --check-web            Check Web API availability without building or linking\n"
          << "      --android              Build for Android\n"
          << "      --ios                  Build for iOS\n"
          << "      --debug                Debug configuration (-O0 -g)\n"
@@ -2907,6 +2908,7 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
     bool clean = false;
     bool mcp = false;
     bool warnings = false;
+    bool checkWeb = false;
     bool dryRun = false;
     bool verbose = false;   // full build output on screen (the log file is written either way)
     bool yes = false;
@@ -2933,6 +2935,7 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
         else if (a == "--dry-run") dryRun = true;
         else if (a == "-y" || a == "--yes") yes = true;
         else if (a == "--verbose") verbose = true;
+        else if (a == "--check-web") checkWeb = true;
         else if (a == "--web")     targetPreset = "web";
         else if (a == "--android") targetPreset = "android";
         else if (a == "--ios")     targetPreset = "ios";
@@ -2957,13 +2960,19 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
         }
     }
 
+    if (checkWeb && !targetPreset.empty()) {
+        cerr << "Error: --check-web cannot be combined with --web, --android, or --ios.\n";
+        return 1;
+    }
+
     projectOps::BuildInput input;
     input.update.projectPath = explicitPath;
     input.update.tcRoot = explicitTcRoot;
     input.update.executablePath = getExecutablePath();
     input.update.addonLookup = registryAddonLookup();
     if (!verbose || !explicitTcRoot.empty()) input.update.configureOutput = projectConfigureOutput();
-    input.targetPreset = targetPreset;
+    input.targetPreset = checkWeb ? "web" : targetPreset;
+    input.checkWeb = checkWeb;
     input.buildType = buildType;
     input.clean = clean;
     input.mcp = mcp;
@@ -2981,6 +2990,8 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
             if (!warning.api.empty()) cout << warning.api << ": ";
             cout << warning.message << '\n';
         }
+    } else if (checkWeb && result.success && !dryRun) {
+        cout << "No Web-unavailable API is used.\n";
     }
     if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
         << " Try 'trusscli update', then " << (forRun ? "run" : "build") << " again.\n";
@@ -3687,7 +3698,7 @@ _trusscli() {
             case "$words[2]" in
                 pack|dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a pack.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
-                build)  opts=('--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
+                build)  opts=('--check-web:Check Web API availability' '--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 run)    opts=('--web:Web' '--android:Android' '--ios:iOS' '--session:Display session' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
                 profile) opts=('--seconds:Sample for N seconds' '--thread:Thread id or name' '--view:callstack, nodes, classes' '--all:Every frame, not only your code' '--all-threads:Every thread row' '--phase:all, update, draw, event, present' '--depth:Tree depth' '--json:Raw tc_get_profile reply' '--port:Attach to a dev build by port' '-p:Project path' '--path:Project path') ;;
                 clean)  opts=('--all:Delete all build dirs' '-p:Project path' '--path:Project path') ;;
@@ -3789,7 +3800,7 @@ _trusscli() {
             esac
             case "${COMP_WORDS[1]}" in
                 update) COMPREPLY=($(compgen -W "--verbose -p --path --web --android --ios --no-web --no-android --no-ios --graphics --ide --tc-root" -- "$cur")) ;;
-                build)  COMPREPLY=($(compgen -W "--web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
+                build)  COMPREPLY=($(compgen -W "--check-web --web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;
                 pack|dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;

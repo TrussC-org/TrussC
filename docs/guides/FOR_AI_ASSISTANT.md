@@ -6271,7 +6271,8 @@ TC_REFLECT_ROOT(Self) { TC_VALUE(...) ... }  // Like TC_REFLECT, for a type at t
 TC_REFLECT_FREE(Type) { TC_VALUE(...) ... }  // Reflect an external type you can't edit, declared at namespace scope.
 TC_VALUE(member) | TC_VALUE(name, getter) | TC_VALUE(name, getter, setter)  // Declare one reflected member; arity picks access (1=in-place, 2=read-only, 3=getter/setter).
 TC_ENUM_LABELS(EnumType, "Label0", "Label1", ...)  // Give an enum string labels (labels[(int)value]==name), used by the inspector and serialization.
-TC_PLATFORMS("macos,windows,linux,web,android,ios") <decl>  // Annotate a symbol as available only on the listed platforms (reference metadata).
+TC_PLATFORMS("macos, windows, linux, web, android, ios" [, "hint"]) <decl>  // List an API's supported platforms for reference badges and Web call-site warnings.
+TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2, webgpu" [, "hint"]) <decl>  // List an API's supported graphics backends for reference badges and Web call-site warnings.
 TC_LUA_BIND("float,Vec2,Vec3,Color") <template decl>  // Declare which template instantiations the Lua binding generator should bind (reference metadata).
 TC_LUA_SKIP <decl>  // Mark a declaration as not exposed to Lua (reference metadata).
 ```

@@ -854,6 +854,19 @@ file(WRITE \"${_TC_HOST_IMPORT_DEF}\" \"NAME \\\"$<TARGET_FILE_NAME:${PROJECT_NA
             list(APPEND _TC_APP_SHADER_TARGETS ${_TC_SHADER_ADDON}_shaders)
         endif()
     endforeach()
+    if(EMSCRIPTEN)
+        # --check-web needs the same generated headers as an app compile, but
+        # must not build tc_core_ready (which compiles the entire core).
+        set(_TC_WEB_CHECK_HEADERS "")
+        foreach(_TC_SHADER_TARGET IN LISTS _TC_APP_SHADER_TARGETS)
+            get_target_property(_TC_SHADER_SCRIPT ${_TC_SHADER_TARGET} TC_SHADER_GENERATE_SCRIPT)
+            if(_TC_SHADER_SCRIPT)
+                string(APPEND _TC_WEB_CHECK_HEADERS "include([==[${_TC_SHADER_SCRIPT}]==])\n")
+            endif()
+        endforeach()
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/_tc_web_check_headers.cmake"
+            CONTENT "${_TC_WEB_CHECK_HEADERS}")
+    endif()
     if(NOT TARGET guest)
         # Under hot reload only the guest gets these: on Windows a guest
         # build also builds the host (it links the host's import library),

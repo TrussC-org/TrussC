@@ -8,5 +8,7 @@ endif()
 include("${CMAKE_CURRENT_LIST_DIR}/TrussCCoreTargets.cmake")
 add_library(tc::TrussC ALIAS TrussC)
 set_property(TARGET TrussC_shaders PROPERTY TC_SHADER_HEADERS "@_tc_shader_headers@")
+set_property(TARGET TrussC_shaders PROPERTY TC_SHADER_GENERATE_SCRIPT
+    "${CMAKE_CURRENT_LIST_DIR}/tc_shaders/TrussC/generate.cmake")
 include("@CMAKE_CURRENT_SOURCE_DIR@/cmake/trussc_app_helpers.cmake")
 include("@CMAKE_CURRENT_SOURCE_DIR@/cmake/use_addon.cmake")

@@ -116,6 +116,48 @@ trusscli build --web
 The output goes to the project's `bin/` folder as `<project>.html` with its `.js` and `.wasm` files.
 Build artifacts are in `build-web/`.
 
+### Check API availability
+
+`TC_PLATFORMS` lists the platforms an API supports; `TC_BACKENDS` lists its graphics backends.
+For an app author, calling an API whose platform list omits `web`, or whose backend list omits
+the selected WebGPU/WebGL2 backend, produces a warning at the call site in a Web build.
+These annotations also supply the reference badges. Native builds do not emit these warnings.
+The exact diagnostic text (with the declaration's list substituted) is:
+
+```text
+not available on Web (works on: macos, windows, linux)
+not available with the WebGPU backend (works with: metal, d3d11, opengl, gles, vulkan, webgl2)
+not available with the WebGL2 backend (works with: metal, d3d11, opengl, gles, vulkan, webgpu)
+not available on Web without pthreads (works on: macos, windows, linux, android, ios)
+```
+
+An optional hint follows the closing parenthesis. Thread APIs warn in Web builds without pthreads.
+Inside `tcApp::setup()`, guard native-only calls so the browser takes a supported path:
+
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
+`trusscli build --web` repeats the app's warnings at the end as a de-duplicated **Web API warnings**
+list with file, line, column, API name, and diagnostic. The original compiler warnings stay visible.
+
+To check without building or linking either a native app or Web output:
+
+```bash
+trusscli build --check-web
+```
+
+The command configures the project's `web` preset in `build-web/`, prepares shader headers, then runs the compiler from its
+`compile_commands.json` with `-fsyntax-only` on the app's own sources. Includes, defines, addons,
+the saved Web backend, and `__EMSCRIPTEN__` branches match the Web build. SDK selection and any
+installation approval work just like `--web`. Enable the Web target first with `trusscli update --web`
+as above. It prints the same final warning list, or `No Web-unavailable API is used.` when there are
+no findings. A successful syntax pass exits 0 even with findings; compiler errors are shown and
+return a nonzero exit code. Use `--check-web` alone: combining it with `--web`, `--android`, or `--ios`
+is an error. These are CLI settings; there is no C++ API for invoking the check.
+
 ### Run locally or on the LAN
 
 `trusscli run --web` builds the Web project and starts a server on localhost.
