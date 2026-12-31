@@ -613,7 +613,7 @@ bool Client::ConnectionState::send(const std::string& message) {
     EMSCRIPTEN_RESULT res = emscripten_websocket_send_utf8_text(wsHandle_, message.c_str());
     return (res == EMSCRIPTEN_RESULT_SUCCESS);
 #else
-    return send(std::vector<char>(message.begin(), message.end()));
+    return sendMessage(0x1, message.data(), message.size());
 #endif
 }
 
@@ -625,12 +625,20 @@ bool Client::ConnectionState::send(const std::vector<char>& data) {
     EMSCRIPTEN_RESULT res = emscripten_websocket_send_binary(wsHandle_, (void*)data.data(), data.size());
     return (res == EMSCRIPTEN_RESULT_SUCCESS);
 #else
-    std::vector<unsigned char> frame;
-    // FIN=1, Opcode=1 (Text) or 2 (Binary)
-    // We'll use 0x81 (FIN + Text) for now as common case
-    frame.push_back(0x81); 
+    return sendMessage(0x2, data.data(), data.size());
+#endif
+}
 
-    size_t len = data.size();
+// One masked data frame (opcode 0x1 text, 0x2 binary), sent in a single write.
+bool Client::ConnectionState::sendMessage(uint8_t opcode, const char* data, size_t len) {
+#ifdef __EMSCRIPTEN__
+    (void)opcode; (void)data; (void)len;
+    return false;
+#else
+    if (state_ != State::Open) return false;
+    std::vector<unsigned char> frame;
+    frame.push_back(0x80 | opcode);  // FIN=1
+
     if (len < 126) {
         frame.push_back(0x80 | (unsigned char)len);
     } else if (len < 65536) {
