@@ -15,6 +15,7 @@
 #else
     #include <sys/socket.h>
     #include <netinet/in.h>
+    #include <netinet/tcp.h>
 #endif
 
 // Writing to a socket the peer already closed raises SIGPIPE, whose default
@@ -62,6 +63,18 @@ inline void setNoSigpipe(int s) {
 #endif
 }
 #endif
+
+// Disable (true) or enable (false) Nagle's algorithm on one TCP socket. The
+// result is not reported: this is a latency hint, and it can fail only on a
+// socket whose peer has already gone.
+#ifdef _WIN32
+inline void setTcpNoDelay(SOCKET s, bool noDelay) {
+#else
+inline void setTcpNoDelay(int s, bool noDelay) {
+#endif
+    int on = noDelay ? 1 : 0;
+    ::setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&on), sizeof(on));
+}
 
 } // namespace internal
 } // namespace trussc
