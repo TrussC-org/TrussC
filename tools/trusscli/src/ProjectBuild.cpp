@@ -375,7 +375,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         resolveAddons |= !spec.owner.empty() || !spec.ref.empty() || localAddons.contains(spec.name);
         // An unqualified external addon acquired by add/update still uses HEAD.
         resolveAddons |= savedAddons.contains(spec.name) &&
-            !fs::is_directory(fs::path(addonRoot) / "addons" / spec.name);
+            (addonRoot.empty() || !fs::is_directory(fs::path(addonRoot) / "addons" / spec.name));
     }
     if (resolveAddons) {
         if (addonRoot.empty()) throw runtime_error("addon resolution needs a concrete preset TRUSSC_DIR");
