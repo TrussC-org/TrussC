@@ -452,6 +452,40 @@ int main(int argc, char** argv) {
         self.assertEqual(selected["root"], str(self.framework))
         self.assertEqual(self.snapshot(), before)
 
+    def test_inspect_intree_root_before_unrelated_gui_fallback(self):
+        for relative in ("examples/graphics/sample", "addons/tcxBundled/example"):
+            self.project = self.framework / relative
+            self.assertTrue(self.call("create")["success"])
+            addon = self.framework / "addons/tcxBundled"
+            addon.mkdir(parents=True, exist_ok=True)
+            (addon / "addon.json").write_text('{}', encoding="utf-8")
+            (self.project / "addons.make").write_text("tcxBundled\n", encoding="utf-8")
+            data = json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))
+            for preset in data["configurePresets"]:
+                self.assertNotIn("TRUSSC_DIR", preset.get("cacheVariables", {}))
+            other = self.base / "other-framework"
+            (other / "core/cmake").mkdir(parents=True, exist_ok=True)
+            (other / "core/cmake/trussc_app.cmake").touch()
+            before = self.snapshot()
+            selected = self.call("inspect", fallback=other)
+            self.assertEqual(selected["root"], str(self.framework))
+            self.assertEqual(selected["addons"], ["tcxBundled"])
+            self.assertEqual(selected["missing"], [])
+            self.assertEqual(selected["diagnostics"], [])
+            self.assertEqual(self.snapshot(), before)
+            # Explicit preset cores still win; an unresolved macro must not
+            # silently select the enclosing tree instead of the Hub fallback.
+            for core in (str(other / "core"),
+                         {"type": "PATH", "value": "${sourceDir}/" + os.path.relpath(other / "core", self.project).replace("\\", "/")},
+                         "$env{TRUSSCLI_FIXTURE_CORE}"):
+                for preset in data["configurePresets"]:
+                    preset.setdefault("cacheVariables", {})["TRUSSC_DIR"] = core
+                (self.project / "CMakePresets.json").write_text(json.dumps(data), encoding="utf-8")
+                before = self.snapshot()
+                selected = self.call("inspect", fallback=other)
+                self.assertEqual(selected["root"], str(other))
+                self.assertEqual(self.snapshot(), before)
+
     def test_inspect_keeps_addon_specs_and_reports_uncached_sources(self):
         self.assertTrue(self.call("create")["success"])
         (self.project / "addons.make").write_text("# selected\nowner/tcxDemo@v1\n", encoding="utf-8")
