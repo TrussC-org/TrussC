@@ -125,6 +125,22 @@ file(APPEND "${{CMAKE_BINARY_DIR}}/configure-calls" "configure\\n")
     def test_make_alternate_apps_and_same_build_relink(self):
         self.check_reuse('Unix Makefiles')
 
+    def test_web_setup_forwards_toolchain_relocation(self):
+        first, second = self.apps
+        shutil.copytree(ROOT / 'core/platform/web', self.core / 'platform/web')
+        toolchains = [self.root / f'sdk-{n}.cmake' for n in (1, 2)]
+        for toolchain in toolchains:
+            toolchain.write_text('# Offline fake Web SDK\n', encoding='utf-8')
+        for app, toolchain in zip((first, second), toolchains):
+            self.configure(app, 'Unix Makefiles', 'Release', '-DEMSCRIPTEN=ON',
+                           f'-DCMAKE_TOOLCHAIN_FILE={toolchain}')
+            entry = Path((app / 'build/tc_core/entry.txt').read_text(encoding='utf-8').strip())
+            self.assertIn('web-wgpu-unix-makefiles', str(entry))
+            toolchain.unlink()
+        self.assertEqual(self.configure_output.count('Emscripten SDK location changed'), 1)
+        cache = (entry / 'CMakeCache.txt').read_text(encoding='utf-8')
+        self.assertIn(str(toolchains[1]), cache)
+
     @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux path alias regression')
     def test_path_aliases_keep_first_settings_and_compiler_driver(self):
         first, second = self.apps
