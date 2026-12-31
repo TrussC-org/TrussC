@@ -3,6 +3,7 @@
 // Tools implementation only; no new framework API. Keep the acquisition worker
 // embedded so installed trusscli binaries need no checkout or helper script.
 #include "OperationLog.h"
+#include "EmscriptenDownload.h"
 #include "ProcessCapture.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -59,7 +60,9 @@ inline fs::path cacheRoot() {
         if (!homePath || !*homePath) throw std::runtime_error("cannot find home directory; set TRUSSC_CACHE_DIR");
         root = fs::absolute(fs::path(homePath) / ".trussc");
     }
-    root = root.lexically_normal();
+    // Resolve existing ancestors (including a relocated ~/.trussc) once.
+    // Nonexistent suffixes stay lexical until the worker creates them.
+    root = fs::weakly_canonical(root);
     if (root == root.root_path()) throw std::runtime_error("TRUSSC_CACHE_DIR must not be a filesystem root; select a cache directory");
     return root;
 }
@@ -182,13 +185,14 @@ inline std::string runtimePython(const fs::path& sdk) {
     if (result.empty()) throw std::runtime_error("Emscripten requires python3 on Linux; install Python 3 before downloading the SDK");
     return result;
 #elif defined(_WIN32)
-    return (sdk / "python/python.exe").string();
+    return (sdk / "python" / "python.exe").generic_string();
 #else
-    return (sdk / "python/bin/python3").string();
+    return (sdk / "python" / "bin" / "python3").generic_string();
 #endif
 }
 inline void worker(const std::string& command, const std::string& value,
-                   const projectOps::DiagnosticCallback& log, projectOps::CancelHandle* cancel = nullptr) try {
+                   const projectOps::DiagnosticCallback& log, projectOps::CancelHandle* cancel = nullptr,
+                   const fs::path& resolvedRoot = {}) try {
     projectOps::ProcessOptions options;
     options.cancel = cancel;
     options.hideConsole = true;
@@ -202,12 +206,12 @@ inline void worker(const std::string& command, const std::string& value,
     // with umask 000. Windows uses the user's inherited cache ACL.
     const auto selected = command == "install" ? Json::parse(value).at("version").get<std::string>() : value;
     if (!validVersion(selected)) throw std::runtime_error("invalid pinned Emscripten version");
-    const auto root = cacheRoot();
+    const auto root = resolvedRoot.empty() ? cacheRoot() : resolvedRoot;
     const auto sdkRoot = root / "emsdk";
     const auto helpers = root / ".emsdk-locks";
-    if (!realDirectories(sdkRoot) || !realDirectories(helpers)) throw std::runtime_error("SDK cache requires real directories; select another TRUSSC_CACHE_DIR");
+    if (!realDirectories(sdkRoot) || !realDirectories(helpers)) throw std::runtime_error("SDK cache internals must be real directories");
     for (const auto& directory : {root, sdkRoot, helpers}) {
-        if (!realDirectories(directory)) throw std::runtime_error("SDK cache requires real directories; select another TRUSSC_CACHE_DIR");
+        if (!realDirectories(directory)) throw std::runtime_error("SDK cache internals must be real directories");
         fs::create_directories(directory);
 #ifndef _WIN32
         fs::permissions(directory, directory == root
@@ -230,17 +234,17 @@ inline void worker(const std::string& command, const std::string& value,
     }
     if (scriptDir.empty()) throw std::runtime_error("cannot create Emscripten installer script directory; check cache permissions/free space and retry, or set EMSDK");
     struct Cleanup {
-        fs::path path;
+        fs::path path, parent;
         ~Cleanup() {
             try {
                 if (realDirectories(path) && fs::weakly_canonical(path).parent_path() ==
-                    fs::weakly_canonical(cacheRoot() / ".emsdk-locks")) {
+                    parent) {
                     std::error_code error;
                     fs::remove_all(path, error);
                 }
             } catch (const std::exception&) { /* Cleanup must not mask the operation's error. */ }
         }
-    } cleanup{scriptDir};
+    } cleanup{scriptDir, helpers};
     const auto script = scriptDir / "install.cmake";
     {
         std::ofstream output(script, std::ios::binary);
@@ -274,9 +278,9 @@ inline void remove(const std::string& selected) {
 }
 inline void acquire(const std::function<bool(const std::vector<std::string>&)>& confirm,
                     const projectOps::DiagnosticCallback& log, projectOps::CancelHandle* cancel,
-                    bool dryRun) {
-    if (!cachedToolchain().empty()) return;
+                    bool dryRun, const ConfirmDownload& confirmDownload = {}) {
     const auto sdk = cachePath(version());
+    if (complete(sdk, version())) return;
     // Preview needs neither an SDK nor its runtime prerequisites, consent or writes.
     if (dryRun) {
         if (log) log("[dry-run] would install Emscripten " + version() + " at " + sdk.string() + "\n",
@@ -293,28 +297,70 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
     uint64_t bytes = 0;
     for (const auto& artifact : pin().at("platforms").at(host()))
         bytes += artifact.at("size_bytes").get<uint64_t>();
+    const DownloadInfo info{version(), bytes, "2 GB", sdk.string(),
+        static_cast<int>(pin().at("platforms").at(host()).size())};
     // Decimal MB, rounded to two places from the measured compressed bytes.
     const auto hundredths = (bytes + 5000) / 10000;
     const auto fraction = hundredths % 100;
     const auto size = std::to_string(hundredths / 100) + "." +
         (fraction < 10 ? "0" : "") + std::to_string(fraction) + " MB";
     if (cancel && cancel->stopRequested()) throw std::runtime_error("Emscripten installation stopped");
-    if (!confirm || !confirm({"Emscripten " + version() + " (download " + size +
-            "; about 1.6 GB installed) -> " + sdk.string()}))
+    const bool approved = confirmDownload ? confirmDownload(info) : confirm && confirm({"Emscripten " + info.version + " (download " + size +
+            "; about " + info.disk + " installed) -> " + info.location});
+    if (cancel && cancel->stopRequested()) throw std::runtime_error("Emscripten installation stopped");
+    if (!approved)
         throw std::runtime_error("Emscripten not found; download was not approved. Re-run with --yes or approve installation in a terminal; alternatively set EMSDK to an existing installation");
     if (log) log("The first WebGPU build also fetches the emdawnwebgpu port.\n", projectOps::MessageKind::Output);
-    worker("install", pin().dump(), log, cancel);
-    if (cachedToolchain().empty()) throw std::runtime_error("Emscripten cache is incomplete; delete the folder and retry");
+    worker("install", pin().dump(), log, cancel, sdk.parent_path().parent_path());
+    if (!complete(sdk, version())) throw std::runtime_error("Emscripten cache is incomplete; delete the folder and retry");
+}
+inline bool managedToolchain(const std::string& detected) {
+    try {
+        const auto relative = fs::weakly_canonical(detected).lexically_relative(cacheRoot());
+        return !relative.empty() && !relative.is_absolute() && *relative.begin() != "..";
+    } catch (const std::exception&) { return false; }
 }
 inline std::map<std::string, std::string> environment(const std::string& detected) {
-    const auto cached = cachedToolchain();
-    if (cached.empty() || fs::path(cached) != fs::path(detected)) return {};
-    const auto sdk = cachePath(version());
-    std::map<std::string, std::string> result{
-        {"EM_CONFIG", (sdk / ".emscripten").string()}, {"EMSDK_PYTHON", runtimePython(sdk)}};
+    // The toolchain identifies the SDK that will actually compile, including
+    // saved installations outside the current cache root.
+    const auto emscripten = fs::path(detected).parent_path().parent_path().parent_path().parent_path();
+    const auto sdk = emscripten.parent_path().parent_path();
+    std::map<std::string, std::string> result;
+    auto existing = [&](const char* key, const fs::path& path) {
+        std::error_code ec;
+        if (fs::is_regular_file(path, ec)) result[key] = path.generic_string();
+    };
+    // External SDK users may deliberately select a separate config/runtime.
+    // Managed SDKs must ignore stale values left by another shell activation.
+    if (!managedToolchain(detected)) {
+        for (const char* key : {"EM_CONFIG", "EMSDK_PYTHON"}) {
+            std::error_code ec;
+            if (const char* value = std::getenv(key); value && fs::is_regular_file(value, ec))
+                result[key] = value;
+        }
+    }
+    if (!result.count("EM_CONFIG")) existing("EM_CONFIG", sdk / ".emscripten");
+    if (!result.count("EMSDK_PYTHON")) existing("EMSDK_PYTHON", sdk / "python" / "python.exe");
+    if (!result.count("EMSDK_PYTHON")) existing("EMSDK_PYTHON", sdk / "python" / "bin" / "python3");
+    if (!result.count("EMSDK_PYTHON") && complete(sdk, version())) result["EMSDK_PYTHON"] = runtimePython(sdk);
+    existing("EM_NODE_JS", sdk / "node" / "bin" / "node");
+    existing("EM_NODE_JS", sdk / "node" / "bin" / "node.exe");
+    existing("EM_NODE_JS", sdk / "node" / "node.exe");
+    if (fs::is_directory(sdk / "upstream/bin")) result["EM_LLVM_ROOT"] = (sdk / "upstream/bin").generic_string();
+    if (fs::is_directory(sdk / "upstream")) result["EM_BINARYEN_ROOT"] = (sdk / "upstream").generic_string();
 #ifdef __APPLE__
-    result["SSL_CERT_FILE"] = (sdk / "python/lib/python3.13/site-packages/certifi/cacert.pem").string();
+    existing("SSL_CERT_FILE", sdk / "python/lib/python3.13/site-packages/certifi/cacert.pem");
 #endif
     return result;
+}
+// Managed SDKs replace stale FindPython3 caches at every configure boundary.
+// For external SDKs, tc_web_data fills from EMSDK_PYTHON only when CMake has no
+// existing interpreter, preserving explicit cache/preset/command-line choices.
+inline void configurePython(std::vector<std::string>& argv,
+                            const std::map<std::string, std::string>& env,
+                            const std::string& detected) {
+    const auto python = env.find("EMSDK_PYTHON");
+    if (managedToolchain(detected) && python != env.end())
+        argv.push_back("-DPython3_EXECUTABLE=" + python->second);
 }
 } // namespace emscriptenSdk

@@ -53,7 +53,7 @@ got with `git clone`, downloaded or received from someone.
     for all projects on this machine in `~/.trussc/gui2.json`. Auto is the default and stores no number.
     This setting does not change CLI builds or the jobs in IDE presets.
   - **WEB**, **ANDROID (beta)**, **iOS (beta)** — extra targets (iOS on macOS only). With WEB on, choose
-    WebGPU or WebGL below it. Web builds need Emscripten installed; see [WEB_BUILD.md](WEB_BUILD.md).
+    WebGPU or WebGL below it. The first Web build asks to download a missing Emscripten SDK; see [WEB_BUILD.md](WEB_BUILD.md).
   - **Update project** — regenerates the build and editor files.
   - **Clean** — deletes the build folders, so the next build starts from scratch.
 

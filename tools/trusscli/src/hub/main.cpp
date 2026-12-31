@@ -27,6 +27,7 @@
 #include "Logo.h"
 #include "HomePath.h"
 #include "DiagnosticLocation.h"
+#include "DownloadPrompt.h"
 #include <algorithm>
 #include <atomic>
 #include <fstream>
@@ -442,19 +443,17 @@ void captionText(const std::string& value) {
 
 void caption(const char* id) { captionText(text(id)); }
 
-// A local path as secondary info: caption font, dim, middle-ellipsized.
-void localPathText(const std::string& full) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
+// Middle-elide local paths using the font in which they will be drawn.
+void localPathText(const std::string& full, bool secondary = true) {
+    if (secondary) ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * theme().shape.captionScale);
     const auto value = homeShortened(full);
-    auto path = value;
     const float width = ImGui::GetContentRegionAvail().x;
-    while (path.size() > 8 && ImGui::CalcTextSize(path.c_str()).x > width) {
-        const auto mid = path.size() / 2;
-        path.erase(mid, 1);
-    }
-    if (path != value && path.size() > 3) path.replace(path.size() / 2 - 1, 3, "...");
-    ImGui::TextDisabled("%s", path.c_str());
-    ImGui::PopFont();
+    const auto path = middleElided(value, [width](const std::string& candidate) {
+        return ImGui::CalcTextSize(candidate.c_str()).x <= width;
+    });
+    if (secondary) ImGui::TextDisabled("%s", path.c_str());
+    else ImGui::TextUnformatted(path.c_str());
+    if (secondary) ImGui::PopFont();
 }
 
 static fs::path initialProjectPath;
@@ -575,6 +574,10 @@ class HubApp : public App {
     std::optional<std::chrono::steady_clock::time_point> runStarted;
     double runSeconds = 0;
     bool ranApp = false, forceDeclined = false;
+    gui2::DownloadPrompt sdkPrompt;
+    std::atomic<bool> sdkAcquiring{false};
+    bool sdkCancelled = false;
+    gui2::SdkProgress sdkProgress; // logMutex, just like buildProgress
     std::string consoleText;
     hubConsole::Selection consoleSelection;
     struct ConsoleLine { size_t begin, end, prefix, logical; int severity; };
@@ -778,7 +781,15 @@ class HubApp : public App {
                 pendingEcho += message + "\n";
             }
             for (size_t end; (end = pendingEcho.find('\n')) != std::string::npos; pendingEcho.erase(0, end + 1)) {
-                if (end > 0) echo.push_back(pendingEcho.substr(0, end));
+                if (end > 0) {
+                    auto line = pendingEcho.substr(0, end);
+                    if (sdkAcquiring) {
+                        const int percent = gui2::sdkDownloadPercent(line);
+                        if (sdkProgress.update(line)) ++progressRevision;
+                        if (percent >= 0) { sdkProgress.percent = percent; ++progressRevision; }
+                    }
+                    echo.push_back(std::move(line));
+                }
             }
         }
         for (const auto& line : echo) logNotice("TrussC Hub") << line;
@@ -1070,6 +1081,9 @@ class HubApp : public App {
         failed = false;
         updateAdvice = {};
         forceDeclined = false;
+        sdkPrompt.reset();
+        sdkAcquiring = false;
+        sdkCancelled = false;
         hubDiagnostic.clear();
         operationStarted = std::chrono::steady_clock::now();
         queueSince.reset();
@@ -1088,6 +1102,7 @@ class HubApp : public App {
                 details.clear();
                 ++logRevision;
                 buildProgress = {};
+                sdkProgress = {};
                 phase = projectOps::OperationPhase::Building;
                 runStarted.reset();
                 runSeconds = 0;
@@ -1183,6 +1198,7 @@ class HubApp : public App {
             ++progressRevision;
         };
         input.build.phase = [this](projectOps::OperationPhase next) {
+            sdkAcquiring = false;
             std::lock_guard<std::mutex> lock(logMutex);
             phase = next;
             ++progressRevision;
@@ -1193,7 +1209,14 @@ class HubApp : public App {
         };
         input.build.confirmFetch = [this](const std::vector<std::string>& missing) {
             for (const auto& spec : missing) log(spec);
-            return false; // Source-acquisition approval UI comes in a later slice.
+            return false;
+        };
+        input.build.confirmSdkDownload = [this](const emscriptenSdk::DownloadInfo& info) {
+            { std::lock_guard<std::mutex> lock(logMutex); sdkProgress.count = info.archiveCount; }
+            const bool approved = sdkPrompt.request(info);
+            sdkAcquiring = approved;
+            if (!approved) cancel->requestStop();
+            return approved;
         };
         cancel = std::make_unique<projectOps::CancelHandle>();
         input.build.cancel = cancel.get();
@@ -1943,6 +1966,7 @@ class HubApp : public App {
                     if (ImGui::MenuItem(std::to_string(count).c_str(), nullptr, jobs == count)) setBuildJobs(count);
                 }
                 if (!listed && ImGui::MenuItem(std::to_string(jobs).c_str(), nullptr, true)) setBuildJobs(jobs);
+                gui2::dialogFrame();
                 ImGui::EndMenu();
             }
             ImGui::EndDisabled();
@@ -2184,6 +2208,7 @@ class HubApp : public App {
                         }
                     }
                     if (tags.size() > 30) ImGui::TextDisabled("...");
+                    gui2::dialogFrame();
                     ImGui::EndMenu();
                 }
                 if (a.pinned && ImGui::MenuItem(text("addons.follow_latest"))) addonAction([this, a](const auto& input) { return projectOps::setAddonRef(input, a.name, "", callback()); });
@@ -2486,7 +2511,9 @@ class HubApp : public App {
     }
     void stop() {
         if (cancel) {
+            if (sdkAcquiring) sdkCancelled = true;
             cancel->requestStop();
+            sdkPrompt.cancel();
             status = text("monitor.stopping");
         }
     }
@@ -3140,7 +3167,23 @@ class HubApp : public App {
             ImGui::TextColored(theme().palette.textDim, "%s", elapsed.c_str());
             ImGui::PopFont();
         }
-        if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
+        if (operation.valid() && sdkPrompt.pending() && cancel && !cancel->stopRequested()) {
+            // Consent is still part of starting the build, before SDK progress.
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, gui2::corner(5));
+            ImGui::ProgressBar(0.f, ImVec2(-1, 10), "");
+            ImGui::PopStyleVar();
+        } else if (operation.valid() && sdkAcquiring && cancel && !cancel->stopRequested()) {
+            gui2::SdkProgress progress;
+            { std::lock_guard<std::mutex> lock(logMutex); progress = sdkProgress; }
+            // CMake reports no extraction percentage. Count only fully
+            // unpacked archives, without estimating work inside this archive.
+            const float fraction = progress.unpacking ? float(progress.archive - 1) / progress.count
+                                                      : progress.percent / 100.f;
+            ImGui::ProgressBar(fraction, ImVec2(-1, 10), "");
+            char label[256];
+            std::snprintf(label, sizeof(label), text(progress.unpacking ? "sdk.unpacking" : "sdk.downloading"), progress.archive, progress.count);
+            captionText(label);
+        } else if (operation.valid() && cancel && current == projectOps::OperationPhase::Building && !cancel->stopRequested()) {
             // Follow the build tool's own percent, as the CLI's dots do: an
             // incremental build compiles a few of totalFiles, so a file ratio
             // would sit near zero until the end. The file ratio is only the
@@ -3691,6 +3734,9 @@ public:
         if (operation.valid() && operation.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             changed = true;
             auto result = operation.get();
+            // Decline and Stop are normal exits from SDK acquisition.
+            sdkCancelled |= sdkAcquiring && result.stopped;
+            sdkAcquiring = false;
             const bool wasCleanOperation = cleanOperation;
             if (cleanOperation) {
                 std::lock_guard<std::mutex> lock(logMutex);
@@ -3716,7 +3762,9 @@ public:
                     buildClosing += " (exit code " + std::to_string(result.exitCode) + "). Full log: " + last.logPath;
                 }
             }
-            if (buildClosing.empty()) log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
+            if (sdkCancelled) log(text("sdk.canceled"));
+            else if (result.stopped) log(std::string(text("monitor.stopped")) + ".");
+            else if (buildClosing.empty()) log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
             if (!inlineOperation) failureMessage = result.failureReason;
             bool buildFailed = false;
             if (result.stopped) status = text("monitor.stopped");
@@ -3759,6 +3807,15 @@ public:
                     : std::chrono::duration<double>(std::chrono::steady_clock::now() - operationStarted).count();
             }
             updateAdvice = result.updateAdvice;
+            if (sdkCancelled) {
+                monitor = false;
+                failed = lastFailed = lastBuildFailed = false;
+                status = text("hub.ready");
+                lastStatus.clear();
+                hubDiagnostic.clear();
+                failureMessage.clear();
+                updateAdvice = {};
+            }
             cancel.reset();
             if (!healthManualDuringRun) healthOpen = defaultHealthOpen();
             if (createdPath.empty() && !project.path.empty()) {
@@ -3831,6 +3888,60 @@ public:
         if (!paths.empty()) select(paths.front());
         redraw();
     }
+    void sdkDownloadDialog() {
+        const auto pending = sdkPrompt.pending();
+        const char* title = text("sdk.title");
+        if (pending && !ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+        const float width = (std::min)(520.f * frameZoom(), ImGui::GetIO().DisplaySize.x - 24.f);
+        ImGui::SetNextWindowSize(ImVec2(width, 0), ImGuiCond_Always);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(.5f, .5f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+        const bool opened = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+        if (opened) {
+            if (!pending) ImGui::CloseCurrentPopup();
+            else {
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - ImGui::GetStyle().WindowPadding.x * 2);
+                ImGui::TextUnformatted(text("sdk.body"));
+                ImGui::PopTextWrapPos();
+                ImGui::Spacing();
+                if (ImGui::BeginTable("sdk.details", 2, ImGuiTableFlags_SizingStretchProp)) {
+                    ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed, 80.f * frameZoom());
+                    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+                    auto row = [&](const char* label, const std::string& value, bool path = false) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn();
+                        ImGui::TextDisabled("%s", text(label));
+                        ImGui::TableNextColumn();
+                        if (path) localPathText(value, false);
+                        else ImGui::TextUnformatted(value.c_str());
+                    };
+                    row("sdk.version", pending->version);
+                    row("sdk.size", gui2::sdkDownloadSize(*pending));
+                    char disk[128];
+                    std::snprintf(disk, sizeof(disk), text("sdk.disk_size"), pending->disk.c_str());
+                    row("sdk.disk", disk);
+                    row("sdk.location", pending->location, true);
+                    ImGui::EndTable();
+                }
+                ImGui::Spacing();
+                if (smallPrimaryButton("sdk.download")) {
+                    sdkPrompt.answer(true);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (button("sdk.cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                    sdkCancelled = true;
+                    stop();
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            gui2::dialogFrame();
+            ImGui::EndPopup();
+        }
+    }
     void draw() override {
         const auto bg = theme().palette.window;
         clear(bg.x, bg.y, bg.z, bg.w);
@@ -3881,6 +3992,7 @@ public:
         gui2::endBodyFrame();
         }
         ImGui::End();
+        sdkDownloadDialog();
         copiedChip();
         tcx::imgui::end();
         auto* inputState = ImGui::GetInputTextState(ImGui::GetActiveID());

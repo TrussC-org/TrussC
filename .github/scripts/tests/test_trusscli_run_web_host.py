@@ -36,6 +36,7 @@ class WebHostTests(unittest.TestCase):
         toolchain = self.base / 'emsdk/upstream/emscripten/cmake/Modules/Platform'
         toolchain.mkdir(parents=True)
         (toolchain / 'Emscripten.cmake').touch()
+        self.sdk_python = None
         self.script('login-shell', "printf '\\0'; printf '%s\\0' '' '' '' '' \"$PATH\"")
         # Deliberately exclude the real emrun, python3 and browser from PATH.
         self.script('which', 'command -v "$1"')
@@ -50,9 +51,13 @@ class WebHostTests(unittest.TestCase):
         path.chmod(0o755)
 
     def cli(self, *args):
+        env = dict(os.environ)
+        env.pop('EMSDK_PYTHON', None)
+        if self.sdk_python:
+            env['EMSDK_PYTHON'] = str(self.sdk_python)
         return subprocess.run([str(CLI), 'run', '-p', str(self.project), *args],
                               cwd=self.project, capture_output=True, text=True,
-                              env=dict(os.environ, PATH=str(self.commands), TRUSSC_DIR=str(ROOT),
+                              env=dict(env, PATH=str(self.commands), TRUSSC_DIR=str(ROOT),
                                        SERVER_ARGS=str(self.base / 'args'), EMSDK=str(self.base / 'emsdk'),
                                        SHELL=str(self.commands / 'login-shell')), timeout=30, encoding='utf-8')
 
@@ -89,6 +94,50 @@ class WebHostTests(unittest.TestCase):
                         browser = ('localhost' if host in ('0.0.0.0', '::')
                                    else f'[{host}]' if ':' in host else host)
                         self.assertIn(f'Open http://{browser}:8000/sampleApp.html', result.stdout)
+
+    def test_sdk_emrun_and_fallback_use_bundled_python(self):
+        sdk = self.base / 'emsdk'
+        for layout in ('python/bin/python3', 'python/python.exe'):
+            for path_python in (False, True):
+                for emrun in ('script', 'executable', 'absent'):
+                    with self.subTest(layout=layout, path_python=path_python, emrun=emrun):
+                        self.sdk_python = sdk / layout
+                        self.sdk_python.parent.mkdir(parents=True, exist_ok=True)
+                        self.sdk_python.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$SERVER_ARGS"\n'
+                                                   'echo sdk-python > "$SERVER_ARGS.runtime"\n', encoding='utf-8')
+                        self.sdk_python.chmod(0o755)
+                        for alias in ('python3', 'python', 'py'):
+                            if path_python:
+                                self.script(alias, 'echo wrong-python > "$SERVER_ARGS.runtime"; exit 99')
+                            else:
+                                (self.commands / alias).unlink(missing_ok=True)
+                        script = sdk / 'upstream/emscripten/emrun.py'
+                        wrapper = sdk / ('upstream/emscripten/emrun.exe' if layout.endswith('.exe') and emrun == 'script'
+                                         else 'upstream/emscripten/emrun')
+                        script.unlink(missing_ok=True)
+                        (sdk / 'upstream/emscripten/emrun').unlink(missing_ok=True)
+                        (sdk / 'upstream/emscripten/emrun.exe').unlink(missing_ok=True)
+                        if emrun == 'script':
+                            script.write_text('fixture, interpreted by fake SDK Python', encoding='utf-8')
+                        if emrun != 'absent':
+                            # On Linux this stands in for the native Windows .exe.
+                            wrapper.write_text('#!/bin/sh\necho sdk-emrun > "$SERVER_ARGS.runtime"\n'
+                                               'printf "%s\\n" "$@" > "$SERVER_ARGS"\n', encoding='utf-8')
+                            wrapper.chmod(0o755)
+                        result = self.cli('--web')
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        runtime = (self.base / 'args.runtime').read_text(encoding='utf-8').strip()
+                        self.assertEqual(runtime, 'sdk-emrun' if emrun == 'executable' else 'sdk-python')
+                        args = (self.base / 'args').read_text(encoding='utf-8').splitlines()
+                        if emrun == 'script':
+                            self.assertEqual(args, [str(script), '--hostname', '127.0.0.1',
+                                                    str(self.project / 'bin/sampleApp.html')])
+                        elif emrun == 'absent':
+                            self.assertEqual(args, ['-m', 'http.server', '8000', '--bind', '127.0.0.1',
+                                                    '-d', str(self.project / 'bin')])
+                            self.assertIn('Open http://127.0.0.1:8000/sampleApp.html', result.stdout)
+                        else:
+                            self.assertEqual(args, ['--hostname', '127.0.0.1', str(self.project / 'bin/sampleApp.html')])
 
     def test_native_warns_and_still_launches(self):
         for flags in (['--host'], ['--host', '127.0.0.1']):

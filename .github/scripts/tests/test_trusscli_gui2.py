@@ -177,12 +177,20 @@ int main(int argc, char** argv) {
         third.loadRecents();
         std::cout << tc::Json{{"selected", first.recents}, {"loaded", third.recents},
             {"roundtrip", second.recents}, {"appearanceDropped", !second.preferences.contains("appearance")}};
-    } else if (mode == "create") {
+    } else if (mode == "create" || mode == "create-web") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
+        settings.generateWebBuild = mode == "create-web";
         settings.ideType = IdeType::CMakeOnly;
         auto result = projectHub::create(argv[3], settings);
         std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
+    } else if (mode == "update-web") {
+        projectOps::UpdateInput input;
+        input.projectPath = argv[3];
+        input.tcRoot = argv[2];
+        input.flags.web = true;
+        auto result = projectOps::update(input);
+        std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}, {"logs", result.logLines}};
     } else if (mode == "copy" || mode == "copy-skip-list" || mode == "copy-local") {
         projectOps::CopyInput input;
         input.sourcePath = argv[3];
@@ -309,6 +317,26 @@ int main(int argc, char** argv) {
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.call("create")["success"])
         self.assertEqual(self.snapshot(), before)
+
+    @unittest.skipUnless(sys.platform == "linux", "POSIX fake CMake")
+    def test_web_selection_defers_sdk_without_warning(self):
+        commands = self.base / "commands"
+        commands.mkdir()
+        cmake = commands / "cmake"
+        calls = self.base / "cmake-calls"
+        cmake.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "' + str(calls) + '"\nexit 0\n', encoding="utf-8")
+        cmake.chmod(0o755)
+        self.env.update(EMSDK="", PATH=str(commands) + ":/usr/bin:/bin",
+                        TRUSSC_CACHE_DIR=str(self.base / "sdk-cache"))
+        for mode in ("create-web", "update-web"):
+            report = self.call(mode)
+            self.assertTrue(report["success"], report)
+            self.assertNotIn("Emscripten", "\n".join(report.get("logs", [])))
+            self.assertNotIn("--preset web", calls.read_text(encoding="utf-8") if calls.exists() else "")
+            data = json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))
+            self.assertTrue(any(p["name"] == "web" for p in data["configurePresets"]))
+            self.assertFalse((self.project / "build-web").exists())
+            self.assertFalse((self.base / "sdk-cache/emsdk").exists())
 
     def prepare_copy_source(self):
         (self.framework / "core/cmake/trussc_app.cmake").write_text(
@@ -451,6 +479,40 @@ int main(int argc, char** argv) {
         self.assertEqual(selected["local"], "")
         self.assertEqual(selected["root"], str(self.framework))
         self.assertEqual(self.snapshot(), before)
+
+    def test_inspect_intree_root_before_unrelated_gui_fallback(self):
+        for relative in ("examples/graphics/sample", "addons/tcxBundled/example"):
+            self.project = self.framework / relative
+            self.assertTrue(self.call("create")["success"])
+            addon = self.framework / "addons/tcxBundled"
+            addon.mkdir(parents=True, exist_ok=True)
+            (addon / "addon.json").write_text('{}', encoding="utf-8")
+            (self.project / "addons.make").write_text("tcxBundled\n", encoding="utf-8")
+            data = json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))
+            for preset in data["configurePresets"]:
+                self.assertNotIn("TRUSSC_DIR", preset.get("cacheVariables", {}))
+            other = self.base / "other-framework"
+            (other / "core/cmake").mkdir(parents=True, exist_ok=True)
+            (other / "core/cmake/trussc_app.cmake").touch()
+            before = self.snapshot()
+            selected = self.call("inspect", fallback=other)
+            self.assertEqual(selected["root"], str(self.framework))
+            self.assertEqual(selected["addons"], ["tcxBundled"])
+            self.assertEqual(selected["missing"], [])
+            self.assertEqual(selected["diagnostics"], [])
+            self.assertEqual(self.snapshot(), before)
+            # Explicit preset cores still win; an unresolved macro must not
+            # silently select the enclosing tree instead of the Hub fallback.
+            for core in (str(other / "core"),
+                         {"type": "PATH", "value": "${sourceDir}/" + os.path.relpath(other / "core", self.project).replace("\\", "/")},
+                         "$env{TRUSSCLI_FIXTURE_CORE}"):
+                for preset in data["configurePresets"]:
+                    preset.setdefault("cacheVariables", {})["TRUSSC_DIR"] = core
+                (self.project / "CMakePresets.json").write_text(json.dumps(data), encoding="utf-8")
+                before = self.snapshot()
+                selected = self.call("inspect", fallback=other)
+                self.assertEqual(selected["root"], str(other))
+                self.assertEqual(self.snapshot(), before)
 
     def test_inspect_keeps_addon_specs_and_reports_uncached_sources(self):
         self.assertTrue(self.call("create")["success"])

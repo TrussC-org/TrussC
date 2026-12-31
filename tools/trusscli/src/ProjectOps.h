@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BuildOutputFilter.h"
+#include "EmscriptenDownload.h"
 #include "AddonVersions.h"
 #include "ProjectState.h"
 #include "OperationLog.h"
@@ -79,6 +80,7 @@ struct BuildInput {
     int jobs = 0;
     // Empty keeps builds offline; approval runs the ordinary update operation.
     std::function<bool(const std::vector<std::string>&)> confirmFetch;
+    emscriptenSdk::ConfirmDownload confirmSdkDownload; // Optional GUI presentation of SDK consent.
     CancelHandle* cancel = nullptr;
     PhaseCallback phase; // Worker-thread notifications; callers marshal UI state.
     BuildOutputFilter::ProgressCallback progress;

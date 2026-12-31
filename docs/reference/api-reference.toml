@@ -36503,6 +36503,31 @@ details.ko = '''
 '''
 keywords = ["timeout", "blocking", "send"]
 
+["TcpServer::setNoDelay"]
+description.en = "Sets whether small sends go out immediately."
+description.ja = "小さなデータをすぐに送信するかを設定する。"
+description.ko = "작은 데이터를 즉시 전송할지 설정한다."
+details.en = '''
+- `true` sets `TCP_NODELAY`, which disables Nagle's algorithm: the operating system no longer holds small payloads back to merge them with later ones. The default `false` keeps the operating system behavior.
+- Use `true` for small, frequent messages where latency matters, such as game input or live control. It can increase the number of packets, so leave it off for bulk transfers.
+- Applies immediately to every connected client and to later ones, before `onClientConnect`. It covers only what the server sends; each client has its own setting.
+- TCP remains a byte stream: this setting does not preserve message boundaries.
+'''
+details.ja = '''
+- `true` は `TCP_NODELAY` を設定し、Nagle アルゴリズムを無効にします。OS は、小さなデータを後続のデータとまとめるために待たなくなります。既定値の `false` は OS の動作のままです。
+- ゲームの入力やリアルタイム制御など、小さなメッセージを頻繁に送り、遅延が問題になる場合に `true` を使います。パケット数が増えることがあるため、大きなデータの転送では無効のままにしてください。
+- 接続中のすべてのクライアントにすぐに適用し、以後のクライアントには `onClientConnect` の前に適用します。対象はサーバーからの送信だけで、各クライアントには別の設定があります。
+- TCP がバイトストリームであることは変わりません。この設定はメッセージの境界を保持しません。
+'''
+details.ko = '''
+- `true`는 `TCP_NODELAY`를 설정하여 Nagle 알고리즘을 비활성화합니다. 운영체제는 작은 데이터를 이후 데이터와 합치기 위해 기다리지 않습니다. 기본값 `false`는 운영체제의 동작을 유지합니다.
+- 게임 입력이나 실시간 제어처럼 작은 메시지를 자주 보내고 지연이 중요한 경우 `true`를 사용합니다. 패킷 수가 늘어날 수 있으므로 대용량 전송에서는 비활성 상태로 둡니다.
+- 연결된 모든 클라이언트에 즉시 적용하고, 이후 클라이언트에는 `onClientConnect` 전에 적용합니다. 서버가 보내는 데이터만 대상이며, 각 클라이언트에는 별도의 설정이 있습니다.
+- TCP가 바이트 스트림이라는 점은 변하지 않습니다. 이 설정은 메시지 경계를 유지하지 않습니다.
+'''
+keywords = ["TCP_NODELAY", "Nagle", "latency"]
+related = ["TcpClient::setNoDelay", "TcpServer::sendAsync", "TcpServer::broadcastAsync"]
+
 ["TcpServer::setSendAsyncBufferSize"]
 description.en = "Sets the per-client send high-water mark."
 description.ja = "クライアントごとの送信高水位を設定する。"
@@ -70703,6 +70728,31 @@ details.ko = '''
 - 값이 `0`이어도 취소할 수 있습니다. 실패 시 알림은 `TcpClient::onConnect`를 참조하세요.
 '''
 related = ["TcpClient::connect", "TcpClient::connectAsync", "TcpClient::onConnect"]
+
+["TcpClient::setNoDelay"]
+description.en = "Sets whether small sends go out immediately."
+description.ja = "小さなデータをすぐに送信するかを設定する。"
+description.ko = "작은 데이터를 즉시 전송할지 설정한다."
+details.en = '''
+- `true` sets `TCP_NODELAY`, which disables Nagle's algorithm: the operating system no longer holds small payloads back to merge them with later ones. The default `false` keeps the operating system behavior.
+- Use `true` for small, frequent messages where latency matters, such as game input or live control. It can increase the number of packets, so leave it off for bulk transfers.
+- Applies immediately to the current connection and to later ones. It covers only what this client sends; the server has its own setting.
+- TCP remains a byte stream: this setting does not preserve message boundaries.
+'''
+details.ja = '''
+- `true` は `TCP_NODELAY` を設定し、Nagle アルゴリズムを無効にします。OS は、小さなデータを後続のデータとまとめるために待たなくなります。既定値の `false` は OS の動作のままです。
+- ゲームの入力やリアルタイム制御など、小さなメッセージを頻繁に送り、遅延が問題になる場合に `true` を使います。パケット数が増えることがあるため、大きなデータの転送では無効のままにしてください。
+- 現在の接続にはすぐに適用し、以後の接続にも適用します。対象はこのクライアントからの送信だけで、サーバー側には別の設定があります。
+- TCP がバイトストリームであることは変わりません。この設定はメッセージの境界を保持しません。
+'''
+details.ko = '''
+- `true`는 `TCP_NODELAY`를 설정하여 Nagle 알고리즘을 비활성화합니다. 운영체제는 작은 데이터를 이후 데이터와 합치기 위해 기다리지 않습니다. 기본값 `false`는 운영체제의 동작을 유지합니다.
+- 게임 입력이나 실시간 제어처럼 작은 메시지를 자주 보내고 지연이 중요한 경우 `true`를 사용합니다. 패킷 수가 늘어날 수 있으므로 대용량 전송에서는 비활성 상태로 둡니다.
+- 현재 연결에는 즉시 적용하고 이후 연결에도 적용합니다. 이 클라이언트가 보내는 데이터만 대상이며, 서버에는 별도의 설정이 있습니다.
+- TCP가 바이트 스트림이라는 점은 변하지 않습니다. 이 설정은 메시지 경계를 유지하지 않습니다.
+'''
+keywords = ["TCP_NODELAY", "Nagle", "latency"]
+related = ["TcpServer::setNoDelay", "TcpClient::send", "TcpClient::sendAsync"]
 
 ["TcpClient::setSendTimeout"]
 description.en = "Sets the allowed idle time during a send."
