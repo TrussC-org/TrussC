@@ -1,3 +1,11 @@
+// =============================================================================
+// exampleEasyCam - View lit 3D shapes with a mouse-controlled EasyCam created in Lua.
+//
+// Left-drag to rotate, middle-drag to pan, and scroll to zoom.
+// Press C to toggle mouse input, R to reset the camera, F to toggle fullscreen,
+// and H to toggle help.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

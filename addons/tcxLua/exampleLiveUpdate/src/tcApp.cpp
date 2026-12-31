@@ -1,3 +1,11 @@
+// =============================================================================
+// exampleLiveUpdate - Edit a Lua expression while a circle moves using its calculated coordinates.
+//
+// Type numbers and arithmetic symbols to edit the expression; use uppercase X and Y
+// for coordinates and uppercase M for multiplication.
+// Press Backspace to delete or R to reset.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {

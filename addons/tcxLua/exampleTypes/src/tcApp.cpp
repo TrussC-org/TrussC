@@ -1,3 +1,7 @@
+// =============================================================================
+// exampleTypes - Create colors, vectors, and quaternions in Lua and print their values.
+// =============================================================================
+
 #include "tcApp.h"
 
 void tcApp::setup() {
