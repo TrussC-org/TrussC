@@ -86,6 +86,14 @@ constexpr bool annotationListContains(const char* list, const char* token) {
 #define TC_BACKENDS(list, ...) TC_ANNOTATE("tc:backends:" list)
 #endif
 
+// Internal variant: the list records unconditional platforms; Web needs pthreads.
+#if defined(__clang__) && defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+#define TC_PLATFORMS_PTHREADS(list) __attribute__((annotate("tc:platforms:" list))) \
+    TC_WEB_DIAGNOSE(true, "not available on Web without pthreads (works on: " list ")")
+#else
+#define TC_PLATFORMS_PTHREADS(list) TC_ANNOTATE("tc:platforms:" list)
+#endif
+
 // Lua: instantiate + bind this template at the given comma-separated types.
 #define TC_LUA_BIND(types) TC_ANNOTATE("tc:lua_bind:" types)
 

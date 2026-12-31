@@ -51,6 +51,23 @@ class WebApiWarningsTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, 'collector PASS\n')
 
+    def test_pthread_annotation_without_sdk(self):
+        compiler = shutil.which('clang++')
+        if not compiler:
+            self.skipTest('Clang unavailable')
+        for defines, count in [([], 0), (['-D__EMSCRIPTEN__'], 2),
+                               (['-D__EMSCRIPTEN__', '-D__EMSCRIPTEN_PTHREADS__'], 0)]:
+            with self.subTest(defines=defines):
+                result = subprocess.run([compiler, '-std=c++20', '-fsyntax-only',
+                    '-I', str(ROOT / 'core/include'), '-Wpedantic', '-Werror',
+                    '-Wno-error=user-defined-warnings', *defines, str(FIXTURE / 'pthreads.cpp')],
+                    capture_output=True, text=True, encoding='utf-8')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr.count('warning: not available on Web without pthreads '
+                    '(works on: macos, windows, linux)'), count, result.stderr)
+                if not count:
+                    self.assertEqual(result.stderr, '')
+
     @unittest.skipUnless(emxx(), 'Emscripten unavailable (set EMSDK or EMXX)')
     def test_web_call_sites_and_backend(self):
         for backend, expected in [('SOKOL_WGPU', 'backendFunction'), ('SOKOL_GLES3', 'gpuFunction')]:
@@ -106,17 +123,27 @@ class WebApiWarningsTests(unittest.TestCase):
                        if (cache / suffix / 'webgpu/webgpu.h').is_file()), None)
         if webgpu is None:
             self.skipTest('cached emdawn WebGPU headers unavailable; no downloads')
-        result = subprocess.run([emxx(), '-std=c++20', '-fsyntax-only', '-DSOKOL_WGPU',
-            '-I', str(webgpu), '-I', str(ROOT / 'core/include'), '-I', str(generated),
-            '-I', str(ROOT / 'addons/tcxOsc/src'),
-            '-fno-color-diagnostics', str(FIXTURE / 'real_header.cpp')],
-            capture_output=True, text=True, encoding='utf-8')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        warnings = re.findall(r'^(.+?):\d+:\d+: warning: (.*)$', result.stderr, re.M)
-        self.assertEqual(len(warnings), 2, result.stderr)
-        self.assertTrue(all(Path(file).name == 'real_header.cpp' for file, _ in warnings))
-        self.assertIn("attribute on 'getSystemVolume'", result.stderr)
-        self.assertIn("attribute on 'readPixels'", result.stderr)
+        for backend in ('SOKOL_WGPU', 'SOKOL_GLES3'):
+            for pthreads in (False, True):
+                with self.subTest(backend=backend, pthreads=pthreads):
+                    result = subprocess.run([emxx(), '-std=c++20', '-fsyntax-only', '-D' + backend,
+                        '-I', str(webgpu), '-I', str(ROOT / 'core/include'), '-I', str(generated),
+                        '-I', str(ROOT / 'addons/tcxOsc/src'),
+                        *(['-pthread'] if pthreads else []),
+                        '-Werror', '-Wno-error=user-defined-warnings',
+                        '-fno-color-diagnostics', str(FIXTURE / 'real_header.cpp')],
+                        capture_output=True, text=True, encoding='utf-8')
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    warnings = re.findall(r'^(.+?):\d+:\d+: warning: (.*)$', result.stderr, re.M)
+                    self.assertTrue(all(Path(file).name == 'real_header.cpp' for file, _ in warnings))
+                    expected = ['getSystemVolume', 'saveDialogAsync', 'saveDialogAsync']
+                    if backend == 'SOKOL_WGPU':
+                        expected += ['readPixels', 'copyTo', 'save']
+                    if not pthreads:
+                        expected += ['Thread', 'Thread', 'callAfterAsync', 'callEveryAsync', 'cancelAsyncTimer']
+                        self.assertIn('not available on Web without pthreads', result.stderr)
+                    apis = re.findall(r"from 'diagnose_if' attribute on '([^']+)'", result.stderr)
+                    self.assertCountEqual(apis, expected, result.stderr)
 
 
 

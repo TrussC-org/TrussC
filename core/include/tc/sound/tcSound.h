@@ -1767,7 +1767,7 @@ public:
     // user apps portable we fall back to eager load() and log a warning so
     // the developer can branch explicitly with isStreaming() / #ifdef
     // __EMSCRIPTEN__ if they need to know.
-    TC_PLATFORMS("macos, windows, linux, android, ios") LoadResult loadStream(const fs::path& path, int maxPolyphony = 1) {
+    LoadResult loadStream(const fs::path& path, int maxPolyphony = 1) {
         if (!AudioEngine::getInstance().isInitialized()) AudioEngine::getInstance().init();
 #ifdef __EMSCRIPTEN__
         (void)maxPolyphony;

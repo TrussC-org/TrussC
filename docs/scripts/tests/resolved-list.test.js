@@ -14,6 +14,7 @@ const header = path.join(tmp, 'core/include/tc/resolved.h');
 fs.mkdirSync(path.dirname(header), { recursive: true });
 fs.writeFileSync(header, `
 #define TC_BACKENDS(s) [[clang::annotate("tc:backends:" s)]]
+#define TC_PLATFORMS_PTHREADS(s) [[clang::annotate("tc:platforms:" s)]]
 #define TC_PLATFORMS(s, ...) [[clang::annotate("tc:platforms:" s)]]
 namespace trussc {
 struct HasTexture {
@@ -35,6 +36,7 @@ struct TC_PLATFORMS("linux") Fbo : public Mid {
     TC_PLATFORMS("web") Fbo(int count);
     [[deprecated("old ctor")]] Fbo(float count);
     TC_PLATFORMS("web", "fixture hint") TC_BACKENDS("webgl2, opengl") void ownPlatform();
+    TC_PLATFORMS_PTHREADS("linux") void threadedPlatform();
     TC_PLATFORMS("web") int fieldPlatform;
     int ownField;
     void getTexture(int count);
@@ -170,4 +172,8 @@ test('coverage uses entry guards, skips deprecation, and calls const overloads o
     for (const entry of Object.values(data).filter(e => e.kind === 'macro')) {
         assert.ok(!output.includes(entry.name), entry.id);
     }
+});
+
+test('pthread variant retains unconditional platform metadata', () => {
+    assert.deepEqual(data['Fbo::threadedPlatform'].platforms, ['linux']);
 });

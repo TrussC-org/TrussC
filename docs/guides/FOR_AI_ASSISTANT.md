@@ -2888,7 +2888,7 @@ bool isSuperPressed()  // Returns whether either Super, Command, or Windows key 
 FileDialogResult loadDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), bool folderSelection = false) [+1] [macos,windows,linux]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
 void loadDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios,web]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
 FileDialogResult saveDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), const fs::path & defaultName = fs::path()) [+1] [macos,windows,linux]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
-void saveDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios,web]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
+void saveDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
 void saveFileDialogAsync(const std::string & title, const std::string & message, const fs::path & sourcePath, std::function<void (const FileDialogResult &)> callback) [macos,windows,linux,ios,web]  // Saves an existing file through an asynchronous save picker or browser download.
 void setCursor(Cursor cursor)  // Sets the mouse cursor shape.
 void setTouchAsMouse(bool enabled)  // Controls whether touch input also generates mouse events.
@@ -3964,7 +3964,7 @@ void Fbo::allocate(int w, int h, int sampleCount = 1, TextureFormat format = RGB
 void Fbo::begin() [+1]  // Begins rendering into the framebuffer.
 void Fbo::clear()  // Releases the framebuffer resources.
 void Fbo::clearColor(float r, float g, float b, float a)  // Clears the active framebuffer to a solid color.
-bool Fbo::copyTo(Image & image) const  // Copies the framebuffer contents into an Image.
+bool Fbo::copyTo(Image & image) const [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Copies the framebuffer contents into an Image.
 void Fbo::draw(float x, float y) const [+1]  // Draws the Fbo upright using the current color and blend mode.
 void Fbo::drawStencil(float x, float y) const  // Draws ended single-sample Fbo stencil bytes as an opaque gray image for debugging.
 void Fbo::end()  // Finishes framebuffer rendering and returns to the parent target.
@@ -3982,7 +3982,7 @@ bool Fbo::isAllocated() const  // Reports whether framebuffer allocation succeed
 bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
 bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
 bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
-SaveResult Fbo::save(const fs::path & path) const  // Saves framebuffer contents to an image file.
+SaveResult Fbo::save(const fs::path & path) const [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Saves framebuffer contents to an image file.
 FboScope Fbo::scoped() [+1]  // Calls `Fbo::begin()` now and `Fbo::end()` automatically at scope exit, also on an early return.
 void Fbo::setDebugName(const std::string & name)  // Sets the Fbo's inspection name.
 void Fbo::setFilter(TextureFilter filter)  // Sets both filters on every texture the Fbo uses.
@@ -5338,7 +5338,7 @@ bool Sound::isPlaying() const  // Report whether the current voice is playing.
 bool Sound::isStreaming() const  // Report whether the assigned source uses streaming.
 LoadResult Sound::load(const fs::path & path)  // Load an audio file into memory.
 void Sound::loadFromBuffer(const SoundBuffer & buf) [+1]  // Assign a prepared PCM buffer as the sound source.
-LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1) [macos,windows,linux,android,ios]  // Prepare an audio file for streaming playback.
+LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1)  // Prepare an audio file for streaming playback.
 void Sound::loadTestTone(float frequency = 440.0, float duration = 1.0)  // Generate a sine-wave test tone as the sound source.
 void Sound::pause()  // Pause the current voice.
 bool Sound::play()  // Start playback.

@@ -439,7 +439,7 @@ public:
     TC_PLATFORMS("macos, windows, linux, ios, android, web") TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool readStencil(Pixels& pixels) const;
 
     // Copy to Image
-    bool copyTo(Image& image) const {
+    TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") bool copyTo(Image& image) const {
         if (!allocated_) return false;
 
         image.allocate(target_.width, target_.height, 4);
@@ -526,7 +526,7 @@ public:
     }
 
     // save() override - Save FBO contents to file
-    SaveResult save(const fs::path& path) const override {
+    TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2") SaveResult save(const fs::path& path) const override {
         Image img;
         if (copyTo(img)) {
             return img.save(path);

@@ -236,13 +236,13 @@ function annotationsOf(node, file) {
         // each with its own AnnotateAttr on that line. Read every macro on the macro
         // line itself; only when it has none, fall back to the first one in the
         // two-line window.
-        const RX = /\bTC_(PLATFORMS|BACKENDS|LUA_BIND|LUA_SKIP)\b(?:\(\s*"([^"]*)")?/g;
+        const RX = /\bTC_(PLATFORMS|PLATFORMS_PTHREADS|BACKENDS|LUA_BIND|LUA_SKIP)\b(?:\(\s*"([^"]*)")?/g;
         let ms = [...(lines[ln - 1] || '').matchAll(RX)];
         if (!ms.length) { const m1 = text.match(new RegExp(RX.source)); if (m1) ms = [m1]; }
         let m;
         if (ms.length) {
             for (const mm of ms) {
-                if (mm[1] === 'PLATFORMS') out.platforms = _csv(mm[2] || '');
+                if (mm[1] === 'PLATFORMS' || mm[1] === 'PLATFORMS_PTHREADS') out.platforms = _csv(mm[2] || '');
                 else if (mm[1] === 'BACKENDS') out.backends = _csv(mm[2] || '');
                 else if (mm[1] === 'LUA_BIND') out.lua_bind = _csv(mm[2] || '');
                 else if (mm[1] === 'LUA_SKIP') out.lua_skip = true;

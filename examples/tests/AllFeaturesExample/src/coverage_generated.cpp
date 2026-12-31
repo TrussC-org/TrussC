@@ -822,7 +822,7 @@ static void cover_window_input() {
     (void)saveDialog(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>());
     (void)saveDialog(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<const std::vector<std::string>>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_WEB)
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<std::function<void (const FileDialogResult &)>>());
     (void)saveDialogAsync(af::val<const std::string>(), af::val<const std::string>(), af::val<const fs::path>(), af::val<const fs::path>(), af::val<const std::vector<std::string>>(), af::val<std::function<void (const FileDialogResult &)>>());
 #endif
@@ -1771,7 +1771,9 @@ struct Cover_Fbo : af::Scope<Fbo> {
         (void)af::val<Fbo>().begin(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<Fbo>().clear();
         (void)af::val<Fbo>().clearColor(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+#if defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN)
         (void)af::val<const Fbo>().copyTo(af::val<Image>());
+#endif
         (void)af::val<const Fbo>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const Fbo>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<const Fbo>().drawStencil(af::val<float>(), af::val<float>());
@@ -1805,7 +1807,9 @@ struct Cover_Fbo : af::Scope<Fbo> {
 #if (defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID) || defined(AF_WEB)) && (defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         (void)af::val<const Fbo>().readStencil(af::val<Pixels>());
 #endif
+#if defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN)
         (void)af::val<const Fbo>().save(af::val<const fs::path>());
+#endif
         (void)af::val<Fbo>().scoped();
         (void)af::val<Fbo>().scoped(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<Fbo>().setDebugName(af::val<const std::string>());
@@ -4489,9 +4493,7 @@ struct Cover_Sound : af::Scope<Sound> {
         (void)af::val<Sound>().load(af::val<const fs::path>());
         (void)af::val<Sound>().loadFromBuffer(af::val<const SoundBuffer>());
         (void)af::val<Sound>().loadFromBuffer(af::val<std::shared_ptr<SoundBuffer>>());
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
         (void)af::val<Sound>().loadStream(af::val<const fs::path>(), af::val<int>());
-#endif
         (void)af::val<Sound>().loadTestTone(af::val<float>(), af::val<float>());
         (void)af::val<Sound>().pause();
         (void)af::val<Sound>().play();

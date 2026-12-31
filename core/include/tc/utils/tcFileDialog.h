@@ -72,7 +72,7 @@ TC_PLATFORMS("macos, windows, linux") FileDialogResult saveDialog(const std::str
                             const fs::path& defaultPath = {},
                             const fs::path& defaultName = {});
 
-TC_PLATFORMS("macos, windows, linux, ios, web") void saveDialogAsync(const std::string& title,
+TC_PLATFORMS("macos, windows, linux, ios") void saveDialogAsync(const std::string& title,
                      const std::string& message,
                      const fs::path& defaultPath,
                      const fs::path& defaultName,
@@ -104,7 +104,7 @@ TC_PLATFORMS("macos, windows, linux") FileDialogResult saveDialog(
     const fs::path& defaultPath, const fs::path& defaultName,
     const std::vector<std::string>& extensions);
 
-TC_PLATFORMS("macos, windows, linux, ios, web") void saveDialogAsync(const std::string& title, const std::string& message,
+TC_PLATFORMS("macos, windows, linux, ios") void saveDialogAsync(const std::string& title, const std::string& message,
     const fs::path& defaultPath, const fs::path& defaultName,
     const std::vector<std::string>& extensions,
     std::function<void(const FileDialogResult&)> callback);

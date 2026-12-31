@@ -69,8 +69,10 @@ class WebBuildSummaryTests(unittest.TestCase):
             cmake = fake_bin / 'cmake'
             cmake.write_text(f'#!{sys.executable}\nimport sys\n' +
                 'if "--build" in sys.argv:\n' +
-                ' sys.stderr.write(open(' + repr(str(transcript)) + ', encoding="utf-8").read())\n', encoding='utf-8')
+                ' sys.stderr.write(open(' + repr(str(transcript)) + ', encoding="utf-8").read())\n' +
+                ' sys.exit(int(open(' + repr(str(project / 'exit-code')) + ').read()))\n', encoding='utf-8')
             cmake.chmod(0o755)
+            (project / 'exit-code').write_text('0', encoding='utf-8')
             # Hide installed SDKs on PATH/in EMSDK and isolate the shared cache,
             # so this test exercises the same offline fixture on every host.
             cache = project / 'cache'
@@ -92,6 +94,29 @@ class WebBuildSummaryTests(unittest.TestCase):
                     self.assertIn('src/helper.h:3:27: desktopFunction:', summary)
                 else:
                     self.assertNotIn('Web API warnings', output)
+            # Warning option labels can be hidden without hiding the summary.
+            transcript.write_text(compiler_transcript(source).replace(
+                ' [-Wuser-defined-warnings]', ''), encoding='utf-8')
+            result = subprocess.run(command + ['--web'], env=env, stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, encoding='utf-8')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('Web API warnings (9):', result.stdout)
+            # Malformed compiler output must never replace the child exit code.
+            for diagnostic in (
+                str(source / ('x' * 300)) + ':1:1',
+                str(source / 'main.cpp') + ':999999999999999999999999:1',
+            ):
+                for code in (0, 7):
+                    with self.subTest(diagnostic=diagnostic, code=code):
+                        (project / 'exit-code').write_text(str(code), encoding='utf-8')
+                        transcript.write_text('x' * 100000 + '\n' + diagnostic +
+                            ': warning: not available on Web (works on: linux) [-Wuser-defined-warnings]\n',
+                            encoding='utf-8')
+                        result = subprocess.run(command + ['--web'], env=env,
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8')
+                        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                        self.assertNotIn('Web API warnings', result.stdout)
+            (project / 'exit-code').write_text('0', encoding='utf-8')
             transcript.write_text('', encoding='utf-8')
             result = subprocess.run(command + ['--web'], env=env,
                                     stdin=subprocess.DEVNULL,
