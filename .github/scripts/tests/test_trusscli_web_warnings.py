@@ -35,8 +35,9 @@ def compiler_transcript(source):
     return ''.join(diagnostics)
 
 
-@unittest.skipUnless(CLI.is_file() and os.access(CLI, os.X_OK) and os.name == 'posix',
-                     'requires a built CLI (set TRUSSCLI) and POSIX fake cmake')
+@unittest.skipUnless(CLI.is_file() and os.access(CLI, os.X_OK) and os.name == 'posix'
+                     and shutil.which('git'),
+                     'requires a built CLI (set TRUSSCLI), Git and POSIX fake cmake')
 class WebBuildSummaryTests(unittest.TestCase):
     def test_web_summary_keeps_compiler_lines_and_native_has_no_summary(self):
         with tempfile.TemporaryDirectory(prefix='web-summary-') as temp:
@@ -49,27 +50,40 @@ class WebBuildSummaryTests(unittest.TestCase):
             transcript.write_text(compiler_transcript(source) * 2, encoding='utf-8')
             (project / 'CMakeLists.txt').write_text('# offline fixture\n', encoding='utf-8')
             (project / 'addons.make').write_text('', encoding='utf-8')
+            # Fake CMake needs a matching toolchain fixture. Otherwise the CLI
+            # tries to acquire an SDK before it can reach the scripted output.
+            toolchain = project / 'Emscripten.cmake'
+            toolchain.write_text('# offline toolchain for fake CMake\n', encoding='utf-8')
             native = 'macos' if sys.platform == 'darwin' else 'linux'
+            configure_presets = [
+                {'name': preset, 'generator': 'Unix Makefiles', 'binaryDir': '${sourceDir}/build-' + preset}
+                for preset in ('web', native)]
+            configure_presets[0]['toolchainFile'] = str(toolchain)
             (project / 'CMakePresets.json').write_text(json.dumps({
-                'version': 3, 'configurePresets': [
-                    {'name': preset, 'generator': 'Unix Makefiles', 'binaryDir': '${sourceDir}/build-' + preset}
-                    for preset in ('web', native)],
+                'version': 3, 'configurePresets': configure_presets,
                 'buildPresets': [{'name': preset, 'configurePreset': preset} for preset in ('web', native)]
             }), encoding='utf-8')
             fake_bin = project / 'fake-bin'
             fake_bin.mkdir()
+            (fake_bin / 'git').symlink_to(shutil.which('git'))
             cmake = fake_bin / 'cmake'
             cmake.write_text(f'#!{sys.executable}\nimport sys\n' +
                 'if "--build" in sys.argv:\n' +
                 ' sys.stderr.write(open(' + repr(str(transcript)) + ', encoding="utf-8").read())\n', encoding='utf-8')
             cmake.chmod(0o755)
-            env = dict(os.environ, PATH=str(fake_bin) + os.pathsep + os.environ['PATH'])
+            # Hide installed SDKs on PATH/in EMSDK and isolate the shared cache,
+            # so this test exercises the same offline fixture on every host.
+            cache = project / 'cache'
+            env = dict(os.environ, PATH=str(fake_bin), TRUSSC_CACHE_DIR=str(cache))
+            env.pop('EMSDK', None)
             command = [str(CLI), 'build', '-p', str(project), '--tc-root', str(ROOT)]
             for target in ('web', native):
                 result = subprocess.run(command + (['--web'] if target == 'web' else []),
-                                        env=env, capture_output=True, text=True, encoding='utf-8')
+                                        env=env, stdin=subprocess.DEVNULL,
+                                        capture_output=True, text=True, encoding='utf-8')
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 output = result.stdout + result.stderr
+                self.assertNotIn('Not in cache:', output)
                 self.assertIn('warning: not available on Web', output)
                 if target == 'web':
                     self.assertEqual(output.count('Web API warnings (9):'), 1, output)
@@ -80,9 +94,11 @@ class WebBuildSummaryTests(unittest.TestCase):
                     self.assertNotIn('Web API warnings', output)
             transcript.write_text('', encoding='utf-8')
             result = subprocess.run(command + ['--web'], env=env,
+                                    stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, encoding='utf-8')
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn('Web API warnings', result.stdout + result.stderr)
+            self.assertFalse(cache.exists(), 'summary fixture must not acquire an SDK')
 
 
 if __name__ == '__main__':
