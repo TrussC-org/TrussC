@@ -3763,6 +3763,7 @@ public:
                 }
             }
             if (sdkCancelled) log(text("sdk.canceled"));
+            else if (result.stopped) log(std::string(text("monitor.stopped")) + ".");
             else if (buildClosing.empty()) log(std::string(text("monitor.exit_code")) + std::to_string(result.exitCode));
             if (!inlineOperation) failureMessage = result.failureReason;
             bool buildFailed = false;

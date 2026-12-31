@@ -5,6 +5,7 @@
 #include "ProjectName.h"
 #include "ProjectGenerator.h"
 #include "EmscriptenSdk.h"
+#include "WebToolchain.h"
 #include "PresetRoot.h"
 #include <deque>
 #include <functional>
@@ -322,8 +323,7 @@ static void runWeb(const RunInput& input, const string& project, const string& n
     const auto html = (fs::path(project) / "bin" / (name + ".html")).string();
     if (!fs::exists(html)) throw runtime_error("built HTML not found at " + html);
     emit("Launching web server for " + html + " ...\n", MessageKind::Output);
-    const auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
-        readPresetState(project).webToolchainFile, "");
+    const auto detected = selectedWebToolchain(project);
     const auto webEnvironment = emscriptenSdk::environment(detected);
     const auto runtime = webEnvironment.find("EMSDK_PYTHON");
     const string python = runtime == webEnvironment.end() ? "python3" : runtime->second;

@@ -292,6 +292,14 @@ else:
         self.assertEqual(before.tobytes(), installed.tobytes())
         self.fixture.finish(self.fixture.child('remove'))
         self.fixture.requests.clear()
+        # A previously configured SDK has been removed from the cache.
+        build = self.project / 'build-web'
+        build.mkdir(exist_ok=True)
+        (build / 'CMakeCache.txt').write_text('CMAKE_TOOLCHAIN_FILE:FILEPATH=' +
+            str(self.fixture.destination / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake') +
+            '\nCMAKE_CXX_COMPILER:FILEPATH=/removed/em++\n', encoding='utf-8')
+        stale = build / 'stale-compiler-marker'
+        stale.touch()
         self.click(95, 246)  # RUN Web
         image = self.shot('download-dialog')
         self.assert_waiting_bar_width(image)
@@ -371,6 +379,10 @@ else:
         self.unpack_release.touch()
         self.wait_for(lambda: 'fixture-serving' in self.transcript())
         self.shot('build-continued')
+        self.assertFalse(stale.exists())
+        self.click(60, 102)
+        self.wait_for(lambda: 'Stopped.' in self.transcript())
+        self.assertNotIn('Exit code:', self.transcript())
         self.assertTrue(self.valid_sdk())
         calls = [json.loads(line) for line in (self.base / 'build-calls').read_text(encoding='utf-8').splitlines()]
         self.assertTrue(any('--build' in call for call in calls), calls)

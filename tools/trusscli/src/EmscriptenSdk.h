@@ -185,9 +185,9 @@ inline std::string runtimePython(const fs::path& sdk) {
     if (result.empty()) throw std::runtime_error("Emscripten requires python3 on Linux; install Python 3 before downloading the SDK");
     return result;
 #elif defined(_WIN32)
-    return (sdk / "python/python.exe").string();
+    return (sdk / "python" / "python.exe").generic_string();
 #else
-    return (sdk / "python/bin/python3").string();
+    return (sdk / "python" / "bin" / "python3").generic_string();
 #endif
 }
 inline void worker(const std::string& command, const std::string& value,
@@ -315,17 +315,30 @@ inline void acquire(const std::function<bool(const std::vector<std::string>&)>& 
     if (!complete(sdk, version())) throw std::runtime_error("Emscripten cache is incomplete; delete the folder and retry");
 }
 inline std::map<std::string, std::string> environment(const std::string& detected) {
-    const auto sdk = cachePath(version());
-    if (!complete(sdk, version()) || toolchain(sdk) != fs::path(detected)) {
-        // An activated user SDK supplies its own runtime too.
+    // The toolchain identifies the SDK that will actually compile, including
+    // saved installations outside the current cache root.
+    const auto emscripten = fs::path(detected).parent_path().parent_path().parent_path().parent_path();
+    const auto sdk = emscripten.parent_path().parent_path();
+    std::map<std::string, std::string> result;
+    auto existing = [&](const char* key, const fs::path& path) {
+        std::error_code ec;
+        if (fs::is_regular_file(path, ec)) result[key] = path.generic_string();
+    };
+    existing("EM_CONFIG", sdk / ".emscripten");
+    existing("EMSDK_PYTHON", sdk / "python" / "python.exe");
+    if (!result.count("EMSDK_PYTHON")) existing("EMSDK_PYTHON", sdk / "python" / "bin" / "python3");
+    if (!result.count("EMSDK_PYTHON")) {
         const char* python = std::getenv("EMSDK_PYTHON");
-        return python && *python ? std::map<std::string, std::string>{{"EMSDK_PYTHON", python}}
-                                 : std::map<std::string, std::string>{};
+        if (python && *python) result["EMSDK_PYTHON"] = fs::path(python).generic_string();
+        else if (complete(sdk, version())) result["EMSDK_PYTHON"] = runtimePython(sdk);
     }
-    std::map<std::string, std::string> result{
-        {"EM_CONFIG", (sdk / ".emscripten").string()}, {"EMSDK_PYTHON", runtimePython(sdk)}};
+    existing("EM_NODE_JS", sdk / "node" / "bin" / "node");
+    existing("EM_NODE_JS", sdk / "node" / "bin" / "node.exe");
+    existing("EM_NODE_JS", sdk / "node" / "node.exe");
+    if (fs::is_directory(sdk / "upstream/bin")) result["EM_LLVM_ROOT"] = (sdk / "upstream/bin").generic_string();
+    if (fs::is_directory(sdk / "upstream")) result["EM_BINARYEN_ROOT"] = (sdk / "upstream").generic_string();
 #ifdef __APPLE__
-    result["SSL_CERT_FILE"] = (sdk / "python/lib/python3.13/site-packages/certifi/cacert.pem").string();
+    existing("SSL_CERT_FILE", sdk / "python/lib/python3.13/site-packages/certifi/cacert.pem");
 #endif
     return result;
 }

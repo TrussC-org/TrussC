@@ -745,6 +745,22 @@ class IntegrationTests(unittest.TestCase):
         self.env['EMSDK'] = str(self.base / 'stale')
         self.assertEqual(self.run_driver(), str(path_toolchain))
 
+    def test_other_sdk_environment_uses_its_bundled_runtime(self):
+        sdk = self.base / 'previous-cache/emsdk/6.0.2'
+        toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        for path in (toolchain, sdk / '.emscripten', sdk / 'python/python.exe',
+                     sdk / 'node/bin/node', sdk / 'upstream/bin/clang'):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        self.env['EMSDK'] = str(sdk)
+        self.env['EMSDK_PYTHON'] = '/wrong/python'
+        env = json.loads(self.run_driver('environment'))
+        self.assertEqual(env['EMSDK_PYTHON'], str(sdk / 'python/python.exe'))
+        self.assertEqual(env['EM_CONFIG'], str(sdk / '.emscripten'))
+        self.assertEqual(env['EM_NODE_JS'], str(sdk / 'node/bin/node'))
+        self.assertEqual(env['EM_LLVM_ROOT'], str(sdk / 'upstream/bin'))
+        self.assertEqual(env['EM_BINARYEN_ROOT'], str(sdk / 'upstream'))
+
     def test_cache_removal_does_not_need_python(self):
         cached = self.sdk()
         downloads = self.cache / '.emsdk-archives'

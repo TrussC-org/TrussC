@@ -1,4 +1,5 @@
 #include "EmscriptenSdk.h"
+#include "WebToolchain.h"
 #include "ProjectOps.h"
 #include "PresetRoot.h"
 #include "BuildSetup.h"
@@ -154,8 +155,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     processOptions.cancel = input.cancel;
     processOptions.hideConsole = true; // These children are CMake console tools.
     auto prepareWebToolchain = [&](const string& projectPath) {
-        auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
-                                            readPresetState(projectPath).webToolchainFile, "");
+        auto detected = selectedWebToolchain(projectPath);
         if (detected.empty()) {
             emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun, input.confirmSdkDownload);
             detected = ProjectGenerator::detectEmscriptenToolchain();
@@ -164,7 +164,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         }
         if (!input.dryRun) {
             processOptions.environment = emscriptenSdk::environment(detected);
-            if (detected == emscriptenSdk::cachedToolchain())
+            if (fs::path(detected) == fs::path(emscriptenSdk::cachedToolchain()))
                 trusscVersion::markCachedUsed(emscriptenSdk::cachePath(emscriptenSdk::version()));
         }
         return detected;
@@ -487,13 +487,21 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     if (targetPreset == "web") {
         // Resolve/acquire only for the configure/build, after validation and
         // metadata bootstrap. A saved user toolchain is usable without EMSDK.
+        const auto previous = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE");
+        error_code toolchainEc;
+        const bool missingToolchain = !previous.empty() && !fs::is_regular_file(previous, toolchainEc);
         const auto detected = prepareWebToolchain(projectPath);
         cfg.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
         emscriptenSdk::configurePython(cfg, processOptions.environment);
         const auto python = processOptions.environment.find("EMSDK_PYTHON");
         if (python != processOptions.environment.end())
             needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE") != python->second;
-        needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE") != detected;
+        const bool changedToolchain = fs::path(previous) != fs::path(detected);
+        needConfigure |= missingToolchain || changedToolchain;
+        // CMake retains compiler paths when changing toolchains in an existing
+        // cache. Start clean so a removed/moved SDK cannot compile again.
+        if (!dryRun && !previous.empty() && (missingToolchain || changedToolchain))
+            removeBuildDirectory(buildFolder);
     }
     const string addonPathsJson = Json(resolvedAddonPaths).dump();
     const string cachedAddonPaths = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_ADDON_PATHS");

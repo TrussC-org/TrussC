@@ -108,6 +108,36 @@ class WebSdkTests(output.OutputFixture):
                 self.env.pop('EMSDK', None)
                 (self.base / 'fake-bin/emcc').unlink(missing_ok=True)
 
+    def test_deleted_recorded_toolchain_prompts_then_reconfigures(self):
+        stale = self.base / 'removed/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        build = self.project / 'build-web'
+        build.mkdir()
+        cache = build / 'CMakeCache.txt'
+        cache.write_text('CMAKE_TOOLCHAIN_FILE:FILEPATH=' + str(stale) +
+                         '\nCMAKE_CXX_COMPILER:FILEPATH=/removed/em++\n', encoding='utf-8')
+        (build / 'stale-compiler-marker').touch()
+        result = self.cli('build', '--web', cwd=self.project)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('download was not approved', result.stderr)
+        self.assertTrue((build / 'stale-compiler-marker').exists())
+        # Supply the result of normal SDK detection without downloading bytes.
+        sdk = self.base / 'replacement'
+        toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        toolchain.parent.mkdir(parents=True)
+        toolchain.write_text('file(WRITE "${CMAKE_BINARY_DIR}/selected-sdk" "replacement")\n', encoding='utf-8')
+        self.env['EMSDK'] = str(sdk)
+        fake = self.base / 'fake-bin/cmake'
+        fake.unlink()
+        fake.symlink_to(shutil.which('cmake'))
+        (self.project / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.20)\nproject(probe NONE)\n# TRUSSC_DIR\n', encoding='utf-8')
+        result = self.cli('build', '--web', cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((build / 'selected-sdk').read_text(encoding='utf-8'), 'replacement')
+        self.assertIn(str(toolchain), cache.read_text(encoding='utf-8'))
+        self.assertNotIn('/removed/em++', cache.read_text(encoding='utf-8'))
+        self.assertFalse((build / 'stale-compiler-marker').exists())
+
     def test_sdk_python_configures_and_packages_without_path_python(self):
         # Execute real FindPython3 and the real data-packaging custom command.
         # POSIX scripts model both shipped layouts without executing foreign code.
@@ -141,7 +171,13 @@ class WebSdkTests(output.OutputFixture):
                     fake_cmake = self.base / 'fake-bin/cmake'
                     fake_cmake.unlink()
                     fake_cmake.symlink_to(cmake)
-                    self.env.update(PATH=str(fake_cmake.parent), EMSDK=str(sdk), EMSDK_PYTHON=str(python))
+                    self.env.update(PATH=str(fake_cmake.parent))
+                    self.env.pop('EMSDK_PYTHON', None)
+                    other = self.base / 'currently-detected/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+                    other.parent.mkdir(parents=True, exist_ok=True)
+                    other.touch()
+                    self.env['EMSDK'] = str(other.parents[5])
+                    self.env['EMSDK_PYTHON'] = str(trap)
                     packager = sdk / 'upstream/emscripten/tools/file_packager.py'
                     packager.parent.mkdir()
                     packager.write_text('import pathlib, sys\npathlib.Path(sys.argv[1]).write_text("data")\nprint("// loader")\n', encoding='utf-8')
@@ -159,6 +195,7 @@ class WebSdkTests(output.OutputFixture):
                     presets = json.loads((self.project / 'CMakePresets.json').read_text(encoding='utf-8'))
                     web = next(p for p in presets['configurePresets'] if p['name'] == 'web')
                     web['generator'] = 'Unix Makefiles'
+                    web['toolchainFile'] = str(toolchain)
                     web.setdefault('cacheVariables', {})['CMAKE_MAKE_PROGRAM'] = make
                     (self.project / 'CMakePresets.json').write_text(json.dumps(presets), encoding='utf-8')
                     shutil.rmtree(self.project / 'build-web', ignore_errors=True)
@@ -168,8 +205,16 @@ class WebSdkTests(output.OutputFixture):
                     self.assertIn('Python3_EXECUTABLE:UNINITIALIZED=' + str(python), cache)
                     self.assertIn(str(packager), record.read_text(encoding='utf-8'))
                     self.assertFalse((sdk / 'wrong-python').exists())
+                    # The configured cache remains authoritative even if the
+                    # saved preset and current detection both point elsewhere.
+                    web['toolchainFile'] = str(other)
+                    (self.project / 'CMakePresets.json').write_text(json.dumps(presets), encoding='utf-8')
+                    result = self.cli('build', '--web', cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(str(toolchain), (self.project / 'build-web/CMakeCache.txt').read_text(encoding='utf-8'))
+                    self.assertFalse((sdk / 'wrong-python').exists())
                     # Direct CMake must override a stale explicit Python cache too.
-                    env = dict(self.env)
+                    env = dict(self.env, EMSDK_PYTHON=str(python))
                     direct = subprocess.run([cmake, '-S', str(self.project), '-B', str(sdk / 'direct'),
                                              '-G', 'Unix Makefiles', '-DCMAKE_MAKE_PROGRAM=' + make,
                                              '-DPython3_EXECUTABLE=' + str(trap)], env=env,
