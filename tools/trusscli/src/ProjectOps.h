@@ -5,6 +5,7 @@
 #include "ProjectState.h"
 #include "OperationLog.h"
 #include "ProcessCapture.h"
+#include "WebBuildWarnings.h"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -137,6 +138,7 @@ struct Result {
     // failureReason. The CLI keeps its existing two-message presentation.
     std::string failureSummary;
     std::vector<std::string> warnings;
+    std::vector<WebBuildWarning> webWarnings; // App call sites only; compiler warnings remain in the log.
     std::vector<std::string> logLines;
 };
 

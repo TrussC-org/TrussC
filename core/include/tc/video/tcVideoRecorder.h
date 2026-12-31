@@ -1,4 +1,11 @@
 #pragma once
+
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 #include "tc/utils/tcAnnotations.h"
 #include "tcRecorderFrame.h"
 
@@ -124,7 +131,7 @@ struct VideoRecordSettings {
 // ---------------------------------------------------------------------------
 // VideoWriter - low-level encoder you feed frames to.
 // ---------------------------------------------------------------------------
-class TC_PLATFORMS("macos,windows,linux,android,ios") VideoWriter {
+class TC_PLATFORMS("macos, windows, linux, android, ios") VideoWriter {
     friend class ScreenRecorder;
     friend struct internal::RecorderFrameTestAccess;
     // Each operation snapshots its diagnostics while accessing the encoder.
@@ -138,7 +145,7 @@ class TC_PLATFORMS("macos,windows,linux,android,ios") VideoWriter {
         }
     };
 public:
-    VideoWriter() = default;
+    TC_PLATFORMS("macos, windows, linux, android, ios") VideoWriter() = default;
     ~VideoWriter() { close(); }
     VideoWriter(const VideoWriter&) = delete;
     VideoWriter& operator=(const VideoWriter&) = delete;
@@ -629,7 +636,7 @@ struct ScreenRecorderPacer {
 // ScreenRecorder - live capture of the window (or an Fbo) at wall-clock speed.
 // ---------------------------------------------------------------------------
 namespace internal { struct ScreenRecorderTestAccess; struct ScreenRecorderWindowAccess; }
-class TC_PLATFORMS("macos,windows,linux,android,ios") ScreenRecorder {
+class TC_PLATFORMS("macos, windows, linux, android, ios") ScreenRecorder {
     friend struct internal::ScreenRecorderTestAccess;
     friend struct internal::ScreenRecorderWindowAccess;
     struct State : std::enable_shared_from_this<State> {
@@ -942,7 +949,7 @@ class TC_PLATFORMS("macos,windows,linux,android,ios") ScreenRecorder {
     };
 
 public:
-    ScreenRecorder() = default;
+    TC_PLATFORMS("macos, windows, linux, android, ios") ScreenRecorder() = default;
     ~ScreenRecorder() { stop(); }
     ScreenRecorder(const ScreenRecorder&) = delete;
     ScreenRecorder& operator=(const ScreenRecorder&) = delete;
@@ -1016,7 +1023,7 @@ namespace internal {
 
 // Start recording the whole window to a video file. `path` is required;
 // relative paths resolve via getDataPath(). Auto-finalizes on app exit.
-TC_PLATFORMS("macos,windows,linux,android,ios") inline SaveResult startRecording(const fs::path& path,
+TC_PLATFORMS("macos, windows, linux, android, ios") inline SaveResult startRecording(const fs::path& path,
                            const VideoRecordSettings& settings = {}) {
     return internal::globalScreenRecorder().start(path, settings);
 }
@@ -1024,7 +1031,7 @@ TC_PLATFORMS("macos,windows,linux,android,ios") inline SaveResult startRecording
 // Fixed-duration convenience: record the whole window for `durationSec` seconds,
 // then auto-stop and finalize at exactly that length. (durationSec <= 0 behaves
 // like the unlimited overload above — record until stopRecording().)
-TC_PLATFORMS("macos,windows,linux,android,ios") inline SaveResult startRecording(const fs::path& path,
+TC_PLATFORMS("macos, windows, linux, android, ios") inline SaveResult startRecording(const fs::path& path,
                            float durationSec) {
     return internal::globalScreenRecorder().start(path, durationSec);
 }
@@ -1032,14 +1039,14 @@ TC_PLATFORMS("macos,windows,linux,android,ios") inline SaveResult startRecording
 // Record an offscreen Fbo instead of the window (clean, GUI-free output).
 // The Fbo must stay alive while recording — if it is destroyed mid-recording,
 // the recording stops and finalizes automatically.
-TC_PLATFORMS("macos,windows,linux,android,ios") inline SaveResult startRecording(const Fbo& fbo,
+TC_PLATFORMS("macos, windows, linux, android, ios") inline SaveResult startRecording(const Fbo& fbo,
                            const fs::path& path,
                            const VideoRecordSettings& settings = {}) {
     return internal::globalScreenRecorder().start(fbo, path, settings);
 }
 
 // Fixed-duration Fbo recording (see above).
-TC_PLATFORMS("macos,windows,linux,android,ios") inline SaveResult startRecording(const Fbo& fbo,
+TC_PLATFORMS("macos, windows, linux, android, ios") inline SaveResult startRecording(const Fbo& fbo,
                            const fs::path& path,
                            float durationSec) {
     return internal::globalScreenRecorder().start(fbo, path, durationSec);
@@ -1051,3 +1058,7 @@ inline int  recordingFrameCount() { return internal::globalScreenRecorder().getF
 inline fs::path recordingPath() { return internal::globalScreenRecorder().getPath(); }
 
 } // namespace trussc
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

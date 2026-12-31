@@ -3979,9 +3979,9 @@ sg_view Fbo::getTextureView() const  // Returns the color sampling view; support
 int Fbo::getWidth() const  // Returns the framebuffer width.
 bool Fbo::isActive() const  // Reports whether the framebuffer has an active rendering scope.
 bool Fbo::isAllocated() const  // Reports whether framebuffer allocation succeeded.
-bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
-bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
-bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
+bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
+bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
+bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
 SaveResult Fbo::save(const fs::path & path) const  // Saves framebuffer contents to an image file.
 FboScope Fbo::scoped() [+1]  // Calls `Fbo::begin()` now and `Fbo::end()` automatically at scope exit, also on an early return.
 void Fbo::setDebugName(const std::string & name)  // Sets the Fbo's inspection name.
@@ -5936,12 +5936,12 @@ bool VideoPlayerBase::canUseFrameApis() const  // Check whether frame-based oper
 void VideoPlayerBase::clearPlaybackError()  // Clear pending and delivered playback errors.
 void VideoPlayerBase::close()  // Closes the video and releases its resources.
 bool VideoPlayerBase::dispatchPlaybackError(const char * logModule = "VideoPlayer")  // Deliver a queued playback error.
-std::vector<uint8_t> VideoPlayerBase::extractAudioData() const  // Return audio bytes in their original format.
+std::vector<uint8_t> VideoPlayerBase::extractAudioData() const [macos,windows,linux,ios]  // Return audio bytes in their original format.
 void VideoPlayerBase::firstFrame()  // Seeks to the first video frame.
-int VideoPlayerBase::getAudioChannels() const  // Return the audio channel count.
-uint32_t VideoPlayerBase::getAudioCodec() const  // Return the audio codec identifier.
+int VideoPlayerBase::getAudioChannels() const [macos,windows,linux,ios]  // Return the audio channel count.
+uint32_t VideoPlayerBase::getAudioCodec() const [macos,windows,linux,ios]  // Return the audio codec identifier.
 std::vector<uint8_t> VideoPlayerBase::getAudioData() const ⚠️deprecated  // Deprecated: use extractAudioData().
-int VideoPlayerBase::getAudioSampleRate() const  // Return the audio sample rate.
+int VideoPlayerBase::getAudioSampleRate() const [macos,windows,linux,ios]  // Return the audio sample rate.
 int VideoPlayerBase::getCurrentFrame() const  // Return the current frame index.
 int VideoPlayerBase::getCurrentFrameImpl() const  // Provide the backend current-frame query.
 float VideoPlayerBase::getCurrentTime() const  // Returns the current playback time.

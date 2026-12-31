@@ -576,7 +576,9 @@ static void cover_platform() {
 #if defined(AF_MACOS) || defined(AF_IOS) || defined(AF_ANDROID)
     (void)getThermalState();
 #endif
+#if 0
     (void)getThermalTemperature();
+#endif
 #if defined(AF_MACOS) || defined(AF_ANDROID) || defined(AF_IOS)
     (void)isBatteryCharging();
 #endif
@@ -1792,15 +1794,15 @@ struct Cover_Fbo : af::Scope<Fbo> {
         (void)af::val<const Fbo>().isActive();
         (void)af::val<const Fbo>().isAllocated();
         (void)af::val<const Fbo>().lifetimeToken();
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID) || defined(AF_WEB)
+#if (defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID) || defined(AF_WEB)) && (defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         (void)af::val<const Fbo>().readPixels(af::val<unsigned char *>());
         (void)af::val<const Fbo>().readPixels(af::val<Pixels>());
 #endif
-#if defined(AF_MACOS) || defined(AF_IOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_WEB)
+#if (defined(AF_MACOS) || defined(AF_IOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_WEB)) && (defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         (void)af::val<const Fbo>().readPixelsFloat(af::val<float *>());
         (void)af::val<const Fbo>().readPixelsFloat(af::val<Pixels>());
 #endif
-#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID) || defined(AF_WEB)
+#if (defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS) || defined(AF_ANDROID) || defined(AF_WEB)) && (defined(SOKOL_METAL) || defined(SOKOL_D3D11) || defined(SOKOL_GLCORE) || defined(SOKOL_GLES3) || defined(SOKOL_VULKAN))
         (void)af::val<const Fbo>().readStencil(af::val<Pixels>());
 #endif
         (void)af::val<const Fbo>().save(af::val<const fs::path>());
@@ -5916,11 +5918,19 @@ struct Cover_VideoPlayerBase : af::Scope<VideoPlayerBase> {
         (void)af::val<VideoPlayerBase>().close();
         (void)af::val<const VideoPlayerBase>().draw(af::val<float>(), af::val<float>());
         (void)af::val<const VideoPlayerBase>().draw(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayerBase>().extractAudioData();
+#endif
         (void)af::val<VideoPlayerBase>().firstFrame();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayerBase>().getAudioChannels();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayerBase>().getAudioCodec();
+#endif
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_IOS)
         (void)af::val<const VideoPlayerBase>().getAudioSampleRate();
+#endif
         (void)af::val<const VideoPlayerBase>().getCurrentFrame();
         (void)af::val<const VideoPlayerBase>().getCurrentTime();
         (void)af::val<const VideoPlayerBase>().getDuration();

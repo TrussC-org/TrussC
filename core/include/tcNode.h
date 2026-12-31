@@ -1791,15 +1791,15 @@ public:
     //
     // TC_LUA_SKIP: not exposed to Lua. Lua code only runs on the main thread;
     // Lua scripts use callAfter / callEvery.
-    TC_PLATFORMS("macos,windows,linux,android,ios") TC_LUA_SKIP uint64_t callAfterAsync(double delay, std::function<void()> callback) {
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, android, ios") uint64_t callAfterAsync(double delay, std::function<void()> callback) {
         return internal::AsyncScheduler::get().after(asyncOwner(), delay, std::move(callback));
     }
 
-    TC_PLATFORMS("macos,windows,linux,android,ios") TC_LUA_SKIP uint64_t callEveryAsync(double interval, std::function<void()> callback) {
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, android, ios") uint64_t callEveryAsync(double interval, std::function<void()> callback) {
         return internal::AsyncScheduler::get().every(asyncOwner(), interval, std::move(callback));
     }
 
-    TC_PLATFORMS("macos,windows,linux,android,ios") TC_LUA_SKIP void cancelAsyncTimer(uint64_t id) {
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, android, ios") void cancelAsyncTimer(uint64_t id) {
         internal::AsyncScheduler::get().cancel(id);
     }
 

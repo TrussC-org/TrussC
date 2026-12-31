@@ -75,3 +75,14 @@ test('macro cards use resolved prose and curated signatures with the existing we
         desc: '', desc_ja: '', desc_ko: '',
     }]);
 });
+
+test('backend badges retain their source list next to platform badges', () => {
+    const api = emit({
+        Type: symbol('Type', 'type'),
+        'Type::read': symbol('Type::read', 'method', { owner: 'Type',
+            platforms: ['linux', 'web'], backends: ['opengl', 'webgl2'] }),
+    });
+    const method = api.types[0].methods[0];
+    assert.deepEqual(method.platforms, ['linux', 'web']);
+    assert.deepEqual(method.backends, ['opengl', 'webgl2']);
+});

@@ -2966,6 +2966,14 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
     input.jobs = jobs;
     if (offerFetch) input.confirmFetch = confirmBuildFetch(yes);
     auto result = projectOps::build(input, printProjectMessage);
+    if (!result.webWarnings.empty()) {
+        cout << "\nWeb API warnings (" << result.webWarnings.size() << "):\n";
+        for (const auto& warning : result.webWarnings) {
+            cout << warning.file << ':' << warning.line << ':' << warning.column << ": ";
+            if (!warning.api.empty()) cout << warning.api << ": ";
+            cout << warning.message << '\n';
+        }
+    }
     if (result.updateAdvice) cerr << "Hint: " << result.updateAdvice.detail
         << " Try 'trusscli update', then " << (forRun ? "run" : "build") << " again.\n";
     return result.exitCode;

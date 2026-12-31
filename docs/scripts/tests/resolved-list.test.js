@@ -13,7 +13,8 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 const header = path.join(tmp, 'core/include/tc/resolved.h');
 fs.mkdirSync(path.dirname(header), { recursive: true });
 fs.writeFileSync(header, `
-#define TC_PLATFORMS(s) [[clang::annotate("tc:platforms:" s)]]
+#define TC_BACKENDS(s) [[clang::annotate("tc:backends:" s)]]
+#define TC_PLATFORMS(s, ...) [[clang::annotate("tc:platforms:" s)]]
 namespace trussc {
 struct HasTexture {
     HasTexture();
@@ -33,7 +34,7 @@ struct TC_PLATFORMS("linux") Fbo : public Mid {
     Fbo();
     TC_PLATFORMS("web") Fbo(int count);
     [[deprecated("old ctor")]] Fbo(float count);
-    TC_PLATFORMS("web") void ownPlatform();
+    TC_PLATFORMS("web", "fixture hint") TC_BACKENDS("webgl2, opengl") void ownPlatform();
     TC_PLATFORMS("web") int fieldPlatform;
     int ownField;
     void getTexture(int count);
@@ -86,6 +87,7 @@ test('annotations resolve from declaration or owner for all entry kinds', () => 
     assert.deepEqual(data.Fbo.constructors.map(s => s.platforms), [['linux'], ['web'], ['linux']]);
     assert.ok(data.Fbo.constructors[2].deprecated);
     assert.deepEqual(data['Fbo::ownPlatform'].platforms, ['web']);
+    assert.deepEqual(data['Fbo::ownPlatform'].backends, ['webgl2', 'opengl']);
     assert.deepEqual(data['Fbo::fieldPlatform'].platforms, ['web']);
     assert.deepEqual(data['Fbo::ownField'].platforms, ['linux']);
     assert.deepEqual(data['Fbo::Nested::field'].platforms, ['linux']);
@@ -135,6 +137,7 @@ test('the join preserves inherited metadata and prose for coverage, but docs omi
     const joined = JSON.parse(fs.readFileSync(joinedFile, 'utf8'));
     assert.equal(joined['Fbo::hasTexture'].declaredIn, 'HasTexture');
     assert.equal(joined['Fbo::hasTexture'].documented, true);
+    assert.deepEqual(joined['Fbo::ownPlatform'].backends, ['webgl2', 'opengl']);
     assert.deepEqual(joined['Fbo::hasTexture'].description, joined['HasTexture::hasTexture'].description);
     assert.equal(joined.TC_LUA_SKIP.signature, 'TC_LUA_SKIP <decl>');
     assert.equal(joined.TC_NO_HOT_RELOAD.signature, 'TC_NO_HOT_RELOAD("reason");');
@@ -161,6 +164,7 @@ test('coverage uses entry guards, skips deprecation, and calls const overloads o
     assert.match(output, /#if defined\(AF_LINUX\)\n\s*\(void\)af::val<const Fbo>\(\)\.hasTexture\(\);\n#endif/);
     assert.match(output, /#if defined\(AF_WEB\)\n\s*\(void\)Fbo\(af::val<int>\(\)\);\n#endif/);
     assert.match(output, /#if defined\(AF_WEB\)\n\s*\(void\)af::val<Fbo>\(\)\.fieldPlatform;/);
+    assert.match(output, /#if \(defined\(AF_WEB\)\) && \(defined\(SOKOL_GLES3\) \|\| defined\(SOKOL_GLCORE\)\)\n\s*\(void\)af::val<Fbo>\(\)\.ownPlatform\(\);/);
     assert.doesNotMatch(output, /Cover_Obsolete|Fbo\(af::val<float>|mixed\(af::val<int>/);
     assert.match(output, /mixed\(af::val<float>\(\)\)/);
     for (const entry of Object.values(data).filter(e => e.kind === 'macro')) {

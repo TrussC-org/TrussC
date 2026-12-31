@@ -76,10 +76,10 @@ void logThreadNotWaited();
 void logThreadsUnavailable(const char* call);
 } // namespace internal
 
-class TC_PLATFORMS("macos,windows,linux,android,ios") Thread {
+class TC_PLATFORMS("macos, windows, linux, android, ios") Thread {
 public:
-    Thread() : threadRunning_(false) {}
-    explicit Thread(const std::string& name) : threadName_(name), requestedName_(name), threadRunning_(false) {}
+    TC_PLATFORMS("macos, windows, linux, android, ios") Thread() : threadRunning_(false) {}
+    TC_PLATFORMS("macos, windows, linux, android, ios") explicit Thread(const std::string& name) : threadName_(name), requestedName_(name), threadRunning_(false) {}
 
     // Configure while stopped (join a previous run first). No live OS query.
     void setThreadName(const std::string& name) { requestedName_ = threadName_ = name; }
@@ -133,7 +133,7 @@ public:
     // Thread subclasses via unique_ptr / shared_ptr instead. Move-assigning on
     // the object's own worker stops it but cannot join it; that is unsupported.
     [[deprecated("Moving a Thread does not move the running thread. Hold it via unique_ptr. Will be removed in v1.0.0")]]
-    Thread(Thread&& other) noexcept : threadRunning_(false) {
+    TC_PLATFORMS("macos, windows, linux, android, ios") Thread(Thread&& other) noexcept : threadRunning_(false) {
         // Ensure source is not running
         if (other.isThreadRunning()) {
             // Cannot move running thread

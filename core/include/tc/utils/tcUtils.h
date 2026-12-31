@@ -136,7 +136,7 @@ inline fs::path getDataPathRoot() {
 // Will reference xxx.app/Contents/Resources/data/
 // No-op on non-macOS platforms
 // Like setDataPathRoot(), call it before starting threads that load files.
-TC_PLATFORMS("macos,ios") inline void setDataPathToResources() {
+TC_PLATFORMS("macos, ios") inline void setDataPathToResources() {
     #ifdef __APPLE__
     setDataPathRoot("../Resources/data/");
     #endif
