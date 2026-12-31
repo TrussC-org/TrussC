@@ -69,3 +69,21 @@ inline std::string asciiQuotes(std::string text) {
         for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + 1)) text.replace(at, 3, 1, to);
     return text;
 }
+
+// Measure each candidate including the ellipsis, and cut only at UTF-8 character
+// boundaries so long non-ASCII folder names remain valid text.
+template <typename Fits>
+inline std::string middleElided(const std::string& value, Fits fits) {
+    if (fits(value)) return value;
+    std::vector<size_t> boundaries;
+    for (size_t i = 0; i < value.size(); ++i)
+        if ((static_cast<unsigned char>(value[i]) & 0xc0) != 0x80) boundaries.push_back(i);
+    boundaries.push_back(value.size());
+    for (size_t keep = boundaries.size() - 1; keep > 0; --keep) {
+        const size_t left = keep / 2, right = (keep - 1) / 2;
+        auto candidate = value.substr(0, boundaries[left]) + "..." +
+            value.substr(boundaries[boundaries.size() - 1 - right]);
+        if (fits(candidate)) return candidate;
+    }
+    return fits(std::string("...")) ? "..." : "";
+}

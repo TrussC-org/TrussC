@@ -20,6 +20,11 @@ class HomePathTest(unittest.TestCase):
 #include <cassert>
 int main(int argc, char** argv) {
     assert(argc == 3);
+    assert(middleElided("~/short", [](const auto& s) { return s.size() <= 20; }) == "~/short");
+    assert(middleElided("~/very/long/cache/emsdk/6.0.2", [](const auto& s) { return s.size() <= 16; }) == "~/very/.../6.0.2");
+    const std::string unicode = "あいうえおかきくけこ";
+    assert(middleElided(unicode, [](const auto& s) { return s.size() <= 15; }) == "あい...けこ");
+    assert(middleElided("long", [](const auto& s) { return s.size() <= 2; }).empty());
     const std::string home = argv[1];
     assert(homeShortened(home + "/hubTour") == "~/hubTour");
     assert(homeShortened(home) == "~");

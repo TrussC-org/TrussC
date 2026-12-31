@@ -192,6 +192,7 @@ projectOps::Result create(const fs::path& destination, ProjectSettings settings,
         settings.projectName = pathToUtf8(path.filename());
         settings.projectDir = pathToUtf8(path.parent_path());
         settings.templatePath = pathToUtf8(utf8ToPath(settings.tcRoot) / "examples/templates/emptyExample");
+        settings.deferMissingWebSdk = true;
         settings.detectBuildEnvironment();
         ProjectGenerator generator(settings);
         generator.setLogCallback([&](const std::string& message) {

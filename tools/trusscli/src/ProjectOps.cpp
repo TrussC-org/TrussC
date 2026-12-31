@@ -637,6 +637,7 @@ Result copyProject(const CopyInput& input, const LogCallback& log, CancelHandle*
         settings.addons = availableAddons;
         settings.addonSelected = addonSelected;
         settings.generateWebBuild = web;
+        settings.deferMissingWebSdk = true;
         settings.generateAndroidBuild = android;
         settings.generateIosBuild = ios;
         settings.detectBuildEnvironment();
@@ -877,6 +878,8 @@ Result update(const UpdateInput& input, const LogCallback& callback) {
             if (!setup.leftoverNotice.empty()) log(setup.leftoverNotice);
             settings = setup.settings;
         }
+        // Selecting Web in the Hub writes metadata without acquiring an SDK.
+        settings.deferMissingWebSdk = true;
         if (settings.generateWebBuild || settings.generateAndroidBuild) ensureTargetEnvironment();
         ProjectGenerator generator(settings);
         generator.setLogCallback([&](const string& message) { log(message); });

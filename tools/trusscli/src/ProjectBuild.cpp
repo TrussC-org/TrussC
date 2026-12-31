@@ -1,4 +1,5 @@
 #include "EmscriptenSdk.h"
+#include "WebToolchain.h"
 #include "ProjectOps.h"
 #include "PresetRoot.h"
 #include "BuildSetup.h"
@@ -154,17 +155,16 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     processOptions.cancel = input.cancel;
     processOptions.hideConsole = true; // These children are CMake console tools.
     auto prepareWebToolchain = [&](const string& projectPath) {
-        auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
-                                            readPresetState(projectPath).webToolchainFile, "");
+        auto detected = selectedWebToolchain(projectPath);
         if (detected.empty()) {
-            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun);
+            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun, input.confirmSdkDownload);
             detected = ProjectGenerator::detectEmscriptenToolchain();
             if (input.dryRun && detected.empty())
                 detected = emscriptenSdk::toolchain(emscriptenSdk::cachePath(emscriptenSdk::version())).string();
         }
         if (!input.dryRun) {
             processOptions.environment = emscriptenSdk::environment(detected);
-            if (detected == emscriptenSdk::cachedToolchain())
+            if (fs::path(detected) == fs::path(emscriptenSdk::cachedToolchain()))
                 trusscVersion::markCachedUsed(emscriptenSdk::cachePath(emscriptenSdk::version()));
         }
         return detected;
@@ -183,12 +183,15 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         // that child boundary too, never merely because Web files are generated.
         if (input.targetPreset == "web") {
             const auto preset = find(argv.begin(), argv.end(), "--preset");
-            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web")
-                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + prepareWebToolchain(options.workingDirectory));
+            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web") {
+                const auto detected = prepareWebToolchain(options.workingDirectory);
+                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
+                emscriptenSdk::configurePython(argv, processOptions.environment, detected);
+            }
         }
         options.cancel = processOptions.cancel;
         options.hideConsole = processOptions.hideConsole;
-        for (const auto& item : processOptions.environment) options.environment.insert(item);
+        for (const auto& item : processOptions.environment) options.environment[item.first] = item.second;
         const auto child = runProcess(argv, [&](const char* data, size_t size) {
             output.append(data, size);
         }, options);
@@ -485,9 +488,23 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     if (targetPreset == "web") {
         // Resolve/acquire only for the configure/build, after validation and
         // metadata bootstrap. A saved user toolchain is usable without EMSDK.
+        const auto previous = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE");
+        error_code toolchainEc;
+        const bool missingToolchain = !previous.empty() && !fs::is_regular_file(previous, toolchainEc);
         const auto detected = prepareWebToolchain(projectPath);
         cfg.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
-        needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE") != detected;
+        emscriptenSdk::configurePython(cfg, processOptions.environment, detected);
+        const auto python = processOptions.environment.find("EMSDK_PYTHON");
+        if (emscriptenSdk::managedToolchain(detected) && python != processOptions.environment.end()) {
+            const auto previousPython = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE");
+            needConfigure |= previousPython != python->second;
+        }
+        const bool changedToolchain = fs::path(previous) != fs::path(detected);
+        needConfigure |= missingToolchain || changedToolchain;
+        // CMake retains compiler paths when changing toolchains in an existing
+        // cache. Start clean so a removed/moved SDK cannot compile again.
+        if (!dryRun && !previous.empty() && (missingToolchain || changedToolchain))
+            removeBuildDirectory(buildFolder);
     }
     const string addonPathsJson = Json(resolvedAddonPaths).dump();
     const string cachedAddonPaths = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_ADDON_PATHS");
@@ -664,7 +681,10 @@ Result build(const BuildInput& input, const LogCallback& callback) {
         if (!result.success && result.failureReason.empty())
             result.failureReason = result.stopped ? "Build stopped" : "Build failed (exit code " + to_string(result.exitCode) + ").";
     } catch (const exception& error) {
-        err << "Error: " << error.what() << "\n";
+        // The Hub owns its neutral SDK cancellation note. Preserve ordinary CLI
+        // diagnostics and all errors that were not a user-requested stop.
+        if (!(input.confirmSdkDownload && input.cancel && input.cancel->stopRequested()))
+            err << "Error: " << error.what() << "\n";
     }
     result.stopped |= input.cancel && input.cancel->stopRequested();
     if (!result.success && !result.stopped) {

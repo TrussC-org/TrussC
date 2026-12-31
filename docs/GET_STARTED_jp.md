@@ -151,7 +151,7 @@ Build output lives in `tools/trusscli/bin/`: `TrussC Hub.app` and the `trusscli`
 ### Web ビルド
 
 TrussC のプロジェクトは、ブラウザで動く Web 版としてもビルドできます。Web ビルドは **WebGPU**（フォールバックとして WebGL）を使い、
-あらかじめ [Emscripten](https://emscripten.org/) のインストールが必要です。手順と注意点は [WEB_BUILD.md](guides/WEB_BUILD.md)（英語）をご覧ください。
+初回の Web ビルドで Emscripten SDK が見つからない場合は、ダウンロードの確認後に自動でインストールします。手順は [Web ビルドのセットアップ](guides/WEB_BUILD_ja.md)をご覧ください。
 
 ---
 

@@ -177,12 +177,20 @@ int main(int argc, char** argv) {
         third.loadRecents();
         std::cout << tc::Json{{"selected", first.recents}, {"loaded", third.recents},
             {"roundtrip", second.recents}, {"appearanceDropped", !second.preferences.contains("appearance")}};
-    } else if (mode == "create") {
+    } else if (mode == "create" || mode == "create-web") {
         ProjectSettings settings;
         settings.tcRoot = argv[2];
+        settings.generateWebBuild = mode == "create-web";
         settings.ideType = IdeType::CMakeOnly;
         auto result = projectHub::create(argv[3], settings);
         std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}};
+    } else if (mode == "update-web") {
+        projectOps::UpdateInput input;
+        input.projectPath = argv[3];
+        input.tcRoot = argv[2];
+        input.flags.web = true;
+        auto result = projectOps::update(input);
+        std::cout << tc::Json{{"success", result.success}, {"error", result.failureReason}, {"logs", result.logLines}};
     } else if (mode == "copy" || mode == "copy-skip-list" || mode == "copy-local") {
         projectOps::CopyInput input;
         input.sourcePath = argv[3];
@@ -309,6 +317,26 @@ int main(int argc, char** argv) {
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.call("create")["success"])
         self.assertEqual(self.snapshot(), before)
+
+    @unittest.skipUnless(sys.platform == "linux", "POSIX fake CMake")
+    def test_web_selection_defers_sdk_without_warning(self):
+        commands = self.base / "commands"
+        commands.mkdir()
+        cmake = commands / "cmake"
+        calls = self.base / "cmake-calls"
+        cmake.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "' + str(calls) + '"\nexit 0\n', encoding="utf-8")
+        cmake.chmod(0o755)
+        self.env.update(EMSDK="", PATH=str(commands) + ":/usr/bin:/bin",
+                        TRUSSC_CACHE_DIR=str(self.base / "sdk-cache"))
+        for mode in ("create-web", "update-web"):
+            report = self.call(mode)
+            self.assertTrue(report["success"], report)
+            self.assertNotIn("Emscripten", "\n".join(report.get("logs", [])))
+            self.assertNotIn("--preset web", calls.read_text(encoding="utf-8") if calls.exists() else "")
+            data = json.loads((self.project / "CMakePresets.json").read_text(encoding="utf-8"))
+            self.assertTrue(any(p["name"] == "web" for p in data["configurePresets"]))
+            self.assertFalse((self.project / "build-web").exists())
+            self.assertFalse((self.base / "sdk-cache/emsdk").exists())
 
     def prepare_copy_source(self):
         (self.framework / "core/cmake/trussc_app.cmake").write_text(

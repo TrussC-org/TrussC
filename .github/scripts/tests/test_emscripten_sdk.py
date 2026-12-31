@@ -23,10 +23,19 @@ import shutil
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'tools/trusscli/src'
 # The script is split into adjacent raw literals (MSVC literal size limit); join them as the compiler does.
-WORKER = ''.join(re.findall(r'R"EMSDKCMAKE\((.*?)\)EMSDKCMAKE"', (SOURCE / 'EmscriptenInstaller.inc').read_text(encoding='utf-8'), re.S))[1:]
+INSTALLER_TEXT = (SOURCE / 'EmscriptenInstaller.inc').read_text(encoding='utf-8')
+WORKER = ''.join(re.findall(r'R"EMSDKCMAKE\((.*?)\)EMSDKCMAKE"', INSTALLER_TEXT, re.S))[1:]
 PIN = json.loads((SOURCE / 'EmscriptenPin.inc').read_text(encoding='utf-8').split('R"EMSDKPIN(', 1)[1].split(')EMSDKPIN"', 1)[0])
 HOST = 'linux-x86_64'
 CMAKE = shutil.which('cmake')
+
+
+class EmbeddedInstallerTests(unittest.TestCase):
+    def test_literals_fit_msvc_with_crlf(self):
+        pieces = re.findall(r'R"EMSDKCMAKE\((.*?)\)EMSDKCMAKE"', INSTALLER_TEXT, re.S)
+        self.assertGreater(len(pieces), 1)
+        for piece in pieces:
+            self.assertLess(len(piece.encode('utf-8')) + piece.count('\n'), 16000)
 
 
 def tar_bytes(files):
@@ -137,10 +146,31 @@ class InstallerTests(unittest.TestCase):
         self.payloads['/' + kind] = data
         self.pin['platforms'][HOST][kind]['sha256'] = hashlib.sha256(data).hexdigest()
 
+    def test_install_through_symlinked_root(self):
+        real = self.base / 'real-cache'
+        real.mkdir()
+        self.cache.symlink_to(real, target_is_directory=True)
+        self.install()
+        self.assertTrue(self.valid())
+        self.assertTrue(self.cache.is_symlink())
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+        self.install()
+        self.assertEqual(self.requests, ['/sdk', '/node'])
+
+    def test_absent_cache_under_symlinked_parent(self):
+        real = self.base / 'real-parent'
+        real.mkdir()
+        linked = self.base / 'linked-parent'
+        linked.symlink_to(real, target_is_directory=True)
+        self.cache = linked / 'not-created' / 'cache'
+        self.install()
+        self.assertTrue(self.valid())
+        self.assertTrue((real / 'not-created/cache/emsdk' / self.pin['version']).is_dir())
+
     def test_install_reuse_config_and_marker(self):
         self.install()
         self.assertIn('[download 100% complete]', self.progress)
-        self.assertIn('Unpacking Emscripten sdk', self.progress)
+        self.assertIn('Unpacking Emscripten SDK (1 of 2): sdk', self.progress)
         self.assertTrue(self.valid())
         self.assertFalse((self.cache / '.emsdk-archives').exists())
         self.install()
@@ -455,7 +485,7 @@ class InstallerTests(unittest.TestCase):
             resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
 
         output = self.finish(self.child(preexec_fn=limit), success=False)
-        self.assertIn('Unpacking Emscripten sdk', output)
+        self.assertIn('Unpacking Emscripten SDK (1 of 2): sdk', output)
         self.assertFalse(self.destination.exists())
         self.payload('sdk', original)
         self.install()
@@ -479,7 +509,7 @@ class InstallerTests(unittest.TestCase):
                         archive.addfile(entry, io.BytesIO(b'y'))
                 self.payload('sdk', data.getvalue())
                 self.install(success=False)
-                self.assertNotIn('Unpacking Emscripten node', self.progress)
+                self.assertNotIn('Unpacking Emscripten SDK (2 of 2): node', self.progress)
                 self.assertFalse(self.destination.exists())
 
     def test_case_collision_including_implicit_directories(self):
@@ -646,6 +676,8 @@ class IntegrationTests(unittest.TestCase):
         (self.bin / 'cmake').symlink_to(CMAKE)
         self.cache = self.base / 'cache'
         self.env = dict(os.environ, HOME=str(self.base), TRUSSC_CACHE_DIR=str(self.cache), PATH=str(self.bin), EMSDK='')
+        for key in ('EM_CONFIG', 'EMSDK_PYTHON'):
+            self.env.pop(key, None)
         self.host = 'macos-arm64' if sys.platform == 'darwin' and os.uname().machine == 'arm64' else ('macos-x86_64' if sys.platform == 'darwin' else HOST)
 
     def run_driver(self, *args, success=True, **options):
@@ -715,6 +747,71 @@ class IntegrationTests(unittest.TestCase):
         self.env['EMSDK'] = str(self.base / 'stale')
         self.assertEqual(self.run_driver(), str(path_toolchain))
 
+    def test_other_sdk_environment_uses_its_bundled_runtime(self):
+        sdk = self.base / 'previous-cache/emsdk/6.0.2'
+        toolchain = sdk / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
+        for path in (toolchain, sdk / '.emscripten', sdk / 'python/python.exe',
+                     sdk / 'node/bin/node', sdk / 'upstream/bin/clang'):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        self.env['EMSDK'] = str(sdk)
+        self.env['EMSDK_PYTHON'] = '/wrong/python'
+        self.env['EM_CONFIG'] = '/wrong/config'
+        env = json.loads(self.run_driver('environment'))
+        self.assertEqual(env['EMSDK_PYTHON'], str(sdk / 'python/python.exe'))
+        self.assertEqual(env['EM_CONFIG'], str(sdk / '.emscripten'))
+        self.assertEqual(env['EM_NODE_JS'], str(sdk / 'node/bin/node'))
+        self.assertEqual(env['EM_LLVM_ROOT'], str(sdk / 'upstream/bin'))
+        self.assertEqual(env['EM_BINARYEN_ROOT'], str(sdk / 'upstream'))
+
+    def test_user_sdk_keeps_existing_explicit_config_and_python(self):
+        sdk = self.sdk()
+        external = self.base / 'user-sdk'
+        sdk.rename(external)
+        bundled = external / 'python/python.exe'
+        bundled.parent.mkdir(exist_ok=True)
+        bundled.touch()
+        config = self.base / 'custom.emscripten'
+        python = self.base / 'custom-python'
+        config.touch()
+        python.touch()
+        self.env.update(EM_CONFIG=str(config), EMSDK_PYTHON=str(python))
+        compiler = external / 'upstream/emscripten/emcc'
+        compiler.chmod(0o755)
+        (self.bin / 'emcc').symlink_to(compiler)
+        for method in ('EMSDK', 'PATH'):
+            with self.subTest(method=method):
+                self.env['EMSDK'] = str(external) if method == 'EMSDK' else ''
+                env = json.loads(self.run_driver('environment'))
+                self.assertEqual(env['EM_CONFIG'], str(config))
+                self.assertEqual(env['EMSDK_PYTHON'], str(python))
+                explicit = '-DPython3_EXECUTABLE=' + str(python)
+                self.assertEqual(json.loads(self.run_driver('configure-python', explicit)), [explicit])
+                # With no CMake override, tc_web_data receives EMSDK_PYTHON
+                # through the environment and supplies it to FindPython3.
+                self.assertEqual(json.loads(self.run_driver('configure-python')), [])
+
+    def test_cache_sdk_replaces_existing_stale_config_and_python(self):
+        sdk = self.sdk()
+        config = self.base / 'old.emscripten'
+        python = self.base / 'old-python'
+        config.touch()
+        python.touch()
+        self.env.update(EM_CONFIG=str(config), EMSDK_PYTHON=str(python))
+        env = json.loads(self.run_driver('environment'))
+        self.assertEqual(env['EM_CONFIG'], str(sdk / '.emscripten'))
+        selected = sdk / 'python/bin/python3' if sys.platform == 'darwin' else self.bin / 'python3'
+        self.assertEqual(env['EMSDK_PYTHON'], str(selected))
+        self.assertEqual(json.loads(self.run_driver('configure-python', '-DPython3_EXECUTABLE=' + str(python))),
+                         ['-DPython3_EXECUTABLE=' + str(python), '-DPython3_EXECUTABLE=' + str(selected)])
+        # EMSDK pointing into the cache must still count as managed.
+        self.env['EMSDK'] = str(sdk)
+        self.assertEqual(json.loads(self.run_driver('environment')), env)
+        alias = self.base / 'cache-alias'
+        alias.symlink_to(self.cache, target_is_directory=True)
+        self.env['TRUSSC_CACHE_DIR'] = str(alias)
+        self.assertEqual(json.loads(self.run_driver('environment')), env)
+
     def test_cache_removal_does_not_need_python(self):
         cached = self.sdk()
         downloads = self.cache / '.emsdk-archives'
@@ -738,6 +835,21 @@ class IntegrationTests(unittest.TestCase):
         cached = self.sdk()
         self.assertEqual(self.run_driver(), str(cached / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'))
 
+    def test_symlinked_cache_root(self):
+        real = self.base / 'real-cache'
+        real.mkdir()
+        self.cache.symlink_to(real, target_is_directory=True)
+        cached = self.sdk().resolve()
+        self.assertEqual(self.run_driver(), str(cached / 'upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'))
+        self.run_driver('cache', 'remove', '--emsdk', PIN['version'])
+        self.assertFalse(cached.exists())
+        self.assertTrue(self.cache.is_symlink())
+
+    def test_symlinked_default_home_cache(self):
+        self.env.pop('TRUSSC_CACHE_DIR')
+        self.cache = self.base / '.trussc'
+        self.test_symlinked_cache_root()
+
     def test_exact_pin_and_marker_required(self):
         self.sdk('5.0.0')
         self.assertEqual(self.run_driver(), '')
@@ -752,6 +864,21 @@ class IntegrationTests(unittest.TestCase):
         (self.bin / 'cmake').write_text('#!/bin/sh\necho "fixture installer invoked"\nexit 1\n', encoding='utf-8')
         (self.bin / 'cmake').chmod(0o755)
 
+    def test_consent_keeps_the_resolved_cache_destination(self):
+        original = self.base / 'original-cache'
+        relocated = self.base / 'relocated-cache'
+        original.mkdir()
+        relocated.mkdir()
+        self.cache.symlink_to(original, target_is_directory=True)
+        (self.bin / 'cmake').unlink()
+        (self.bin / 'cmake').write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 1\n', encoding='utf-8')
+        (self.bin / 'cmake').chmod(0o755)
+        output = self.run_driver('retarget-cache', str(relocated), success=False)
+        self.assertIn('-Dcache=' + str(original), output)
+        self.assertNotIn('-Dcache=' + str(relocated), output)
+        self.assertEqual(self.cache.resolve(), relocated)
+        self.assertFalse((relocated / 'emsdk').exists())
+
     def test_consent_and_yes_reaches_installer(self):
         for answer in ('', 'y\n'):
             with self.subTest(answer=answer):
@@ -761,6 +888,7 @@ class IntegrationTests(unittest.TestCase):
                 self.assertFalse(self.cache.exists())
         total = sum(artifact['size_bytes'] for artifact in PIN['platforms'][self.host].values())
         self.assertIn(f'download {total / 1_000_000:.2f} MB', output)
+        self.assertIn('about 2 GB installed', output)
         self.assertFalse(self.cache.exists())
         self.stub_installer()
         output = self.run_driver('acquire', 'yes', success=False)

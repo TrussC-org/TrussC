@@ -34,6 +34,8 @@ inline ImVec4 mixInk(ImVec4 surface, ImVec4 ink, float amount) {
 namespace draftSpacing {
 inline constexpr float outer = 8, cardGap = 12, padding = 16, contentGap = 8;
 }
+// Clear physical pixels between the two dialog outlines (independent of UI zoom).
+inline constexpr float dialogFrameGap = 2.f;
 inline constexpr float actionRounding = 0.f;
 inline ImFont* draftSans = nullptr;
 inline ImFont* draftMono = nullptr;
