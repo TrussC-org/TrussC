@@ -70,13 +70,14 @@ trusscli build --check-web
 
 SDK は `~/.trussc/emsdk/<version>` に共有保存します。Windows では `%USERPROFILE%/.trussc/emsdk/<version>` です。
 `TRUSSC_CACHE_DIR` で `.trussc` に相当するキャッシュ root を変更できます。別のディスクへの symlink も使えます。
-設定済みのプロジェクトでは、`build-web/CMakeCache.txt` に記録された toolchain のファイルが存在する間は使い続けます。そこに記録がない場合は、保存済みプリセット内の既存の toolchain を使います。
-それ以外の場合は `EMSDK`、次に `PATH` 上の `emcc`、最後に共有キャッシュの順で探します。
-このプロジェクトを別の SDK に切り替えるには、切り替え先の SDK をシェルで有効にしてから、toolchain のパスをその SDK のものに置き換え、プロジェクトのディレクトリで次のコマンドを実行します。
+環境による選択を優先します。有効な `EMSDK`、`PATH` 上の `emcc` から見つかる SDK、明示的に設定した `TRUSSC_CACHE_DIR` 内のインストール完了済みの固定版 SDK の順です。
+どれも SDK を選択しない場合は、`build-web/CMakeCache.txt` に記録された既存の toolchain を使い続けます。キャッシュに記録がなければ、保存済みプリセット内の既存の toolchain を使います。保存済みプリセットや既定のホームキャッシュだけでは、設定済みのプロジェクトの SDK を切り替えません。
+記録された toolchain が存在しない場合は、通常どおり `EMSDK`、`PATH`、共有キャッシュの順に探し、必要ならダウンロードの承認を求めます。空または未完了のキャッシュ root は SDK を選択しません。`TRUSSC_CACHE_DIR` の値が空文字列の場合はエラーになります。
+解決した toolchain のパスが異なる場合は、理由を表示してプロジェクトと共有 core の両方を切り替え、core を再ビルドします（小型のノート PC では約 5〜7 分）。異なる SDK を選択する環境を行き来すると、そのたびにこの時間がかかります。環境を変えずに再実行した場合は差分ビルドを維持します。symlink 経由で同じパスを指す場合は切り替えません。
+SDK の選択を行う C++ API はありません。使いたい SDK を有効にするか `TRUSSC_CACHE_DIR` を設定してから、通常どおりビルドします（`--check-web` も同じ選択規則です）。
 
 ```bash
-cmake -E rm -rf build-web
-cmake --preset web -DCMAKE_TOOLCHAIN_FILE="/path/to/another/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+trusscli build --web
 ```
 
 共有キャッシュを使う場合は `emsdk_env` の実行は不要です。

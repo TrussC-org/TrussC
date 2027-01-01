@@ -128,7 +128,7 @@ inline std::string cachedToolchain() {
     const auto sdk = cachePath(version());
     return complete(sdk, version()) ? toolchain(sdk).string() : "";
 }
-inline std::string detectToolchain() {
+inline std::string environmentToolchain() {
     // 1. Check EMSDK environment variable (Official installer)
     const char* envEmsdk = std::getenv("EMSDK");
     if (envEmsdk) {
@@ -174,8 +174,13 @@ inline std::string detectToolchain() {
         }
     }
 
-    // 3. Only the exact pinned, completed shared cache.
-    return emscriptenSdk::cachedToolchain();
+    // 3. An explicit cache root selects only its exact pinned, completed SDK.
+    // The default home cache is a fallback, not an environment selection.
+    return std::getenv("TRUSSC_CACHE_DIR") ? cachedToolchain() : "";
+}
+inline std::string detectToolchain() {
+    const auto selected = environmentToolchain();
+    return selected.empty() ? cachedToolchain() : selected;
 }
 
 inline std::string runtimePython(const fs::path& sdk) {

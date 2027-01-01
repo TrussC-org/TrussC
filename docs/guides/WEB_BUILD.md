@@ -22,13 +22,14 @@ prompt or show SDK status. For automation, approve with `trusscli build --web --
 
 The SDK is shared at `~/.trussc/emsdk/<version>` (`%USERPROFILE%/.trussc/emsdk/<version>` on Windows).
 `TRUSSC_CACHE_DIR` overrides the `.trussc` cache root; the root may be a symlink to another disk.
-An already configured project keeps using the toolchain recorded in `build-web/CMakeCache.txt` while its file exists; if no toolchain is recorded there, an existing toolchain in the saved preset is used.
-Otherwise, detection checks `EMSDK`, then `emcc` on `PATH`, then the shared cache.
-To switch this project to another SDK, set up that SDK for your shell, then run these commands in the project directory, replacing the toolchain path with that SDK's path:
+Environment selection takes precedence: a usable `EMSDK`, then an SDK found through `emcc` on `PATH`, then the pinned, completed SDK under an explicitly set `TRUSSC_CACHE_DIR`.
+If none selects an SDK, the existing toolchain recorded in `build-web/CMakeCache.txt` keeps being used. With no cache record, an existing toolchain in the saved preset is used. A saved preset or the default home cache alone does not switch an already configured project.
+If the recorded toolchain is missing, normal detection checks `EMSDK`, `PATH`, and the shared cache, then asks before downloading if needed. An empty or incomplete cache root does not select an SDK; an empty `TRUSSC_CACHE_DIR` value is an error.
+A different resolved toolchain path switches both the project and shared core, prints the reason, and rebuilds the core (about 5–7 minutes on a small laptop). Alternating between environments that select different SDKs pays this cost on each switch. The next unchanged build keeps its incremental state; equivalent paths through a symlink do not trigger a switch.
+SDK selection is a tool setting; there is no C++ API for it. After activating the desired SDK or setting `TRUSSC_CACHE_DIR`, build normally (the same selection rule applies to `--check-web`):
 
 ```bash
-cmake -E rm -rf build-web
-cmake --preset web -DCMAKE_TOOLCHAIN_FILE="/path/to/another/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+trusscli build --web
 ```
 
 Linux needs `python3` on `PATH`; macOS and Windows use the SDK's bundled Python.

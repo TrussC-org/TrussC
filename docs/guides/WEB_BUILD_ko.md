@@ -70,13 +70,14 @@ trusscli build --check-web
 
 SDK는 `~/.trussc/emsdk/<version>`에 공유 저장합니다. Windows에서는 `%USERPROFILE%/.trussc/emsdk/<version>`을 사용합니다.
 `TRUSSC_CACHE_DIR`로 `.trussc`에 해당하는 캐시 root를 변경할 수 있습니다. 다른 디스크로 연결한 symlink도 사용할 수 있습니다.
-이미 구성한 프로젝트는 `build-web/CMakeCache.txt`에 기록된 toolchain 파일이 존재하는 동안 계속 사용합니다. 해당 기록이 없으면 저장된 프리셋의 기존 toolchain을 사용합니다.
-그 외에는 `EMSDK`, 다음으로 `PATH`의 `emcc`, 마지막으로 공유 캐시 순서로 검색합니다.
-이 프로젝트를 다른 SDK로 전환하려면 전환할 SDK를 셸에서 활성화한 후 toolchain 경로를 해당 SDK의 경로로 바꾸고 프로젝트 디렉터리에서 다음 명령을 실행합니다.
+환경의 선택을 우선합니다. 유효한 `EMSDK`, `PATH`의 `emcc`로 찾은 SDK, 명시적으로 설정한 `TRUSSC_CACHE_DIR` 안에 설치가 완료된 고정 버전 SDK 순서입니다.
+어느 것도 SDK를 선택하지 않으면 `build-web/CMakeCache.txt`에 기록된 기존 toolchain을 계속 사용합니다. 캐시에 기록이 없으면 저장된 프리셋의 기존 toolchain을 사용합니다. 저장된 프리셋이나 기본 홈 캐시만으로는 이미 구성한 프로젝트의 SDK를 전환하지 않습니다.
+기록된 toolchain이 없으면 기존과 같이 `EMSDK`, `PATH`, 공유 캐시 순서로 검색하고, 필요하면 다운로드 승인을 요청합니다. 비어 있거나 설치가 완료되지 않은 캐시 root는 SDK를 선택하지 않습니다. `TRUSSC_CACHE_DIR` 값이 빈 문자열이면 오류가 발생합니다.
+해결된 toolchain 경로가 다르면 이유를 표시하고 프로젝트와 공유 core를 함께 전환하며 core를 다시 빌드합니다(소형 노트북에서 약 5~7분). 서로 다른 SDK를 선택하는 환경을 오갈 때마다 이 비용이 발생합니다. 환경을 바꾸지 않고 다시 실행하면 증분 빌드를 유지합니다. symlink를 통해 같은 경로를 가리키면 전환하지 않습니다.
+SDK를 선택하는 C++ API는 없습니다. 사용할 SDK를 활성화하거나 `TRUSSC_CACHE_DIR`를 설정한 후 평소처럼 빌드합니다(`--check-web`에도 같은 선택 규칙이 적용됩니다).
 
 ```bash
-cmake -E rm -rf build-web
-cmake --preset web -DCMAKE_TOOLCHAIN_FILE="/path/to/another/emsdk/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+trusscli build --web
 ```
 
 공유 캐시를 사용하면 `emsdk_env`를 실행할 필요가 없습니다.

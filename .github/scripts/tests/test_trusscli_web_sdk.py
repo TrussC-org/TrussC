@@ -195,7 +195,7 @@ class WebSdkTests(output.OutputFixture):
                     other = self.base / 'currently-detected/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake'
                     other.parent.mkdir(parents=True, exist_ok=True)
                     other.touch()
-                    self.env['EMSDK'] = str(other.parents[5])
+                    self.env['EMSDK'] = str(toolchain.parents[5])
                     self.env['EMSDK_PYTHON'] = str(trap)
                     packager = sdk / 'upstream/emscripten/tools/file_packager.py'
                     packager.parent.mkdir()
@@ -224,8 +224,9 @@ class WebSdkTests(output.OutputFixture):
                     self.assertIn('Python3_EXECUTABLE:UNINITIALIZED=' + str(python), cache)
                     self.assertIn(str(packager), record.read_text(encoding='utf-8'))
                     self.assertFalse((sdk / 'wrong-python').exists())
-                    # The configured cache remains authoritative even if the
-                    # saved preset and current detection both point elsewhere.
+                    # Without an environment selection, the configured SDK
+                    # still wins over a different saved preset.
+                    self.env.pop('EMSDK')
                     web['toolchainFile'] = str(other)
                     (self.project / 'CMakePresets.json').write_text(json.dumps(presets), encoding='utf-8')
                     result = self.cli('build', '--web', cwd=self.project)

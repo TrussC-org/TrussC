@@ -203,6 +203,193 @@ class BuildOperationTests(unittest.TestCase):
         self.assertTrue(all(command['config'] == str((sdk / '.emscripten').resolve()) for command in commands), commands)
         self.assertTrue((sdk / '.last-used').is_file())
 
+    def sdk_switch_fixture(self):
+        # Real CMake and the production shared-core runner; tiny host-compiler
+        # SDKs have the same version and never use FetchContent or downloads.
+        host_compiler = shutil.which('clang++')
+        if not host_compiler:
+            self.skipTest('Clang required for the --check-web compiler flags')
+        self.base = self.base.resolve()
+        self.project = self.project.resolve()
+        sdk, first, _ = self.web_sdk_fixture(True)
+        second_sdk = self.base / 'second-cache/emsdk' / sdk.name
+        shutil.copytree(sdk, second_sdk)
+        second = second_sdk / first.relative_to(sdk)
+        (self.base / 'sdk-bin/cmake').unlink()
+        (self.base / 'sdk-bin/cmake').symlink_to(shutil.which('cmake'))
+        for name in ('make', 'c++', 'as', 'ld', 'ar', 'ranlib', 'ccache'):
+            executable = shutil.which(name)
+            if executable:
+                (self.base / 'sdk-bin' / name).symlink_to(executable)
+        for selected_sdk, toolchain in ((sdk, first), (second_sdk, second)):
+            (selected_sdk / 'upstream/emscripten/emcc').chmod(0o755)
+            compiler = selected_sdk / 'upstream/emscripten/em++'
+            compiler.write_text('#!/bin/sh\nexec "' + host_compiler + '" "$@"\n', encoding='utf-8')
+            compiler.chmod(0o755)
+            toolchain.write_text('set(CMAKE_CXX_COMPILER "' + compiler.as_posix() + '")\n', encoding='utf-8')
+        core = self.base / 'fixture-core'
+        core.mkdir()
+        (core / 'fixture.cpp').write_text('int fixture() { return 42; }\n', encoding='utf-8')
+        (core / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.20)\n'
+            'include("${CMAKE_BINARY_DIR}/tc_app_settings.cmake")\n'
+            'project(core_fixture LANGUAGES CXX)\n'
+            'add_library(TrussC STATIC fixture.cpp)\n', encoding='utf-8')
+        self.web_core = self.base / 'shared-core/Release'
+        runner = (ROOT / 'core/cmake/tc_build_core.cmake').as_posix()
+        (self.project / 'settings.in').write_text(
+            'set(CMAKE_TOOLCHAIN_FILE [=[@CMAKE_TOOLCHAIN_FILE@]=] CACHE FILEPATH "" FORCE)\n',
+            encoding='utf-8')
+        (self.project / 'request.in').write_text(''.join(
+            'set(' + key + ' [=[' + value + ']=])\n' for key, value in {
+                'root': self.web_core.parent.as_posix(), 'entry': self.web_core.as_posix(),
+                'core': core.as_posix(), 'settings': '@CMAKE_BINARY_DIR@/settings.cmake',
+                'web_toolchain': '@CMAKE_TOOLCHAIN_FILE@',
+                'generator_args': '-G;Unix Makefiles',
+            }.items()), encoding='utf-8')
+        (self.project / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.20)\n'
+            'project(sdk_switch LANGUAGES CXX)\n# TRUSSC_DIR fixture\n'
+            'set(CMAKE_EXPORT_COMPILE_COMMANDS ON)\n'
+            'add_executable(app src/main.cpp)\n'
+            'file(APPEND "${CMAKE_BINARY_DIR}/configure-calls" "configure\\n")\n'
+            'configure_file(settings.in settings.cmake @ONLY)\n'
+            'configure_file(request.in request.cmake @ONLY)\n'
+            'execute_process(COMMAND "${CMAKE_COMMAND}" -Drequest=${CMAKE_BINARY_DIR}/request.cmake '
+            '-Dmode=configure -P "' + runner + '" COMMAND_ERROR_IS_FATAL ANY)\n'
+            'add_custom_target(core_build ALL COMMAND "${CMAKE_COMMAND}" '
+            '-Drequest=${CMAKE_BINARY_DIR}/request.cmake -Dmode=build -Dconfig=Release -P "' + runner + '")\n',
+            encoding='utf-8')
+        return first, second
+
+    def assert_web_sdk(self, toolchain):
+        for build in (self.project / 'build-web', self.web_core):
+            cache = (build / 'CMakeCache.txt').read_text(encoding='utf-8')
+            self.assertIn('CMAKE_TOOLCHAIN_FILE:', cache)
+            self.assertIn(toolchain.as_posix(), cache)
+            compilers = list((build / 'CMakeFiles').glob('*/CMakeCXXCompiler.cmake'))
+            self.assertTrue(compilers)
+            self.assertTrue(all(str(toolchain.parents[3] / 'em++') in p.read_text(encoding='utf-8')
+                                for p in compilers))
+            systems = list((build / 'CMakeFiles').glob('*/CMakeSystem.cmake'))
+            self.assertTrue(systems)
+            self.assertTrue(all(toolchain.as_posix() in p.read_text(encoding='utf-8') for p in systems))
+
+    def test_web_sdk_switch_existing_locations_and_incremental_reuse(self):
+        first, second = self.sdk_switch_fixture()
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assert_web_sdk(first)
+        for build in (self.project / 'build-web', self.web_core):
+            (build / 'CMakeFiles/old-sdk-state').touch()
+        self.env['TRUSSC_CACHE_DIR'] = str(second.parents[7])
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertEqual(report['output'].count('Emscripten SDK location changed'), 1, report)
+        self.assert_web_sdk(second)
+        for build in (self.project / 'build-web', self.web_core):
+            self.assertFalse((build / 'CMakeFiles/old-sdk-state').exists())
+            (build / 'CMakeFiles/same-sdk-state').touch()
+        tracked = [p for root in (self.project / 'build-web', self.web_core) for p in root.rglob('*')
+                   if p.suffix == '.o' or p.name in ('configure-calls', 'CMakeCache.txt')]
+        self.assertTrue(any(p.suffix == '.o' for p in tracked))
+        before = {p: p.stat().st_mtime_ns for p in tracked}
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertNotIn('Emscripten SDK location changed', report['output'])
+        self.assertEqual(before, {p: p.stat().st_mtime_ns for p in tracked})
+        for build in (self.project / 'build-web', self.web_core):
+            self.assertTrue((build / 'CMakeFiles/same-sdk-state').exists())
+
+    def test_web_sdk_selection_precedence_and_check_web(self):
+        first, second = self.sdk_switch_fixture()
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.env['EMSDK'] = str(second.parents[5])
+        report = self.operate('sdk-web-check')
+        self.assertTrue(report['success'], report)
+        self.assertEqual(report['output'].count('Emscripten SDK location changed'), 1, report)
+        self.assert_web_sdk(second)
+        self.env.pop('EMSDK')
+        # PATH takes precedence over the explicit cache root (still SDK A).
+        (self.base / 'sdk-bin/emcc').symlink_to(second.parents[3] / 'emcc')
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertNotIn('Emscripten SDK location changed', report['output'])
+        self.assert_web_sdk(second)
+        # EMSDK wins over PATH and the explicit cache.
+        self.env['EMSDK'] = str(first.parents[5])
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertEqual(report['output'].count('Emscripten SDK location changed'), 1, report)
+        self.assert_web_sdk(first)
+
+    def test_web_sdk_no_environment_selection_preserves_recorded_sdk(self):
+        first, second = self.sdk_switch_fixture()
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.env.pop('EMSDK')
+        self.env.pop('TRUSSC_CACHE_DIR')
+        home = self.base / 'home'
+        shutil.copytree(second.parents[7], home / '.trussc')
+        self.env['HOME'] = str(home)
+        presets = self.project / 'CMakePresets.json'
+        data = json.loads(presets.read_text(encoding='utf-8'))
+        data['configurePresets'][0]['toolchainFile'] = str(second)
+        presets.write_text(json.dumps(data), encoding='utf-8')
+        build = self.project / 'build-web'
+        (build / 'CMakeFiles/keep-state').touch()
+        calls = (build / 'configure-calls').read_bytes()
+        for selection in (None, str(self.base / 'incomplete-cache')):
+            if selection:
+                self.env['TRUSSC_CACHE_DIR'] = selection
+            report = self.operate('sdk-web-build')
+            self.assertTrue(report['success'], report)
+            self.assertNotIn('Emscripten SDK location changed', report['output'])
+            self.assertTrue((build / 'CMakeFiles/keep-state').exists())
+            self.assertEqual((build / 'configure-calls').read_bytes(), calls)
+            self.assert_web_sdk(first)
+
+    def test_web_sdk_symlinked_cache_root_preserves_recorded_spelling(self):
+        first, _ = self.sdk_switch_fixture()
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        alias = self.base / 'cache-alias'
+        alias.symlink_to(first.parents[7], target_is_directory=True)
+        self.env['TRUSSC_CACHE_DIR'] = str(alias)
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertNotIn('Emscripten SDK location changed', report['output'])
+        self.assert_web_sdk(first)
+
+    def test_web_sdk_switch_reports_when_shared_core_already_matches(self):
+        first, second = self.sdk_switch_fixture()
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.env['EMSDK'] = str(second.parents[5])
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        # Model another app having already switched the shared entry, with
+        # this project's cache still recording the previous SDK.
+        cache = self.project / 'build-web/CMakeCache.txt'
+        cache.write_text(cache.read_text(encoding='utf-8').replace(second.as_posix(), first.as_posix()),
+                         encoding='utf-8')
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertEqual(report['output'].count('Emscripten SDK location changed'), 1, report)
+        self.assert_web_sdk(second)
+
+    def test_web_sdk_missing_recorded_toolchain_switches(self):
+        first, second = self.sdk_switch_fixture()
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        first.unlink()
+        self.env['EMSDK'] = str(second.parents[5])
+        report = self.operate('sdk-web-build')
+        self.assertTrue(report['success'], report)
+        self.assertEqual(report['output'].count('Emscripten SDK location changed'), 1, report)
+        self.assert_web_sdk(second)
+
     def test_cached_sdk_environment_does_not_reach_native_build(self):
         _, _, calls = self.web_sdk_fixture(True)
         self.env.pop('EM_CONFIG', None)
