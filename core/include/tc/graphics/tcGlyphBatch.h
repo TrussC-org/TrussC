@@ -278,6 +278,7 @@ private:
     std::vector<Placement> placements_;
     uint64_t atlasGeneration_ = 0;
     std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> atlasGenerations_;
+    std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> atlasGenerationScratch_;
     void refreshAtlas() {
         if (!font_.atlasManager_) return;
         // Keep the original scalar check for a single face. In particular,
@@ -292,8 +293,17 @@ private:
             atlasGeneration_ = generation;
             return;
         }
-        std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> generations;
-        for (auto* face : font_.loadedFaces()) generations.emplace_back(face, face->getAtlasGeneration());
+        // Match loadedFaces() order and deduplication while reusing capacity.
+        auto& generations = atlasGenerationScratch_;
+        generations.clear();
+        auto append = [&](auto&& self, const Font& font) -> void {
+            auto* manager = font.atlasManager_.get();
+            if (manager && std::find_if(generations.begin(), generations.end(),
+                [manager](const auto& entry) { return entry.first == manager; }) == generations.end())
+                generations.emplace_back(manager, manager->getAtlasGeneration());
+            for (const auto& face : font.fallbacks_) self(self, *face);
+        };
+        append(append, font_);
         if (generations == atlasGenerations_) return;
         bool facesChanged = generations.size() != atlasGenerations_.size();
         if (!facesChanged) for (size_t i = 0; i < generations.size(); ++i)
@@ -320,7 +330,7 @@ private:
         } else {
             for (const auto& placement : placements_) appendVertices<true>(placement.placed, placement.matrix, placement.color);
         }
-        atlasGenerations_ = std::move(generations);
+        atlasGenerations_.swap(generations);
     }
     template<bool UseFallbacks>
     void append(const Font::PlacedGlyph& placed, const Mat4& matrix, const Color& color) {
