@@ -827,6 +827,7 @@ static void checkHeadlessTimeout() {
 #endif
 
 int main(int argc, char** argv) {
+    tc::getMainThreadId();  // No runApp() here: pin this thread before a worker asks
 #ifndef __EMSCRIPTEN__
     if (argc == 2 && string(argv[1]) == "--server-only") {
         tcCoreTest::WindowFixture loopWindow;  // carries the update event
