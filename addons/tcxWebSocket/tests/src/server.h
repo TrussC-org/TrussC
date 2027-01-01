@@ -353,8 +353,15 @@ void checkServerFullQueue() {
     c.open(server);
     c.stalled = true;
     const int id = rec.lastId();
-    const vector<char> big(16 * 1024 * 1024);
-    while (server.sendAsync(id, big)) {}
+    // The OS takes some of it before it stalls, Windows a whole send at a time:
+    // the queue counts as full once it stays so.
+    const vector<char> big(4 * 1024 * 1024);
+    auto accepted = chrono::steady_clock::now();
+    const auto giveUp = accepted + chrono::seconds(10);
+    for (auto now = accepted; now < giveUp && now - accepted < chrono::milliseconds(300); now = chrono::steady_clock::now()) {
+        if (server.sendAsync(id, big)) accepted = now;
+        else this_thread::sleep_for(chrono::milliseconds(5));
+    }
     check("full queue: reached", server.sendAsync(id, string("x")).error == SendError::QueueFull);
     c.tcp.send(clientFrame(0x88, closePayload(1000)));
     check("full queue: a Close that could not be answered is not clean", waitFor([&] { return rec.closeCount() == 1; }) &&
