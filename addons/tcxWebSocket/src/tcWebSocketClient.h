@@ -102,6 +102,8 @@ public:
     bool connect(const std::string& url);
     void disconnect();
 
+    // A string goes out as a text message (it must be UTF-8), a vector as a
+    // binary message, on native and web alike.
     bool send(const std::string& message);
     bool send(const std::vector<char>& data);
 
@@ -176,6 +178,7 @@ private:
     std::atomic<bool> externalClose_{true};
     bool send(const std::string& message);
     bool send(const std::vector<char>& data);
+    bool sendMessage(uint8_t opcode, const char* data, size_t len);
     bool sendPing(const std::string& payload);
     trussc::internal::EventSnapshotDelivery<void> onOpen, onClose;
     trussc::internal::EventSnapshotDelivery<EventArgs> onMessage;

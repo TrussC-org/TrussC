@@ -772,6 +772,7 @@ static void runLoopbackTests() {
 }
 
 #include "ingress.h"
+#include "server.h"
 
 // #947: a local silent peer, with timeout delivery owned by runHeadlessApp.
 #ifndef __EMSCRIPTEN__
@@ -826,7 +827,15 @@ static void checkHeadlessTimeout() {
 #endif
 
 int main(int argc, char** argv) {
+    tc::getMainThreadId();  // No runApp() here: pin this thread before a worker asks
 #ifndef __EMSCRIPTEN__
+    if (argc == 2 && string(argv[1]) == "--server-only") {
+        tcCoreTest::WindowFixture loopWindow;  // carries the update event
+        runServerTests();
+        printf("\n%d passed, %d failed\n", g_pass, g_fail);
+        return g_fail ? 1 : 0;
+    }
+    if (argc == 3 && string(argv[1]) == "--echo-server") return runEchoServer(atoi(argv[2]));
     if (argc == 2 && string(argv[1]) == "--headless-events") {
         checkHeadlessTimeout();
         return g_fail ? 1 : 0;
@@ -910,6 +919,9 @@ int main(int argc, char** argv) {
     }
 
     runLoopbackTests();
+#ifndef __EMSCRIPTEN__
+    runServerTests();
+#endif
 
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

@@ -889,7 +889,9 @@ WebSocket client and server.
 
 **Features:**
 - WebSocket client (ws:// and wss://)
-- WebSocket server
+- WebSocket server (`ws://`, native only) for browsers and native apps: see
+  `tcWebSocketServer.h` and `example-webSocketServer`. For `wss://`, put a TLS
+  reverse proxy in front
 - Text and binary messages
 - For `wss://`: TLS cert verification **on by default**. Use
   `setTlsVerifyNone()` or `setTlsCACertificate(pem)` on the client if needed
