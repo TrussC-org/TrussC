@@ -486,6 +486,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     vector<string> cfg = {cmake, "--preset", targetPreset};
     cfg.insert(cfg.end(), plan.defines.begin(), plan.defines.end());
     bool needConfigure = plan.configure;
+    bool webToolchainReset = false;
     if (targetPreset == "web") {
         // Resolve/acquire only for the configure/build, after validation and
         // metadata bootstrap. A saved user toolchain is usable without EMSDK.
@@ -500,12 +501,14 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             const auto previousPython = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE");
             needConfigure |= previousPython != python->second;
         }
-        const bool changedToolchain = fs::path(previous) != fs::path(detected);
+        const bool changedToolchain = !sameWebToolchain(previous, detected);
         needConfigure |= missingToolchain || changedToolchain;
         // CMake retains compiler paths when changing toolchains in an existing
         // cache. Start clean so a removed/moved SDK cannot compile again.
-        if (!dryRun && !previous.empty() && (missingToolchain || changedToolchain))
+        if (!dryRun && !previous.empty() && (missingToolchain || changedToolchain)) {
             removeBuildDirectory(buildFolder);
+            webToolchainReset = true;
+        }
     }
     const string addonPathsJson = Json(resolvedAddonPaths).dump();
     const string cachedAddonPaths = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_ADDON_PATHS");
@@ -580,6 +583,9 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     for (const auto& addon : resolvedAddonPaths) excludedSources.push_back(addon.second);
     optional<WebBuildWarnings> webWarnings;
     if (targetPreset == "web") webWarnings.emplace(projectPath, excludedSources, buildFolder);
+    bool webSdkSwitchMessageSeen = false;
+    string webSdkSwitchTail;
+    const string webSdkSwitchReason = "Emscripten SDK location changed";
     auto runFiltered = [&](const vector<string>& argv, BuildOutputFilter::Phase phase) {
         // Only configure/build failures can justify update advice.
         advice.projectPath = projectPath;
@@ -603,6 +609,13 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         filter.begin();
         const auto child = runProcess(argv, [&](const char* data, size_t size) {
             if (webWarnings) webWarnings->write(data, size);
+            if (webToolchainReset && !webSdkSwitchMessageSeen) {
+                webSdkSwitchTail.append(data, size);
+                webSdkSwitchMessageSeen = webSdkSwitchTail.find(webSdkSwitchReason) != string::npos;
+                // Retain enough for a diagnostic split across child chunks.
+                if (webSdkSwitchTail.size() > webSdkSwitchReason.size())
+                    webSdkSwitchTail.erase(0, webSdkSwitchTail.size() - webSdkSwitchReason.size());
+            }
             filter.write(data, size);
         }, processOptions);
         result.stopped |= child.stopped;
@@ -616,6 +629,12 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
 
     int rc = 0;
     if (needConfigure) rc = runFiltered(cfg, BuildOutputFilter::Phase::Configure);
+    // Normally the shared-core runner explains the switch. Also explain a
+    // project reset when that core already uses the selected SDK (or configure
+    // failed before reaching it), without printing a second switch message.
+    if (webToolchainReset && !webSdkSwitchMessageSeen)
+        out << "[build] Emscripten SDK location changed or the recorded toolchain is missing; configuring "
+            << buildFolder.string() << " fresh.\n";
     const auto checkHeaders = buildFolder / "_tc_web_check_headers.cmake";
     if (rc == 0 && input.checkWeb && !result.stopped && fs::exists(checkHeaders))
         rc = runFiltered({cmake, "-P", fs::absolute(checkHeaders).string()}, BuildOutputFilter::Phase::Configure);

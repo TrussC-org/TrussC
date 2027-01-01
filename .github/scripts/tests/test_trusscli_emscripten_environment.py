@@ -64,6 +64,27 @@ class SdkEnvironmentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
+    def test_toolchain_identity_uses_resolved_paths(self):
+        self.sdk()
+        equivalent = [str(self.toolchain.parent / '..' / 'Platform' / self.toolchain.name)]
+        if sys.platform != 'win32':
+            alias = self.base / 'cache-alias'
+            alias.symlink_to(self.cache, target_is_directory=True)
+            equivalent.append(str(alias / self.toolchain.relative_to(self.cache)))
+        if sys.platform == 'win32':
+            equivalent.extend([self.toolchain.as_posix().upper(), str(self.toolchain).lower()])
+        for value in equivalent:
+            with self.subTest(path=value):
+                result = subprocess.run([str(self.driver), 'same-toolchain', str(self.toolchain), value],
+                                        capture_output=True, text=True, encoding='utf-8', timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, 'same')
+        result = subprocess.run([str(self.driver), 'same-toolchain', str(self.toolchain),
+                                 str(self.base / 'another-sdk/Emscripten.cmake')],
+                                capture_output=True, text=True, encoding='utf-8', timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'different')
+
     def config_roots(self, env):
         # Evaluate the selected config with/without the child overrides, using
         # the same EM_<KEY> precedence as Emscripten tools/config.py.

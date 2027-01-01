@@ -100,7 +100,8 @@ int main(int argc, char** argv) {
         input.cancel = &cancel;
         input.jobs = 1;
         if (mode == "ios") input.targetPreset = "ios";
-        if (mode == "sdk-web-build") {
+        if (mode == "sdk-web-build" || mode == "sdk-web-check") {
+            input.checkWeb = mode == "sdk-web-check";
             input.targetPreset = "web";
             input.confirmFetch = [&](const std::vector<std::string>&) {
                 fetchAsked = true;
