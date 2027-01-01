@@ -133,6 +133,9 @@ void cpuChecks() {
     for (int i = 0; i < 10000; ++i) font.addFallback(fallbackFile);
     check("per-frame duplicates have bounded list", Access::fallbackCount(font) == 1);
     check("same shared face counted once", font.getAtlasCount() == pages && font.getMemoryUsage() == bytes && font.getLoadedGlyphCount() == glyphs);
+    check("duplicate fallbacks preserve metrics", font.getLineHeight() == std::max(mainOnly.getLineHeight(), japanese.getLineHeight()) &&
+          font.getAscent() == std::max(mainOnly.getAscent(), japanese.getAscent()) &&
+          font.getDescent() == std::min(mainOnly.getDescent(), japanese.getDescent()));
     check("aggregate memory", bytes == mainOnly.getMemoryUsage() + japanese.getMemoryUsage());
     check("aggregate glyph count", glyphs == mainOnly.getLoadedGlyphCount() + japanese.getLoadedGlyphCount());
     check("aggregate atlas lookup", font.getAtlas(pages - 1) != nullptr && font.getAtlas(pages) == nullptr);

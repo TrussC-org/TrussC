@@ -3175,11 +3175,16 @@ private:
     LineMetrics fallbackMetrics() const {
         if (!atlasManager_) return {};
         LineMetrics result{atlasManager_->getLineHeight(), atlasManager_->getAscent(), atlasManager_->getDescent()};
-        if (!fallbacks_.empty()) for (auto* face : loadedFaces()) {
-            result.height = std::max(result.height, face->getLineHeight());
-            result.ascent = std::max(result.ascent, face->getAscent());
-            result.descent = std::min(result.descent, face->getDescent());
-        }
+        // Repeated managers do not change these extrema; no face list is needed.
+        auto append = [&](auto&& self, const Font& font) -> void {
+            if (auto* face = font.atlasManager_.get()) {
+                result.height = std::max(result.height, face->getLineHeight());
+                result.ascent = std::max(result.ascent, face->getAscent());
+                result.descent = std::min(result.descent, face->getDescent());
+            }
+            for (const auto& face : font.fallbacks_) self(self, *face);
+        };
+        if (!fallbacks_.empty()) append(append, *this);
         return {result.height / dpiScale_, result.ascent / dpiScale_, result.descent / dpiScale_};
     }
     // A named set uses one completion slot. Keep the main candidate private
