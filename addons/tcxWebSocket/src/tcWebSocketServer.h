@@ -68,6 +68,9 @@ public:
     // that client is still running on another thread, or from that listener
     // itself, it fires as soon as the listener returns. A connection that never
     // finishes the handshake fires neither.
+    //
+    // A listener must not throw. Deliver::Main queues events until the next
+    // update, without a limit unless the event has a setMainThreadDeliveryLimit().
     // -------------------------------------------------------------------------
     Event<ServerOpenEventArgs> onOpen;
     Event<ServerMessageEventArgs> onMessage;

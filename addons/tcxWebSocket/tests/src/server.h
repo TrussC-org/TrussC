@@ -70,13 +70,14 @@ struct RawClient {
     mutex m;
     string inbox;
     bool closed = false;
+    atomic<bool> stalled{false};  // stop reading, so that the server's queue fills up
     EventListener receiveL, disconnectL;
 
     RawClient() {
-        receiveL = tcp.onReceive.listen([this](TcpReceiveEventArgs& e) { lock_guard<mutex> l(m); inbox.append(e.data.begin(), e.data.end()); });
+        receiveL = tcp.onReceive.listen([this](TcpReceiveEventArgs& e) { while (stalled) this_thread::sleep_for(chrono::milliseconds(1)); lock_guard<mutex> l(m); inbox.append(e.data.begin(), e.data.end()); });
         disconnectL = tcp.onDisconnect.listen([this](TcpDisconnectEventArgs&) { lock_guard<mutex> l(m); closed = true; });
     }
-    ~RawClient() { tcp.disconnect(); }
+    ~RawClient() { stalled = false; tcp.disconnect(); }
     bool connect(Server& s) { return tcp.connect("127.0.0.1", s.getPort()); }
     bool open(Server& s, const string& extra = "", const string& path = "/") {
         return connect(s) && tcp.send(handshake(extra, path)) && waitFor([&] { return head().find("101") != string::npos && head().size() > 20; });
@@ -207,6 +208,9 @@ void checkServerHandshake() {
         {"folded header", without(good, "\r\n\r\n", "\r\nX-A: b\r\n c\r\n\r\n"), "400"},
         {"space before colon", without(good, "Host:", "Host :"), "400"},
         {"HTTP/1.0", without(good, "HTTP/1.1", "HTTP/1.0"), "400"},
+        {"escape in the path", handshake("", "/a\x1b[2J"), "400"},
+        {"tab in the path", handshake("", "/a\tb"), "400"},
+        {"DEL in the path", handshake("", "/a\x7f"), "400"},
         {"17 KB header", handshake("X-Pad: " + string(17 * 1024, 'a') + "\r\n"), "431"},
         {"17 KB without an end", string("GET /") + string(17 * 1024, 'a'), "431"},
     };
@@ -306,6 +310,9 @@ void checkServerFrames() {
         {"continuation alone", clientFrame(0x80, "x"), 1002},
         {"text inside a fragmented message", clientFrame(0x01, "a") + clientFrame(0x81, "b"), 1002},
         {"length with the top bit set", mask(negative), 1002},
+        {"1 byte with a 16-bit length", string("\x81\xFE\x00\x01", 4) + "abcdx", 1002},
+        {"125 bytes with a 16-bit length", string("\x82\xFE\x00\x7D", 4) + "abcd" + string(125, 'x'), 1002},
+        {"126 bytes with a 64-bit length", string("\x82\xFF\0\0\0\0\0\0\0\x7E", 10) + "abcd" + string(126, 'x'), 1002},
         {"length over the limit", mask(huge), 1009},
         {"1001 bytes", clientFrame(0x82, string(1001, 'x')), 1009},
         {"fragments over the limit", clientFrame(0x02, string(600, 'x')) + clientFrame(0x80, string(600, 'x')), 1009},
@@ -334,6 +341,26 @@ void checkServerFrames() {
         waitFor([&] { return c.closeStatus() != 0; });
         check("violation: a client that stays is cut", pumpUntil([&] { return c.isClosed(); }, 3000));
     }
+}
+
+// The client sends Close while its own messages wait in a full queue
+void checkServerFullQueue() {
+    Server server;
+    server.setSendAsyncBufferSize(1024);
+    ServerRecorder rec(server);
+    if (!startLocal(server)) { check("full queue: start", false); return; }
+    RawClient c;
+    c.open(server);
+    c.stalled = true;
+    const int id = rec.lastId();
+    const vector<char> big(16 * 1024 * 1024);
+    while (server.sendAsync(id, big)) {}
+    check("full queue: reached", server.sendAsync(id, string("x")).error == SendError::QueueFull);
+    c.tcp.send(clientFrame(0x88, closePayload(1000)));
+    check("full queue: a Close that could not be answered is not clean", waitFor([&] { return rec.closeCount() == 1; }) &&
+          rec.lastClose().code == 1000 && !rec.lastClose().wasClean);
+    c.stalled = false;
+    check("full queue: the connection still ends", waitFor([&] { return c.isClosed(); }) && c.closeStatus() == 0);
 }
 
 void checkServerDeadlines() {
@@ -515,6 +542,7 @@ void runServerTests() {
     checkServerWithClient();
     checkServerHandshake();
     checkServerFrames();
+    checkServerFullQueue();
     checkServerDeadlines();
     checkServerStop();
     checkServerFromListener();

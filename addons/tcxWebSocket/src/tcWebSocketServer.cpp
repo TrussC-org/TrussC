@@ -138,6 +138,12 @@ struct UpgradeRequest {
     string refusal;  // status line when refused, e.g. "400 Bad Request"
 };
 
+// Headers may contain tabs, the request line may not
+bool hasControlCharacter(string_view line, bool allowTab) {
+    for (char c : line) if (((unsigned char)c < 0x20 && !(allowTab && c == '\t')) || c == 0x7F) return true;
+    return false;
+}
+
 // `head` is the request up to, not including, the final CRLFCRLF
 UpgradeRequest parseUpgrade(string_view head) {
     UpgradeRequest out;
@@ -145,6 +151,7 @@ UpgradeRequest parseUpgrade(string_view head) {
 
     size_t lineEnd = head.find("\r\n");
     string_view line = head.substr(0, lineEnd);
+    if (hasControlCharacter(line, false)) return refuse("400 Bad Request");
     const size_t sp1 = line.find(' '), sp2 = line.rfind(' ');
     if (sp1 == string_view::npos || sp2 == sp1) return refuse("400 Bad Request");
     const string_view version = line.substr(sp2 + 1);
@@ -162,7 +169,7 @@ UpgradeRequest parseUpgrade(string_view head) {
         // proxies and servers are known to read differently.
         if (colon == string_view::npos || colon == 0 ||
             line.substr(0, colon).find_first_of(" \t") != string_view::npos) return refuse("400 Bad Request");
-        for (char c : line) if (((unsigned char)c < 0x20 && c != '\t') || c == 0x7F) return refuse("400 Bad Request");
+        if (hasControlCharacter(line, true)) return refuse("400 Bad Request");
         const string name = toLowerAscii(line.substr(0, colon));
         const string value(trim(line.substr(colon + 1)));
         auto [it, added] = headers.emplace(name, value);
@@ -201,6 +208,7 @@ struct Connection {
     std::mutex mutex;
     Phase phase = Phase::Handshake;
     bool closeFired = false;       // finish() ran
+    bool closeQueued = false;      // false if the send queue had no room for our Close
     bool opened = false;           // onOpen fired or is about to
     bool delivering = false;       // a listener is running for this client
     bool closePending = false;     // onClose waits for that listener
@@ -544,6 +552,11 @@ bool Server::State::readFrame(const ConnectionPtr& c, size_t& pos) {
         header = 10;
         if (size >> 63) { fail(c, 1002, "Invalid frame length"); return false; }
     }
+    // RFC 6455 5.2: the shortest form that fits
+    if ((header == 4 && size < 126) || (header == 10 && size < 65536)) {
+        fail(c, 1002, "Frame length is not minimal");
+        return false;
+    }
     if (!control && size > c->maxMessageSize - c->message.size()) {
         fail(c, 1009, "Message too big");
         return false;
@@ -615,11 +628,13 @@ void Server::State::readClose(const ConnectionPtr& c, const char* payload, size_
         if (!isValidUtf8(reason.data(), reason.size())) { fail(c, 1007, "Close reason is not valid UTF-8"); return; }
     }
     c->discard = true;
+    bool clean;
     {
         lock_guard<mutex> lock(c->mutex);
         if (c->phase == Phase::Open) queueClose(*c, code, "");  // else: this answers ours
+        clean = c->closeQueued;
     }
-    finish(c, code, reason, true);
+    finish(c, code, reason, clean);
     dropWhenFlushed(c);
 }
 
@@ -634,7 +649,7 @@ void Server::State::queueClose(Connection& c, uint16_t code, const string& reaso
         payload.push_back((char)code);
         payload += reason;
     }
-    queue(c.id, makeFrame(0x8, payload.data(), payload.size()));
+    c.closeQueued = (bool)queue(c.id, makeFrame(0x8, payload.data(), payload.size()));
     c.phase = Phase::Closing;
     c.deadline = Clock::now() + kCloseTimeout;
 }
