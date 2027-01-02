@@ -80,7 +80,8 @@ public:
         font_.initResources();
         // Request mips before recording; dirty pages are published once at the
         // target flush, before any recorded draw replays.
-        for (auto* face : font_.loadedFaces()) face->requestMipmaps();
+        if (font_.fallbacks_.empty()) font_.atlasManager_->requestMipmaps();
+        else for (const auto& entry : atlasGenerations_) entry.first->requestMipmaps();
         const auto blend = target->currentBlendMode;
         auto selection = internal::fillSelection(blend, target->depthTestEnabled, target->customBlendId);
         selection.role = internal::PipelineRole::GlyphBatch;
@@ -99,18 +100,14 @@ public:
         });
         if (!pipeline.raw.id) return;
         const Mat4 mvp = (target->camera.currentProjectionMatrix * target->camera.currentViewMatrix * transform).transposed();
-        // Upload every dirty run before queuing any of this batch's draws.
-        // Buffer copies suspend/flush the existing target prefix, like StorageBuffer.
-        size_t quads = 0;
-        for (size_t i = 0; i < activeRuns_; ++i) {
-            if (runs_[i].upload()) quads = std::max(quads, runs_[i].vertices.size() / 4);
-        }
-        if (!quads) return;
+        // One ordered vertex stream, with immutable shared quad indices.
+        // Copies suspend/flush the target prefix before recording any ranges.
+        if (stream_.vertices.empty() || !stream_.upload()) return;
+        const size_t quads = stream_.vertices.size() / 4;
         const auto indices = internal::glyphBatchIndices(quads);
         if (sg_query_buffer_state(indices) != SG_RESOURCESTATE_VALID) return;
         for (size_t i = 0; i < activeRuns_; ++i) {
             auto& page = runs_[i];
-            if (page.dirty || !page.gpu) continue;
             if (page.atlasIndex >= page.face->getAtlasCount()) continue;
             const sg_view view = page.face->recordAtlas(page.atlasIndex);
             if (!view.id) continue;
@@ -129,13 +126,15 @@ public:
             command.stencilDescKey = target->stencilDescKey;
             command.pipeline = pipeline.raw;
             command.pipelineGeneration = target->resources().rawCache;
-            command.vertexCount = static_cast<int>(page.vertices.size() / 4 * 6); // indexed sg_draw count
-            command.bindings.vertex_buffers[0] = page.gpu->vertices;
+            command.vertexCount = static_cast<int>(page.quads * 6); // indexed sg_draw count
+            command.firstElement = static_cast<int>(page.firstQuad * 6);
+            command.bindings.vertex_buffers[0] = stream_.gpu->vertices;
             command.bindings.index_buffer = indices;
             command.bindings.views[0] = view;
             command.bindings.samplers[0] = internal::fontSamplers().mipped;
-            command.uniforms.emplace_back(0, std::vector<uint8_t>(sizeof(params)));
-            std::memcpy(command.uniforms.back().second.data(), &params, sizeof(params));
+            static_assert(sizeof(params) == sizeof(command.glyphParams));
+            std::memcpy(command.glyphParams.data(), &params, sizeof(params));
+            command.hasGlyphParams = true;
             command.layerId = target->sglLayerNext;
             if (internal::appendTargetRecording(*target, target->deferredShaderDraws, std::move(command)))
                 target->advanceLayer();
@@ -145,7 +144,7 @@ public:
         inputs_.clear();
         placements_.clear();
         activeRuns_ = 0;
-        for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
+        stream_.vertices.clear(); stream_.dirty = true;
     }
 
 private:
@@ -216,6 +215,9 @@ private:
     struct Run {
         internal::FontAtlasManager* face = nullptr;
         size_t atlasIndex = 0;
+        size_t firstQuad = 0, quads = 0;
+    };
+    struct Stream {
         std::vector<Vertex> vertices;
         std::vector<std::unique_ptr<Buffers>> uploads;
         Buffers* gpu = nullptr;
@@ -287,7 +289,7 @@ private:
             const auto generation = font_.atlasManager_->getAtlasGeneration();
             if (generation == atlasGeneration_) return;
             activeRuns_ = 0;
-            for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
+            stream_.vertices.clear(); stream_.dirty = true;
             for (const auto& placement : placements_)
                 appendVertices<false>(placement.placed, placement.matrix, placement.color);
             atlasGeneration_ = generation;
@@ -309,7 +311,7 @@ private:
         if (!facesChanged) for (size_t i = 0; i < generations.size(); ++i)
             facesChanged = facesChanged || generations[i].first != atlasGenerations_[i].first;
         activeRuns_ = 0;
-        for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
+        stream_.vertices.clear(); stream_.dirty = true;
         if (facesChanged && !inputs_.empty()) {
             placements_.clear();
             const auto h = alignH_, v = alignV_;
@@ -351,8 +353,7 @@ private:
         }
         if (newRun) {
             if (activeRuns_ == runs_.size()) runs_.emplace_back();
-            runs_[activeRuns_].face = face;
-            runs_[activeRuns_++].atlasIndex = index;
+            runs_[activeRuns_++] = {face, index, stream_.vertices.size() / 4, 0};
         }
         appendQuad(runs_[activeRuns_ - 1], *face, *glyph, placed, matrix, color);
     }
@@ -376,9 +377,10 @@ private:
         for (int i = 0; i < 4; ++i) {
             const float dx = corners[i].x - placed.pivotX, dy = corners[i].y - placed.pivotY;
             const Vec4 pos(placed.pivotX + c*dx - si*dy, placed.pivotY + si*dx + c*dy, 0, 1);
-            page.vertices.push_back({matrix * pos, uv[i], color});
+            stream_.vertices.push_back({matrix * pos, uv[i], color});
         }
-        page.dirty = true;
+        ++page.quads;
+        stream_.dirty = true;
     }
     void updateSingleFaceBaseline() {
         // This batch owns a committed Font copy: only setFont/setAlign can
@@ -392,6 +394,7 @@ private:
     Mat4 transform_ = Mat4::identity();
     Color color_{1, 1, 1, 1};
     Font font_;
+    Stream stream_;
     std::vector<Run> runs_;
     size_t activeRuns_ = 0;
     Direction alignH_ = Direction::Left;

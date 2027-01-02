@@ -218,6 +218,7 @@ class GlyphApp : public App {
             setColor(green); multi.drawString("A", 40, 40);
         });
         const auto before = sg_query_stats().cur_frame.num_draw;
+        const auto copiesBefore = sg_query_stats().cur_frame.num_copy_buffer_to_buffer;
         const auto got = render(actual_, [&] {
             GlyphBatch batch; batch.setFont(multi);
             const auto matrix = Mat4::translate(40, 40, 0);
@@ -227,7 +228,8 @@ class GlyphApp : public App {
         const auto draws = sg_query_stats().cur_frame.num_draw - before;
         std::printf("PAGE_ORDER pages=%zu draws=%u B=U+%04X filled=%d A_size=%.1fx%.1f\n",
                     multi.getAtlasCount(), draws, second, filled, a->getWidth(), a->getHeight());
-        compare("interleaved page painter order", expected, got);
+        compare("interleaved page painter order", expected, got, 0);
+        check("interleaved pages use one upload", sg_query_stats().cur_frame.num_copy_buffer_to_buffer - copiesBefore == 1);
         check("A/B/A issues three consecutive run draws", draws == 3);
         const auto singleBefore = sg_query_stats().cur_frame.num_draw;
         render(actual_, [&] {

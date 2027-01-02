@@ -146,6 +146,7 @@ struct ShaderStreamState {
 // every frame; a pooled arena is a possible future optimization.
 struct DeferredShaderDraw {
     int vertexCount = 0;                // generated draw (indexed if bindings has an index buffer); zero selects the stream path
+    int firstElement = 0;               // first index/vertex for generated draws
     int instanceCount = 1;
     int layerId = 0;                    // sokol_gl layer this draw follows
     std::shared_ptr<PipelineGeneration> pipelineGeneration;
@@ -153,6 +154,9 @@ struct DeferredShaderDraw {
     sg_pipeline pipeline = {};          // resolved for the target at submission
     sg_bindings bindings = {};          // buffers + views/samplers snapshot
     std::vector<std::pair<int, std::vector<uint8_t>>> uniforms;  // slot -> block bytes
+    // Fixed GlyphBatch block avoids allocating uniform snapshots per range.
+    std::array<float, 20> glyphParams{}; // mvp + atlas dimensions/premultiplication
+    bool hasGlyphParams = false;
     std::vector<ShaderVertex> vertices; // vertex data
     PrimitiveType type = PrimitiveType::Triangles;
     std::shared_ptr<ShaderStreamState> stream;
@@ -285,8 +289,12 @@ inline void executeDeferredShaderDraw(const DeferredShaderDraw& d) {
                 const sg_range range = {data.data(), data.size()};
                 sg_apply_uniforms(slot, &range);
             }
+            if (d.hasGlyphParams) {
+                const sg_range range = {d.glyphParams.data(), sizeof(d.glyphParams)};
+                sg_apply_uniforms(0, &range);
+            }
             sg_apply_bindings(&d.bindings);
-            sg_draw(0, d.vertexCount, d.instanceCount);
+            sg_draw(d.firstElement, d.vertexCount, d.instanceCount);
             return;
         }
         if (!d.uploadPrepared) {

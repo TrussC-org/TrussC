@@ -299,7 +299,51 @@ struct PictureApp : App {
         pixels.allocate(900, 300, 4);
         return fbo.readPixels(pixels.getData());
     }
-    void setup() override { fbo.allocate(900, 300); }
+    void orderedUploadChecks(Font& font) {
+        // Overlap translucent glyphs from A/A/日/日/A. Adjacent equal pages
+        // merge, but the separated A range must stay after the fallback.
+        const uint32_t cps[] = {U'A', U'A', U'日', U'日', U'A'};
+        const Color colors[] = {Color(1,0,0,.6f), Color(1,1,0,.4f), Color(0,0,1,.8f),
+                                Color(0,1,1,.2f), Color(0,1,0,.6f)};
+        for (int samples : {1, 4}) {
+            fbo.allocate(900, 300, samples);
+            Pixels reference, actual;
+            uint32_t copies = 0, draws = 0;
+            for (bool batched : {false, true}) {
+                GlyphBatch batch; batch.setFont(font);
+                batch.setAlign(Direction::Left, Direction::Baseline);
+                fbo.begin(0,0,0,1); setupScreenOrtho();
+                setBlendMode(BlendMode::Alpha);
+                const auto before = sg_query_stats().cur_frame;
+                for (int version = 0; version < 2; ++version) {
+                    batch.clear();
+                    for (int i = 0; i < 5; ++i) {
+                        const auto cp = cps[version ? 4-i : i];
+                        const float x = 20.f + version*240.f + i*2.f;
+                        batch.add(cp, Mat4::translate(x,80,0), colors[i]);
+                        if (!batched) {
+                            setColor(colors[i]);
+                            font.drawString(cp == U'A' ? "A" : "日", x,80, Direction::Left, Direction::Baseline);
+                            font.drawString(cp == U'A' ? "A" : "日", x+100,80, Direction::Left, Direction::Baseline);
+                        }
+                    }
+                    if (batched) { batch.draw(); batch.draw(Mat4::translate(100,0,0)); }
+                }
+                fbo.end();
+                const auto after = sg_query_stats().cur_frame;
+                if (batched) { copies = after.num_copy_buffer_to_buffer-before.num_copy_buffer_to_buffer;
+                               draws = after.num_draw-before.num_draw; }
+                auto& pixels = batched ? actual : reference;
+                pixels.allocate(900,300,4);
+                check("ordered fallback readback", fbo.readPixels(pixels.getData()));
+            }
+            check("ordered fallback snapshots preserve every pixel", std::memcmp(reference.getData(),actual.getData(),reference.getTotalBytes()) == 0);
+            check("two changed batches upload twice; clean redraws reuse buffers", copies == 2);
+            check("adjacent fallback ranges merge without reordering", draws == 12);
+        }
+        fbo.allocate(900,300);
+    }
+    void setup() override { sg_enable_stats(); fbo.allocate(900, 300); }
     void draw() override {
         Font font, mainOnly, japanese;
         check("GPU main", bool(font.load(fixture, 36)) && bool(mainOnly.load(fixture, 36)));
@@ -347,6 +391,7 @@ struct PictureApp : App {
         fbo.end();
         check("pending GlyphBatch reads", fbo.readPixels(actual.getData()));
         check("pending GlyphBatch relayout matches completed font", std::memcmp(actual.getData(), expected.getData(), actual.getTotalBytes()) == 0);
+        orderedUploadChecks(font);
         if (!pictureDir.empty()) comparisons();
         gpuCompleted = true;
         exitApp();
