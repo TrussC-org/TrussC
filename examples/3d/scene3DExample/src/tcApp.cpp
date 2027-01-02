@@ -12,6 +12,15 @@ class Box : public Node {
         clearMaterial();
     }
 };
+class Floor : public Node {
+    void draw() override {
+        Material material;
+        material.setBaseColor(0.5f, 0.5f, 0.5f);
+        setMaterial(material);
+        drawBox(400, 10, 400);
+        clearMaterial();
+    }
+};
 }
 
 void tcApp::setup() {
@@ -27,6 +36,9 @@ void tcApp::setup() {
         else camera->setPos(0, 0, 400);
     }
     scene->addChild(make_shared<Box>());
+    auto floor = make_shared<Floor>();
+    floor->setY(-80);
+    scene->addChild(floor);
     auto sun = make_shared<LightNode>();
     sun->setDirectional(-0.5f, -1, -0.8f);
     sun->setIntensity(2);
