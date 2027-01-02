@@ -100,7 +100,8 @@ int main(int argc, char** argv) {
         input.cancel = &cancel;
         input.jobs = 1;
         if (mode == "ios") input.targetPreset = "ios";
-        if (mode == "sdk-web-build") {
+        if (mode == "sdk-web-build" || mode == "sdk-web-check") {
+            input.checkWeb = mode == "sdk-web-check";
             input.targetPreset = "web";
             input.confirmFetch = [&](const std::vector<std::string>&) {
                 fetchAsked = true;
@@ -193,9 +194,13 @@ int main(int argc, char** argv) {
         }
     }
     const auto result = operation.get();
+    tc::Json webWarnings = tc::Json::array();
+    for (const auto& warning : result.webWarnings)
+        webWarnings.push_back({{"file", warning.file}, {"line", warning.line},
+            {"column", warning.column}, {"api", warning.api}, {"message", warning.message}});
     std::cout << tc::Json{{"success", result.success}, {"stopped", result.stopped},
         {"exitCode", result.exitCode}, {"builtOnly", result.builtOnly}, {"artifact", result.artifact}, {"message", result.message}, {"error", result.failureReason}, {"logs", result.logLines},
-        {"phases", phases}, {"progress", progress}, {"fetchAsked", fetchAsked}, {"events", events}, {"output", output}, {"stillRunning", stillRunning},
+        {"webWarnings", webWarnings}, {"phases", phases}, {"progress", progress}, {"fetchAsked", fetchAsked}, {"events", events}, {"output", output}, {"stillRunning", stillRunning},
         {"appAliveBeforeForce", appAliveBeforeForce}, {"parentExitedAfterStop", parentExitedAfterStop}, {"survivorBeforeForce", survivorBeforeForce},
         {"cwdUnchangedDuringProcess", cwdUnchangedDuringProcess},
         {"cwdRestored", fs::current_path() == originalDirectory}};

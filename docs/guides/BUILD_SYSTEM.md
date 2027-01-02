@@ -306,6 +306,24 @@ trusscli run --warnings
 The flag is sticky in the CMake cache: once you build with `--warnings`, later builds
 keep it on until you reconfigure without it (e.g. `trusscli update`).
 
+**Web API availability:**
+
+`trusscli build --web` warns at calls to APIs whose `TC_PLATFORMS` or `TC_BACKENDS` lists
+exclude Web or the selected Web backend, and repeats a de-duplicated list at the end.
+`trusscli build --check-web` configures the Web preset and checks only app sources with
+Emscripten's `-fsyntax-only`, using the same SDK, includes, defines, addons and backend.
+It builds and links no app. Findings keep exit code 0; compile errors return nonzero.
+Use `--check-web` alone, without another target option. There is no C++ API to run this CLI check.
+For warning text and a guarded native-only call, see [Web Build: Check API availability](WEB_BUILD.md#check-api-availability)
+([日本語](WEB_BUILD_ja.md#api-の-web-対応を確認する), [한국어](WEB_BUILD_ko.md#api의-web-지원-확인)).
+For example, inside `tcApp::setup()`:
+
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
 **Parallel jobs:**
 
 `trusscli build -j N` (also `--jobs N`, and the same on `trusscli run` and `trusscli upgrade`)

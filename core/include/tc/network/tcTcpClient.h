@@ -67,7 +67,7 @@ struct TcpErrorEventArgs {
 // =============================================================================
 // TcpClient class (base class - parent of TlsClient)
 // =============================================================================
-class TC_PLATFORMS("macos,windows,linux,android,ios") TcpClient {
+class TC_PLATFORMS("macos, windows, linux, android, ios") TcpClient {
     friend struct internal::TcpClientTestAccess;
 protected:
     struct State;
@@ -100,6 +100,7 @@ protected:
         SendResult sendAsync(const std::string& message);
         void setSendTimeout(float seconds);
         void setConnectTimeout(float seconds);
+        void setNoDelay(bool noDelay);
         // A stalled network peer can retain queued sends; a high-water mark limits further queue growth. Above the mark, sendAsync refuses with QueueFull and send waits; a single send can exceed the mark.
         void setSendAsyncBufferSize(size_t bytes);
         // A stalled network peer can retain queued sends; a high-water mark limits further queue growth. Above the mark, sendAsync refuses with QueueFull and send waits; a single send can exceed the mark.
@@ -164,6 +165,7 @@ protected:
         std::atomic<size_t> sendAsyncBufferSize_{16 * 1024 * 1024};
         std::atomic<uint64_t> nextSendId_{0};
         std::atomic<float> connectTimeout_{0.0f};
+        std::atomic<bool> noDelay_{false};
         std::chrono::steady_clock::time_point connectStart_;
         std::atomic<bool> connectCancelled_{false};
         std::atomic<bool> asyncConnecting_{false};
@@ -255,7 +257,7 @@ public:
     // -------------------------------------------------------------------------
     // Constructor / Destructor
     // -------------------------------------------------------------------------
-    TcpClient();
+    TC_PLATFORMS("macos, windows, linux, android, ios") TcpClient();
     // Disconnects without onDisconnect. On a TCP worker, retains that worker's
     // State until it returns; from another thread, waits for completion.
     virtual ~TcpClient();
@@ -265,7 +267,7 @@ public:
     // Only stopped sockets move their State. A running socket is stopped first
     // with one Error "moved while running; stopped". Listeners stay with the
     // old handle; the moved-from handle is ready for a new connection.
-    TcpClient(TcpClient&& other) noexcept;
+    TC_PLATFORMS("macos, windows, linux, android, ios") TcpClient(TcpClient&& other) noexcept;
     TcpClient& operator=(TcpClient&& other) noexcept;
     // -------------------------------------------------------------------------
     // Connection management (virtual - can be overridden in TlsClient)
@@ -303,6 +305,13 @@ public:
     // If the peer may be powered off (installations), set a few seconds: the OS deadline is
     // about 127 s on Linux, so a retry could wait that long. Connect by IP to skip DNS.
     void setConnectTimeout(float seconds);
+
+    // Send small payloads at once (TCP_NODELAY) instead of letting the OS hold
+    // them back to merge with later ones. Default false (the OS default).
+    // Set true for small, frequent, latency-sensitive messages. Applies to the
+    // current connection and to later ones.
+    void setNoDelay(bool noDelay);
+
     // Same high-water mark as TcpServer: 16 MB; 0 is unlimited. A single
     // payload may exceed the mark. send() waits for room; sendAsync() refuses it.
     // A stalled network peer can retain queued sends; a high-water mark limits further queue growth. Above the mark, sendAsync refuses with QueueFull and send waits; a single send can exceed the mark.

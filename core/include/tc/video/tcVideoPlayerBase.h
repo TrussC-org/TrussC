@@ -1,5 +1,11 @@
 #pragma once
 
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 // =============================================================================
 // tcVideoPlayerBase.h - Base class for video players
 // =============================================================================
@@ -277,18 +283,18 @@ public:
 
     // Get audio codec as FourCC ('aac ', 'mp3 ', 'opus', etc.)
     // Returns 0 if no audio
-    virtual uint32_t getAudioCodec() const { return 0; }
+    TC_PLATFORMS("macos, windows, linux, ios") virtual uint32_t getAudioCodec() const { return 0; }
 
     // Get raw audio data (original codec, not decoded)
     // Returns empty vector if no audio
-    virtual std::vector<uint8_t> extractAudioData() const { return {}; }
+    TC_PLATFORMS("macos, windows, linux, ios") virtual std::vector<uint8_t> extractAudioData() const { return {}; }
 
     [[deprecated("Use extractAudioData(). Will be removed in v1.0.0")]]
     std::vector<uint8_t> getAudioData() const { return extractAudioData(); }
 
     // Get audio properties
-    virtual int getAudioSampleRate() const { return 0; }
-    virtual int getAudioChannels() const { return 0; }
+    TC_PLATFORMS("macos, windows, linux, ios") virtual int getAudioSampleRate() const { return 0; }
+    TC_PLATFORMS("macos, windows, linux, ios") virtual int getAudioChannels() const { return 0; }
 
     // =========================================================================
     // Hardware acceleration info
@@ -472,3 +478,7 @@ private:
 };
 
 } // namespace trussc
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

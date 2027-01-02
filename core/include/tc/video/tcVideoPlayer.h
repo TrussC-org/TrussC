@@ -36,7 +36,7 @@ namespace internal { class VideoPlayerPlatformAccess; }  // friend, defined belo
 // ---------------------------------------------------------------------------
 // VideoPlayer - Standard video playback (RGBA output)
 // ---------------------------------------------------------------------------
-class TC_PLATFORMS("macos,windows,linux,ios,web") VideoPlayer : public VideoPlayerBase {
+class TC_PLATFORMS("macos, windows, linux, ios, web") VideoPlayer : public VideoPlayerBase {
     struct AsyncState : internal::ResourceLoadState {
         fs::path path;
 #ifdef __APPLE__
@@ -530,10 +530,10 @@ public:
     // =========================================================================
 
     bool hasAudio() const override { return hasAudioPlatform(); }
-    TC_PLATFORMS("macos,windows,linux,ios") uint32_t getAudioCodec() const override { return getAudioCodecPlatform(); }
-    TC_PLATFORMS("macos,windows,linux,ios") std::vector<uint8_t> extractAudioData() const override { return extractAudioDataPlatform(); }
-    TC_PLATFORMS("macos,windows,linux,ios") int getAudioSampleRate() const override { return getAudioSampleRatePlatform(); }
-    TC_PLATFORMS("macos,windows,linux,ios") int getAudioChannels() const override { return getAudioChannelsPlatform(); }
+    TC_PLATFORMS("macos, windows, linux, ios") uint32_t getAudioCodec() const override { return getAudioCodecPlatform(); }
+    TC_PLATFORMS("macos, windows, linux, ios") std::vector<uint8_t> extractAudioData() const override { return extractAudioDataPlatform(); }
+    TC_PLATFORMS("macos, windows, linux, ios") int getAudioSampleRate() const override { return getAudioSampleRatePlatform(); }
+    TC_PLATFORMS("macos, windows, linux, ios") int getAudioChannels() const override { return getAudioChannelsPlatform(); }
 
     // =========================================================================
     // Hardware acceleration info

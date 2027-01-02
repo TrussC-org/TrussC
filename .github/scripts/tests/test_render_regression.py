@@ -387,18 +387,26 @@ class WorkflowTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == 'win32', 'runs Linux workflow steps through bash')
     def test_aggregate_gate_for_each_event_and_result(self):
         workflow = yaml.load((ROOT/'.github/workflows/build.yml').read_text(encoding="utf-8"),Loader=yaml.BaseLoader)
-        script = workflow['jobs']['ci-ok']['steps'][0]['run']
-        for event in ('workflow_dispatch','pull_request','merge_group'):
-            for result in ('success','skipped','failure','cancelled'):
-                for docs in ('true','false'):
-                    env = dict(driver.os.environ, EVENT_NAME=event, DOCS_ONLY=docs,
-                               **{key:'success' for key in ('R_CHANGES','R_BUILD','R_CLI','R_ADDONS','R_ANDROID','R_WEB','R_IOS','R_REF','R_HDR')},
-                               R_RENDER=result)
-                    proc = subprocess.run(['bash','-eu','-c',script],env=env,capture_output=True,text=True, encoding="utf-8")
-                    ok = result == 'success' or (result == 'skipped' and
-                         (docs == 'true' or event not in ('pull_request','merge_group')))
-                    with self.subTest(event=event,result=result,docs=docs):
-                        self.assertEqual(proc.returncode == 0,ok,proc.stdout)
+        step = workflow['jobs']['ci-ok']['steps'][0]
+        results = {key: 'success' for key in step['env'] if key.startswith('R_')}
+        with tempfile.TemporaryDirectory() as scratch:
+            # Failure/cancellation must never query the real Actions service.
+            gh = Path(scratch) / 'gh'
+            gh.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            gh.chmod(0o755)
+            for event in ('workflow_dispatch','pull_request','merge_group'):
+                for result in ('success','skipped','failure','cancelled'):
+                    for docs in ('true','false'):
+                        env = dict(os.environ, **dict(results, R_RENDER=result),
+                                   EVENT_NAME=event, DOCS_ONLY=docs,
+                                   PATH=scratch + os.pathsep + os.environ['PATH'],
+                                   REPO='offline/test', RUN_ID='1', RUN_ATTEMPT='1')
+                        proc = subprocess.run(['bash','-eu','-c',step['run']],env=env,
+                                              capture_output=True,text=True, encoding="utf-8")
+                        ok = result == 'success' or (result == 'skipped' and
+                             (docs == 'true' or event not in ('pull_request','merge_group')))
+                        with self.subTest(event=event,result=result,docs=docs):
+                            self.assertEqual(proc.returncode == 0,ok,proc.stdout + proc.stderr)
 
     def test_display_marker_and_tolerance_inventory(self):
         self.assertEqual((ROOT/'core/tests/renderRegression/display-test').read_text(encoding="utf-8").strip(),'{test} --self-check')

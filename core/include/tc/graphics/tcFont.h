@@ -63,17 +63,13 @@
 // System font paths - use these for cross-platform font loading
 // ---------------------------------------------------------------------------
 // Names are resolved at load time via trussc::systemFontPath (CoreText / DirectWrite
-// / fontconfig per platform). Web keeps URLs since browsers don't expose system
-// fonts — Font::load handles URL inputs directly via bounded streaming fetch.
+// / fontconfig per platform). Web resolves these names to pinned CDN files.
 #ifdef __EMSCRIPTEN__
-    // Web: Noto fonts via jsDelivr CDN (async load). Versions are pinned: the
-    // URL is fetched at run time, so "@latest" changes published apps without a
-    // rebuild (6.0.0 dropped ASCII from the japanese files).
-    #define TC_FONT_SANS     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans@5.3.1/latin-400-normal.ttf"
-    #define TC_FONT_SERIF    "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif@5.3.1/latin-400-normal.ttf"
-    #define TC_FONT_MONO     "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-mono@5.3.1/latin-400-normal.ttf"
-    #define TC_FONT_SANS_JA  "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-jp@5.3.2/japanese-400-normal.ttf"
-    #define TC_FONT_SERIF_JA "https://cdn.jsdelivr.net/fontsource/fonts/noto-serif-jp@5.3.2/japanese-400-normal.ttf"
+    #define TC_FONT_SANS     "Noto Sans"
+    #define TC_FONT_SERIF    "Noto Serif"
+    #define TC_FONT_MONO     "Noto Sans Mono"
+    #define TC_FONT_SANS_JA  "Noto Sans JP"
+    #define TC_FONT_SERIF_JA "Noto Serif JP"
 #elif defined(_WIN32)
     // Windows — resolved via DirectWrite
     #define TC_FONT_SANS     "Segoe UI"
@@ -109,6 +105,20 @@ namespace trussc {
 // Atlas / cache internals — not part of the public Font API. The user-facing
 // Font class below wraps all of this.
 namespace internal {
+
+// Kept available on native too so the Web name table can be unit-tested offline.
+inline std::vector<std::string> webFontUrls(const std::string& name) {
+    const std::string root = "https://cdn.jsdelivr.net/fontsource/fonts/";
+    if (name == "Noto Sans") return {root + "noto-sans@5.3.1/latin-400-normal.ttf"};
+    if (name == "Noto Serif") return {root + "noto-serif@5.3.1/latin-400-normal.ttf"};
+    if (name == "Noto Sans Mono") return {root + "noto-sans-mono@5.3.1/latin-400-normal.ttf"};
+    if (name == "Noto Sans JP") return {root + "noto-sans-jp@5.3.2/latin-400-normal.ttf",
+                                       root + "noto-sans-jp@5.3.2/japanese-400-normal.ttf"};
+    if (name == "Noto Serif JP") return {root + "noto-serif-jp@5.3.2/latin-400-normal.ttf",
+                                        root + "noto-serif-jp@5.3.2/japanese-400-normal.ttf"};
+    return {};
+}
+struct FontFallbackTestAccess;
 
 // Test hooks, not user settings (core/tests/fontSfntCheck): lower the vertex
 // limit of stb_truetype's CFF counting pass and its flattened point limit,
@@ -1312,14 +1322,26 @@ class Font {
         int size = 0, limit = 4096;
         bool unsupportedUrl = false, urlTimeout = false;
         bool cached = false;
+        struct NamedFile {
+            internal::FontCacheKey key;
+            std::shared_ptr<internal::FontAtlasManager> candidate;
+            bool cached = false;
+        };
+        std::vector<std::string> namedUrls;
+        std::vector<NamedFile> namedFiles;
         size_t retainedBytes() const noexcept override {
-            return candidate && !cached ? candidate->preparedResourceBytes() : 0;
+            size_t bytes = candidate && !cached ? candidate->preparedResourceBytes() : 0;
+            for (const auto& file : namedFiles)
+                if (file.candidate && !file.cached) bytes += file.candidate->preparedResourceBytes();
+            return bytes;
         }
         void discardPayload() noexcept override {
             // Cancellation can discard payloads on a worker. Cached atlases may
             // own GPU handles, so leave their uncharged references in the
             // mailbox for main-thread retirement.
             if (!cached || isMainThread()) candidate.reset();
+            for (auto& file : namedFiles)
+                if (!file.cached || isMainThread()) file.candidate.reset();
         }
 #ifdef __EMSCRIPTEN__
         internal::BoundedFontFetch* fetch = nullptr;
@@ -1391,6 +1413,9 @@ public:
         oversample_ = n;
         reresolveAtlas([n](internal::FontCacheKey& k) { k.oversample = n; },
                        "setOversampling");
+        detachFallbacks();
+        for (auto& face : fallbacks_) face->setOversampling(n);
+        for (auto& key : fallbackKeys_) key.oversample = n;
         return *this;
     }
     int getOversampling() const { return oversample_; }
@@ -1424,6 +1449,9 @@ public:
         mipmaps_ = enabled;
         reresolveAtlas([enabled](internal::FontCacheKey& k) { k.mipmaps = enabled; },
                        "setMipmaps");
+        detachFallbacks();
+        for (auto& face : fallbacks_) face->setMipmaps(enabled);
+        for (auto& key : fallbackKeys_) key.mipmaps = enabled;
         return *this;
     }
     bool getMipmaps() const { return mipmaps_; }
@@ -1458,9 +1486,10 @@ private:
 public:
     LoadResult load(const fs::path& nameOrPath, int size, int faceIndex = 0) {
         cancelAsync();
+        resetFallbacks();
         // Render glyphs at physical pixel size for sharp text on HiDPI displays.
         // All metrics/drawing are scaled back to logical coordinates.
-        dpiScale_ = loadDpiScale();
+        dpiScale_ = fallbackDpi_ > 0 ? fallbackDpi_ : loadDpiScale();
         int physicalSize = (int)(size * dpiScale_ + 0.5f);
         logicalSize_ = size;
 
@@ -1494,6 +1523,15 @@ public:
         cacheKey_.oversample = oversample_;
         cacheKey_.mipmaps = mipmaps_;
 
+        // Asyncify may run other app code while a named set is in flight.
+        struct ReadinessGuard {
+            bool& loading;
+            ~ReadinessGuard() { loading = false; }
+        } readiness{namedLoading_};
+#ifdef __EMSCRIPTEN__
+        const auto namedUrls = internal::webFontUrls(nameStr);
+        namedLoading_ = namedUrls.size() > 1 && actualPath == namedUrls.front();
+#endif
         if (isUrl(actualPath)) {
 #ifdef __EMSCRIPTEN__
             // Yield via Asyncify until fetching and decoding have completed.
@@ -1526,8 +1564,69 @@ public:
             internal::SharedFontCache::getInstance().releaseIfUnused(previousKey);
         }
 
-        return classifyLoad(atlasManager_ != nullptr, nameStr, actualPath, actualFace);
+        auto result = classifyLoad(atlasManager_ != nullptr, nameStr, actualPath, actualFace);
+        if (result) loadNamedFallbacks(nameStr);
+        return result;
     }
+
+    // Append a face, at the main font's size. First face containing a glyph wins.
+    // Files and native names load synchronously. Web URLs (including known
+    // names) start a bounded async load; success means the request was accepted.
+    LoadResult addFallback(const fs::path& nameOrPath, int faceIndex = 0) {
+        if (isLoading()) {
+            const auto request = std::make_pair(nameOrPath, faceIndex);
+            if (std::find(pendingFallbacks_.begin(), pendingFallbacks_.end(), request) == pendingFallbacks_.end())
+                pendingFallbacks_.push_back(request);
+            return LoadResult::success();
+        }
+        return appendFallback(nameOrPath, faceIndex);
+    }
+
+private:
+    LoadResult appendFallback(const fs::path& nameOrPath, int faceIndex, bool waitForUrl = false) {
+        if (!atlasManager_) return LoadResult::fail(LoadError::Unknown, "load the main font before addFallback");
+        const auto input = resolveInput(nameOrPath, internal::resolveLoadPath(nameOrPath), faceIndex);
+        auto key = cacheKey_;
+        key.fontPath = input.path;
+        key.faceIndex = input.face;
+        // Idempotent, including in-flight/failed URL requests. No warning is
+        // needed for a harmless per-frame repeat. Reload permits a new attempt.
+        if (key == cacheKey_ || std::find(fallbackKeys_.begin(), fallbackKeys_.end(), key) != fallbackKeys_.end())
+            return LoadResult::success();
+        auto face = std::make_shared<Font>();
+        face->fallbackDpi_ = dpiScale_;
+        face->oversample_ = oversample_;
+        face->mipmaps_ = mipmaps_;
+#ifdef __EMSCRIPTEN__
+        if (isUrl(input.path) && !waitForUrl) {
+            face->loadAsync(nameOrPath, logicalSize_, faceIndex);
+            fallbacks_.push_back(std::move(face));
+            fallbackKeys_.push_back(std::move(key));
+            return LoadResult::success();
+        }
+#endif
+        auto result = face->load(nameOrPath, logicalSize_, faceIndex);
+        if (result) {
+            fallbacks_.push_back(std::move(face));
+            fallbackKeys_.push_back(std::move(key));
+        }
+        return result;
+    }
+
+    // Copies share pending child owners so they can observe completion. Detach
+    // before a setter changes settings or cancels a child's pending load.
+    void detachFallbacks() {
+        for (auto& face : fallbacks_)
+            if (face.use_count() > 1) face = std::make_shared<Font>(*face);
+    }
+
+    void resetFallbacks() {
+        fallbacks_.clear();
+        fallbackKeys_.clear();
+        pendingFallbacks_.clear();
+    }
+
+public:
 
     // Prepare owned font bytes/CPU metrics on a worker. GPU/cache work and
     // onLoad run on main in a later frame; glyphs are still loaded lazily.
@@ -1546,6 +1645,7 @@ private:
     std::weak_ptr<AsyncState> urlState_;
 #endif
     void cancelAsync() {
+        namedLoading_ = false;
 #ifdef __EMSCRIPTEN__
         if (auto state = urlState_.lock()) {
             state->cancelled.store(true);
@@ -1559,11 +1659,22 @@ private:
         copySettings(other);
         atlasManager_ = other.atlasManager_;
         cacheKey_ = other.cacheKey_;
+        fallbacks_.clear();
+        // Pending child loads have their own stable Font/slot owner. Sharing
+        // that owner lets copies (including GlyphBatch) observe completion even
+        // if the source is destroyed or reloaded. No parent is captured.
+        for (const auto& face : other.fallbacks_)
+            fallbacks_.push_back(face->isLoading() ? face : std::make_shared<Font>(*face));
+        fallbackKeys_ = other.fallbackKeys_;
+        pendingFallbacks_.clear();
     }
     void moveCommitted(Font& other) {
         copySettings(other);
         atlasManager_ = std::move(other.atlasManager_);
         cacheKey_ = std::move(other.cacheKey_);
+        fallbacks_ = std::move(other.fallbacks_);
+        fallbackKeys_ = std::move(other.fallbackKeys_);
+        pendingFallbacks_.clear();
     }
     void copySettings(const Font& other) {
         alignH_ = other.alignH_;
@@ -1581,6 +1692,7 @@ private:
         hangingPunctuation_ = other.hangingPunctuation_;
         kinsokuLevel_ = other.kinsokuLevel_;
         dpiScale_ = other.dpiScale_;
+        fallbackDpi_ = other.fallbackDpi_;
         oversample_ = other.oversample_;
         mipmaps_ = other.mipmaps_;
         gridFit_ = other.gridFit_;
@@ -1677,7 +1789,7 @@ private:
 
 public:
 
-    bool isLoaded() const { return atlasManager_ != nullptr; }
+    bool isLoaded() const { return atlasManager_ != nullptr && !namedLoading_; }
 
     // -------------------------------------------------------------------------
     // Alignment settings
@@ -1754,17 +1866,27 @@ public:
     // Empty ink returns an empty Rect. Half-size is (width / 2, height / 2).
     Rect getGlyphInkBox(uint32_t codepoint) const {
         if (!atlasManager_) return {};
-        const Rect box = atlasManager_->getGlyphInkBox(codepoint);
+        const Rect box = faceFor(codepoint)->getGlyphInkBox(codepoint);
         const float s = 1.0f / dpiScale_;
         return {box.x * s, box.y * s, box.width * s, box.height * s};
     }
 
     Path getGlyphPath(uint32_t codepoint) const {
         if (!atlasManager_) return {};
-        return atlasManager_->getGlyphPath(codepoint);
+        return faceFor(codepoint)->getGlyphPath(codepoint);
     }
 
     Path getStringPath(const std::string& text, float x, float y,
+                       Direction h, Direction v) const {
+        // Choose outside the glyph loop; the single-face specialization uses
+        // the original direct atlas accesses without fallback tests.
+        if (fallbacks_.empty()) return getStringPathImpl<false>(text, x, y, h, v);
+        return getStringPathImpl<true>(text, x, y, h, v);
+    }
+
+private:
+    template<bool UseFallbacks>
+    Path getStringPathImpl(const std::string& text, float x, float y,
                        Direction h, Direction v) const {
         Path result;
         if (!atlasManager_ || text.empty()) return result;
@@ -1772,7 +1894,7 @@ public:
         const float em = (float)logicalSize_;
 
         forEachGlyph(text, x, y, h, v, [&](const PlacedGlyph& pg) {
-            Path glyph = atlasManager_->getGlyphPath(pg.codepoint);
+            Path glyph = selectFace<UseFallbacks>(pg.codepoint)->getGlyphPath(pg.codepoint);
             if (glyph.empty()) return;
 
             const float c  = std::cos(pg.rotationCw);
@@ -1806,6 +1928,8 @@ public:
 
         return result;
     }
+
+public:
 
     Path getStringPath(const std::string& text, float x, float y) const {
         Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
@@ -1929,13 +2053,24 @@ protected:
     void forEachGlyphHorizontal(const std::string& text, float x, float y,
                                 Direction h, Direction v,
                                 const GlyphVisitor& visitor, const Mat4* matrix = nullptr) const {
+        // Choose outside the glyph loop; the single-face specialization uses
+        // the original direct atlas accesses without fallback tests.
+        if (fallbacks_.empty()) return forEachGlyphHorizontalImpl<false>(text, x, y, h, v, visitor, matrix);
+        return forEachGlyphHorizontalImpl<true>(text, x, y, h, v, visitor, matrix);
+    }
+
+private:
+    template<bool UseFallbacks>
+    void forEachGlyphHorizontalImpl(const std::string& text, float x, float y,
+                                Direction h, Direction v,
+                                const GlyphVisitor& visitor, const Mat4* matrix) const {
         if (!atlasManager_ || text.empty()) return;
 
         // Preload required glyphs (atlas-side); cheap if already cached.
         for (size_t i = 0; i < text.size(); ) {
             uint32_t cp = decodeUTF8(text, i);
             if (cp != '\n' && cp != '\t') {
-                atlasManager_->getOrLoadGlyph(cp);
+                selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
             }
         }
 
@@ -1953,7 +2088,7 @@ protected:
                 } else if (cp == '\t') {
                     w += atlasManager_->getSpaceAdvance() * s * 4;
                 } else {
-                    const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                    const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                     if (g && g->isValid()) w += g->getAdvance() * s;
                 }
             }
@@ -1994,7 +2129,7 @@ protected:
                 cursorX += atlasManager_->getSpaceAdvance() * s * 4;
                 continue;
             }
-            const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+            const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
             if (!g || !g->isValid()) continue;
 
             visitor(PlacedGlyph{cp, cursorX, cursorY, 0.f, 0.f, 0.f, 1.f});
@@ -2002,85 +2137,103 @@ protected:
             cursorX += g->getAdvance() * s;
         }
     }
+protected:
+
 
     // Unified atlas-quad emit for both horizontal and vertical layouts.
     // Consumes PlacedGlyph stream produced by forEachGlyph*.
     void emitPlacedGlyphsToAtlas(const std::vector<PlacedGlyph>& placed) const {
+        // Choose outside the glyph loop; the single-face specialization uses
+        // the original direct atlas accesses without fallback tests.
+        if (fallbacks_.empty()) return emitPlacedGlyphsToAtlasImpl<false>(placed);
+        return emitPlacedGlyphsToAtlasImpl<true>(placed);
+    }
+
+private:
+    template<bool UseFallbacks>
+    void emitPlacedGlyphsToAtlasImpl(const std::vector<PlacedGlyph>& placed) const {
         if (!atlasManager_ || placed.empty()) return;
 
         // Publish all new coverage and enabled mips at the consuming flush.
-        atlasManager_->requestMipmaps();
-        const sg_sampler sampler = internal::fontSamplers().mipped;
+        for (auto* manager : loadedFaces()) {
+            manager->requestMipmaps();
+            const sg_sampler sampler = internal::fontSamplers().mipped;
 
-        const float s = 1.0f / dpiScale_;
-        const int glyphGap = atlasManager_->getGlyphGap();
-        const size_t atlasCount = atlasManager_->getAtlasCount();
+            const float s = 1.0f / dpiScale_;
+            const int glyphGap = manager->getGlyphGap();
+            const size_t atlasCount = manager->getAtlasCount();
 
-        for (size_t atlasIdx = 0; atlasIdx < atlasCount; ++atlasIdx) {
-            const sg_view view = atlasManager_->recordAtlas(atlasIdx);
-            if (!view.id) continue;
+            for (size_t atlasIdx = 0; atlasIdx < atlasCount; ++atlasIdx) {
+                const sg_view view = manager->recordAtlas(atlasIdx);
+                if (!view.id) continue;
 
-            // Coverage pipeline for the active target (swapchain or FBO): the
-            // current blend mode with a shader that reads the R8 atlas's R
-            // channel as coverage, including premultiplication when needed.
-            internal::loadTemporaryPipeline(internal::activeCoverage2D());
-            sgl_enable_texture();
-            sgl_texture(view, sampler);
+                // Coverage pipeline for the active target (swapchain or FBO): the
+                // current blend mode with a shader that reads the R8 atlas's R
+                // channel as coverage, including premultiplication when needed.
+                internal::loadTemporaryPipeline(internal::activeCoverage2D());
+                sgl_enable_texture();
+                sgl_texture(view, sampler);
 
-            Color col = getColor();
-            sgl_c4f(col.r, col.g, col.b, col.a);
+                Color col = getColor();
+                sgl_c4f(col.r, col.g, col.b, col.a);
 
-            sgl_begin_quads();
+                sgl_begin_quads();
 
-            for (const PlacedGlyph& pg : placed) {
-                const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(pg.codepoint);
-                if (!g || !g->isValid() || g->getAtlasIndex() != atlasIdx) continue;
-                if (g->getWidth() <= 0 || g->getHeight() <= 0) continue;
+                for (const PlacedGlyph& pg : placed) {
+                    if constexpr (UseFallbacks) {
+                        if (faceFor(pg.codepoint) != manager) continue;
+                    }
+                    const internal::GlyphInfo* g = manager->getOrLoadGlyph(pg.codepoint);
+                    if (!g || !g->isValid() || g->getAtlasIndex() != atlasIdx) continue;
+                    if (g->getWidth() <= 0 || g->getHeight() <= 0) continue;
 
-                // Padded quad (see internal::paddedGlyphQuad), UVs back to normalized.
-                const auto& page = atlasManager_->getAtlas(atlasIdx);
-                const float aw = (float)page.getWidth(), ah = (float)page.getHeight();
-                const internal::GlyphQuad q = internal::paddedGlyphQuad(*g,
-                    pg.drawX + g->getXoff() * s * pg.scaleX, pg.baselineY + g->getYoff() * s,
-                    g->getWidth() * s * pg.scaleX, g->getHeight() * s, aw, ah, glyphGap);
-                const float gx = q.x, gy = q.y, gw = q.w, gh = q.h;
-                const float u0 = q.u0 / aw, u1 = q.u1 / aw, v0 = q.v0 / ah, v1 = q.v1 / ah;
+                    // Padded quad (see internal::paddedGlyphQuad), UVs back to normalized.
+                    const auto& page = manager->getAtlas(atlasIdx);
+                    const float aw = (float)page.getWidth(), ah = (float)page.getHeight();
+                    const internal::GlyphQuad q = internal::paddedGlyphQuad(*g,
+                        pg.drawX + g->getXoff() * s * pg.scaleX, pg.baselineY + g->getYoff() * s,
+                        g->getWidth() * s * pg.scaleX, g->getHeight() * s, aw, ah, glyphGap);
+                    const float gx = q.x, gy = q.y, gw = q.w, gh = q.h;
+                    const float u0 = q.u0 / aw, u1 = q.u1 / aw, v0 = q.v0 / ah, v1 = q.v1 / ah;
 
-                if (pg.rotationCw == 0.f) {
-                    sgl_v2f_t2f(gx,      gy,      u0, v0);
-                    sgl_v2f_t2f(gx + gw, gy,      u1, v0);
-                    sgl_v2f_t2f(gx + gw, gy + gh, u1, v1);
-                    sgl_v2f_t2f(gx,      gy + gh, u0, v1);
-                } else {
-                    // Rotate around pivot. Screen Y-down: positive rotationCw
-                    // rotates clockwise visually. Specialized for θ=π/2 this
-                    // is (px,py) → (cx-(py-cy), cy+(px-cx)) — matches the
-                    // original vertical-text emitRotated path.
-                    const float c = std::cos(pg.rotationCw);
-                    const float si = std::sin(pg.rotationCw);
-                    auto rot = [&](float px, float py, float& ox, float& oy) {
-                        float dx = px - pg.pivotX;
-                        float dy = py - pg.pivotY;
-                        ox = pg.pivotX + c * dx - si * dy;
-                        oy = pg.pivotY + si * dx + c * dy;
-                    };
-                    float v0x, v0y, v1x, v1y, v2x, v2y, v3x, v3y;
-                    rot(gx,      gy,      v0x, v0y);
-                    rot(gx + gw, gy,      v1x, v1y);
-                    rot(gx + gw, gy + gh, v2x, v2y);
-                    rot(gx,      gy + gh, v3x, v3y);
-                    sgl_v2f_t2f(v0x, v0y, u0, v0);
-                    sgl_v2f_t2f(v1x, v1y, u1, v0);
-                    sgl_v2f_t2f(v2x, v2y, u1, v1);
-                    sgl_v2f_t2f(v3x, v3y, u0, v1);
+                    if (pg.rotationCw == 0.f) {
+                        sgl_v2f_t2f(gx,      gy,      u0, v0);
+                        sgl_v2f_t2f(gx + gw, gy,      u1, v0);
+                        sgl_v2f_t2f(gx + gw, gy + gh, u1, v1);
+                        sgl_v2f_t2f(gx,      gy + gh, u0, v1);
+                    } else {
+                        // Rotate around pivot. Screen Y-down: positive rotationCw
+                        // rotates clockwise visually. Specialized for θ=π/2 this
+                        // is (px,py) → (cx-(py-cy), cy+(px-cx)) — matches the
+                        // original vertical-text emitRotated path.
+                        const float c = std::cos(pg.rotationCw);
+                        const float si = std::sin(pg.rotationCw);
+                        auto rot = [&](float px, float py, float& ox, float& oy) {
+                            float dx = px - pg.pivotX;
+                            float dy = py - pg.pivotY;
+                            ox = pg.pivotX + c * dx - si * dy;
+                            oy = pg.pivotY + si * dx + c * dy;
+                        };
+                        float v0x, v0y, v1x, v1y, v2x, v2y, v3x, v3y;
+                        rot(gx,      gy,      v0x, v0y);
+                        rot(gx + gw, gy,      v1x, v1y);
+                        rot(gx + gw, gy + gh, v2x, v2y);
+                        rot(gx,      gy + gh, v3x, v3y);
+                        sgl_v2f_t2f(v0x, v0y, u0, v0);
+                        sgl_v2f_t2f(v1x, v1y, u1, v0);
+                        sgl_v2f_t2f(v2x, v2y, u1, v1);
+                        sgl_v2f_t2f(v3x, v3y, u0, v1);
+                    }
                 }
-            }
 
-            sgl_end();
-            sgl_disable_texture();
-            internal::restoreCurrentPipeline();
+                sgl_end();
+                sgl_disable_texture();
+                internal::restoreCurrentPipeline();
+            }
         }
     }
+protected:
+
 
     void drawStringInternal(const std::string& text, float x, float y,
                             Direction h, Direction v) const {
@@ -2126,11 +2279,26 @@ private:
     void layoutVertical(const std::string& text, float x, float y,
                         Direction h, Direction v, const GlyphVisitor& visitor,
                         const Mat4* matrix, Rect* bounds) const {
+        // Choose outside the glyph loop; the single-face specialization uses
+        // the original direct atlas accesses without fallback tests.
+        if (fallbacks_.empty()) return layoutVerticalImpl<false>(text, x, y, h, v, visitor, matrix, bounds);
+        return layoutVerticalImpl<true>(text, x, y, h, v, visitor, matrix, bounds);
+    }
+
+    template<bool UseFallbacks>
+    void layoutVerticalImpl(const std::string& text, float x, float y,
+                        Direction h, Direction v, const GlyphVisitor& visitor,
+                        const Mat4* matrix, Rect* bounds) const {
         if (!atlasManager_ || text.empty()) return;
 
         const float s   = 1.0f / dpiScale_;
         const float em  = (float)logicalSize_;
-        const float asc = getAscent();
+
+        const float singleAscent = UseFallbacks ? 0.f : getAscent();
+        auto ascentFor = [&](uint32_t cp) {
+            if constexpr (UseFallbacks) return faceFor(cp)->getAscent() / dpiScale_;
+            else return singleAscent;
+        };
         const float colSpacing = getLineHeight();
         const float cellH = em;  // CJK vertical advance per cell
 
@@ -2157,13 +2325,13 @@ private:
         // -------- Preload glyphs (incl. vertical-form variants) --------
         for (auto& t : toks) {
             if (t.kind == VTokKind_::Single) {
-                atlasManager_->getOrLoadGlyph(t.cp);
+                selectFace<UseFallbacks>(t.cp)->getOrLoadGlyph(t.cp);
                 uint32_t vcp = internal::getVerticalCodepoint(t.cp);
-                if (vcp != 0 && atlasManager_->fontHasGlyph(vcp)) {
-                    atlasManager_->getOrLoadGlyph(vcp);
+                if (vcp != 0 && selectFace<UseFallbacks>(vcp)->fontHasGlyph(vcp)) {
+                    selectFace<UseFallbacks>(vcp)->getOrLoadGlyph(vcp);
                 }
             } else if (t.kind == VTokKind_::LatinRun || t.kind == VTokKind_::DigitRun) {
-                for (uint32_t cp : t.cps) atlasManager_->getOrLoadGlyph(cp);
+                for (uint32_t cp : t.cps) selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
             }
         }
 
@@ -2180,7 +2348,7 @@ private:
         auto runHorizWidth = [&](const VTok_& t) -> float {
             float w = 0;
             for (uint32_t cp : t.cps) {
-                const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                 if (g && g->isValid()) w += g->getAdvance() * s;
             }
             return w;
@@ -2265,8 +2433,8 @@ private:
         // Rotated glyphs are left alone: their baseline runs vertically after
         // the rotation, so moving baselineY moves them ACROSS the column rather
         // than along it, and grid fit has nothing to say about that axis.
-        auto uprightBaseline = [&](float cellTop) -> float {
-            return colTop + fitY(cellTop - colTop + asc, matrix);
+        auto uprightBaseline = [&](float cellTop, uint32_t cp) -> float {
+            return colTop + fitY(cellTop - colTop + ascentFor(cp), matrix);
         };
 
         for (const auto& t : toks) {
@@ -2283,17 +2451,17 @@ private:
                 const uint32_t cp = t.cp;
                 const internal::VertOrient vo = internal::getVerticalOrientation(cp);
                 const uint32_t vcp = internal::getVerticalCodepoint(cp);
-                const bool hasVert = (vcp != 0 && atlasManager_->fontHasGlyph(vcp));
+                const bool hasVert = (vcp != 0 && selectFace<UseFallbacks>(vcp)->fontHasGlyph(vcp));
 
                 if (vo == internal::VertOrient::U
                     || (vo == internal::VertOrient::Tu)
                     || (vo == internal::VertOrient::Tr && hasVert)) {
                     // Upright path.
                     const uint32_t useCp = hasVert ? vcp : cp;
-                    const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(useCp);
+                    const internal::GlyphInfo* g = selectFace<UseFallbacks>(useCp)->getOrLoadGlyph(useCp);
                     if (g && g->isValid()) {
                         float drawX = colCenterX - g->getAdvance() * s / 2.f;
-                        float baselineY = uprightBaseline(colY);
+                        float baselineY = uprightBaseline(colY, useCp);
                         // Fallback offset for Tu without vertical form.
                         if (vo == internal::VertOrient::Tu && !hasVert) {
                             internal::VertOffset off = internal::getVerticalPunctOffset(cp);
@@ -2304,12 +2472,12 @@ private:
                     }
                 } else {
                     // Rotate 90° CW around cell center.
-                    const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                    const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                     if (g && g->isValid()) {
                         float cx = colCenterX;
                         float cy = colY + cellH / 2.f;
                         float drawX = cx - g->getAdvance() * s / 2.f;
-                        float baselineY = cy - em / 2.f + asc;
+                        float baselineY = cy - em / 2.f + ascentFor(cp);
                         visitor(PlacedGlyph{cp, drawX, baselineY, QUARTER_TAU, cx, cy, 1.f});
                     }
                 }
@@ -2325,9 +2493,9 @@ private:
                     float cx = colCenterX;
                     float cy = colY + rw / 2.f;
                     float cursorX   = cx - rw / 2.f;
-                    float baselineY = cy - em / 2.f + asc;
                     for (uint32_t cp : t.cps) {
-                        const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                        float baselineY = cy - em / 2.f + ascentFor(cp);
+                        const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                         if (!g || !g->isValid()) continue;
                         visitor(PlacedGlyph{cp, cursorX, baselineY, QUARTER_TAU, cx, cy, 1.f});
                         cursorX += g->getAdvance() * s;
@@ -2337,10 +2505,10 @@ private:
                 }
                 case TcyMode::Upright: {
                     for (uint32_t cp : t.cps) {
-                        const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                        const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                         if (g && g->isValid()) {
                             float drawX = colCenterX - g->getAdvance() * s / 2.f;
-                            float baselineY = uprightBaseline(colY);
+                            float baselineY = uprightBaseline(colY, cp);
                             visitor(PlacedGlyph{cp, drawX, baselineY, 0.f, 0.f, 0.f, 1.f});
                         }
                         colY += cellH;
@@ -2353,9 +2521,9 @@ private:
                     const float scaledW = rw * xscale;
                     const float cellLeft = colCenterX - em / 2.f;
                     float cursorX = cellLeft + (em - scaledW) / 2.f;
-                    float baselineY = uprightBaseline(colY);
                     for (uint32_t cp : t.cps) {
-                        const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                        float baselineY = uprightBaseline(colY, cp);
+                        const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                         if (!g || !g->isValid()) continue;
                         visitor(PlacedGlyph{cp, cursorX, baselineY, 0.f, 0.f, 0.f, xscale});
                         cursorX += g->getAdvance() * s * xscale;
@@ -2409,6 +2577,15 @@ protected:
     // or maxLineLength <= 0.
     // -------------------------------------------------------------------------
     std::string wrapTextHorizontal(const std::string& text) const {
+        // Choose outside the glyph loop; the single-face specialization uses
+        // the original direct atlas accesses without fallback tests.
+        if (fallbacks_.empty()) return wrapTextHorizontalImpl<false>(text);
+        return wrapTextHorizontalImpl<true>(text);
+    }
+
+private:
+    template<bool UseFallbacks>
+    std::string wrapTextHorizontalImpl(const std::string& text) const {
         if (!wrapEnabled_ || maxLineLength_ <= 0 || !atlasManager_) return text;
 
         const float s = 1.0f / dpiScale_;
@@ -2425,7 +2602,7 @@ protected:
             if (cp != '\n') {
                 if (cp == '\t') adv = spaceAdv * 4;
                 else {
-                    const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                    const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                     adv = (g && g->isValid()) ? g->getAdvance() * s : 0;
                 }
             }
@@ -2528,12 +2705,23 @@ protected:
         }
         return out;
     }
+protected:
+
 
     // Vertical wrap: maxLineLength is the column-height budget. Tokenize the
     // same way drawStringVerticalInternal does (so per-token vertical advance
     // matches the actual layout: CJK = em, Latin/Digit runs depend on TcyMode),
     // then greedy-wrap by inserting '\n' between tokens.
     std::string wrapTextVertical(const std::string& text) const {
+        // Choose outside the glyph loop; the single-face specialization uses
+        // the original direct atlas accesses without fallback tests.
+        if (fallbacks_.empty()) return wrapTextVerticalImpl<false>(text);
+        return wrapTextVerticalImpl<true>(text);
+    }
+
+private:
+    template<bool UseFallbacks>
+    std::string wrapTextVerticalImpl(const std::string& text) const {
         if (!wrapEnabled_ || maxLineLength_ <= 0 || !atlasManager_) return text;
 
         const float s = 1.0f / dpiScale_;
@@ -2572,7 +2760,7 @@ protected:
             float w = 0;
             for (size_t bi = t.byteStart; bi < t.byteEnd; ) {
                 uint32_t cp = decodeUTF8(text, bi);
-                const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(cp);
+                const internal::GlyphInfo* g = selectFace<UseFallbacks>(cp)->getOrLoadGlyph(cp);
                 if (g && g->isValid()) w += g->getAdvance() * s;
             }
             return w;
@@ -2702,6 +2890,8 @@ protected:
         }
         return out;
     }
+protected:
+
 
     std::string wrapTextIfEnabled(const std::string& text) const {
         if (!wrapEnabled_) return text;
@@ -2715,6 +2905,13 @@ public:
     // Metrics (virtual - customizable in subclass)
     // -------------------------------------------------------------------------
     virtual float getWidth(const std::string& text) const {
+        if (fallbacks_.empty()) return getWidthImpl<false>(text);
+        return getWidthImpl<true>(text);
+    }
+
+private:
+    template<bool UseFallbacks>
+    float getWidthImpl(const std::string& text) const {
         if (writingMode_ == WritingMode::VerticalRL) return verticalMetrics(text).width;
         if (!atlasManager_) return 0;
 
@@ -2737,7 +2934,7 @@ public:
                 continue;
             }
 
-            const internal::GlyphInfo* g = atlasManager_->getOrLoadGlyph(codepoint);
+            const internal::GlyphInfo* g = selectFace<UseFallbacks>(codepoint)->getOrLoadGlyph(codepoint);
             if (g && g->isValid()) {
                 width += g->getAdvance() * s;
             }
@@ -2745,6 +2942,8 @@ public:
 
         return (width > maxWidth) ? width : maxWidth;
     }
+
+public:
 
     // Kept for backward compatibility
     [[deprecated("Use getWidth() instead. Will be removed in v1.0.0")]]
@@ -2775,15 +2974,15 @@ public:
 
     // Get font's default line height (unaffected by setLineHeight)
     float getDefaultLineHeight() const {
-        return atlasManager_ ? atlasManager_->getLineHeight() / dpiScale_ : 0;
+        return fallbackMetrics().height;
     }
 
     virtual float getAscent() const {
-        return atlasManager_ ? atlasManager_->getAscent() / dpiScale_ : 0;
+        return fallbackMetrics().ascent;
     }
 
     virtual float getDescent() const {
-        return atlasManager_ ? atlasManager_->getDescent() / dpiScale_ : 0;
+        return fallbackMetrics().descent;
     }
 
     int getSize() const {
@@ -2879,7 +3078,9 @@ public:
     // Memory info
     // -------------------------------------------------------------------------
     size_t getMemoryUsage() const {
-        return atlasManager_ ? atlasManager_->getMemoryUsage() : 0;
+        size_t bytes = 0;
+        for (auto* face : loadedFaces()) bytes += face->getMemoryUsage();
+        return bytes;
     }
 
     // Alias for clarity
@@ -2887,22 +3088,29 @@ public:
 
     // Schedule frozen-page merging after all rendering targets have flushed.
     void compactAtlas() {
-        if (atlasManager_) atlasManager_->scheduleCompaction();
+        for (auto* face : loadedFaces()) face->scheduleCompaction();
     }
 
     // Clear atlas pages (glyphs re-rasterized on next draw)
     void clearAtlas() {
         cancelAsync();
-        if (atlasManager_) atlasManager_->clearAtlas();
+        pendingFallbacks_.clear();
+        for (auto* face : loadedFaces()) face->clearAtlas();
     }
 
     // Atlas page access (for debug visualization)
     size_t getAtlasCount() const {
-        return atlasManager_ ? atlasManager_->getAtlasCount() : 0;
+        size_t count = 0;
+        for (auto* face : loadedFaces()) count += face->getAtlasCount();
+        return count;
     }
 
     const internal::AtlasState* getAtlas(size_t index) const {
-        return atlasManager_ ? &atlasManager_->getAtlas(index) : nullptr;
+        for (auto* face : loadedFaces()) {
+            if (index < face->getAtlasCount()) return &face->getAtlas(index);
+            index -= face->getAtlasCount();
+        }
+        return nullptr;
     }
 
     // Get shared sampler (for debug atlas rendering). Returns the mip-0-pinned
@@ -2910,7 +3118,9 @@ public:
     sg_sampler getSampler() { initResources(); return internal::fontSamplers().sharp; }
 
     size_t getLoadedGlyphCount() const {
-        return atlasManager_ ? atlasManager_->getLoadedGlyphCount() : 0;
+        size_t count = 0;
+        for (auto* face : loadedFaces()) count += face->getLoadedGlyphCount();
+        return count;
     }
 
     static size_t getTotalCacheMemoryUsage() {
@@ -2930,9 +3140,101 @@ private:
         return baseline;
     }
 
+    friend struct internal::FontFallbackTestAccess;
+    // Each face keeps its normal shared path/size cache. No range declarations,
+    // missing-glyph cache or arbitrary fallback-count limit is needed.
+    std::vector<std::shared_ptr<Font>> fallbacks_;
+    std::vector<internal::FontCacheKey> fallbackKeys_;
+    std::vector<std::pair<fs::path, int>> pendingFallbacks_;
+    std::vector<internal::FontAtlasManager*> loadedFaces() const {
+        std::vector<internal::FontAtlasManager*> result;
+        auto append = [&](auto&& self, const Font& font) -> void {
+            if (font.atlasManager_ && std::find(result.begin(), result.end(), font.atlasManager_.get()) == result.end())
+                result.push_back(font.atlasManager_.get());
+            for (const auto& face : font.fallbacks_) self(self, *face);
+        };
+        append(append, *this);
+        return result;
+    }
+    internal::FontAtlasManager* faceFor(uint32_t cp) const {
+        if (fallbacks_.empty() || (atlasManager_ && atlasManager_->fontHasGlyph(cp))) return atlasManager_.get();
+        for (const auto& face : fallbacks_) {
+            auto* manager = face->faceFor(cp);
+            if (manager && manager->fontHasGlyph(cp)) return manager;
+        }
+        return atlasManager_.get(); // Preserve main .notdef when every face misses.
+    }
+    template<bool UseFallbacks>
+    internal::FontAtlasManager* selectFace(uint32_t cp) const {
+        if constexpr (UseFallbacks) return faceFor(cp);
+        else return atlasManager_.get();
+    }
+    struct LineMetrics { float height = 0, ascent = 0, descent = 0; };
+    // Default line height and ascent are the largest values over all loaded
+    // faces; descent is the deepest value. These metrics do not depend on text.
+    LineMetrics fallbackMetrics() const {
+        if (!atlasManager_) return {};
+        LineMetrics result{atlasManager_->getLineHeight(), atlasManager_->getAscent(), atlasManager_->getDescent()};
+        // Repeated managers do not change these extrema; no face list is needed.
+        auto append = [&](auto&& self, const Font& font) -> void {
+            if (auto* face = font.atlasManager_.get()) {
+                result.height = std::max(result.height, face->getLineHeight());
+                result.ascent = std::max(result.ascent, face->getAscent());
+                result.descent = std::min(result.descent, face->getDescent());
+            }
+            for (const auto& face : font.fallbacks_) self(self, *face);
+        };
+        if (!fallbacks_.empty()) append(append, *this);
+        return {result.height / dpiScale_, result.ascent / dpiScale_, result.descent / dpiScale_};
+    }
+    // A named set uses one completion slot. Keep the main candidate private
+    // until every member has completed; only failure of the first is fatal.
+    static bool advanceNamedUrl(AsyncState& state) {
+        if (state.namedUrls.size() < 2 || (state.namedFiles.empty() && !state.result)) return false;
+        state.namedFiles.push_back({state.key, std::move(state.candidate), state.cached});
+        if (state.namedFiles.size() < state.namedUrls.size()) {
+            state.key.fontPath = state.namedUrls[state.namedFiles.size()];
+            state.key.faceIndex = 0;
+            state.input.path = state.key.fontPath;
+            state.input.face = 0;
+            state.cached = false;
+            state.urlTimeout = false;
+            state.result = LoadResult::success();
+            return true;
+        }
+        auto main = std::move(state.namedFiles.front());
+        state.namedFiles.erase(state.namedFiles.begin());
+        state.key = std::move(main.key);
+        state.input.path = state.key.fontPath;
+        state.input.face = state.key.faceIndex;
+        state.candidate = std::move(main.candidate);
+        state.cached = main.cached;
+        state.urlTimeout = false;
+        state.result = LoadResult::success();
+        return false;
+    }
+    bool namedLoading_ = false;
+    void loadNamedFallbacks(const std::string& name) {
+#ifdef __EMSCRIPTEN__
+        const auto urls = internal::webFontUrls(name);
+        if (!urls.empty() && cacheKey_.fontPath == urls.front())
+            for (size_t i = 1; i < urls.size(); ++i)
+                appendFallback(internal::utf8ToPath(urls[i]), 0, true);
+#else
+        (void)name;
+#endif
+        loadPendingFallbacks();
+    }
+    void loadPendingFallbacks() {
+        auto pending = std::move(pendingFallbacks_);
+        pendingFallbacks_.clear();
+        for (const auto& request : pending) appendFallback(request.first, request.second);
+    }
+
     friend class GlyphBatch;
     std::shared_ptr<internal::FontAtlasManager> atlasManager_;
     internal::FontCacheKey cacheKey_;
+    float fallbackDpi_ = 0; // A fallback captures the main face DPI, even in another Window.
     float dpiScale_ = 1.0f;    // DPI scale at load time (physical/logical ratio)
     int oversample_ = defaultOversample_;   // desired; stamped into cacheKey_ on load
     bool mipmaps_ = true;                   // desired; stamped into cacheKey_ on load

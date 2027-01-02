@@ -1,5 +1,11 @@
 #pragma once
 
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 // =============================================================================
 // tcWindow.h - Application windows
 // =============================================================================
@@ -96,7 +102,7 @@ public:
     bool isOpen() const { return binding_.bound; }
 
     void setTitle(const std::string& title);
-    TC_PLATFORMS("macos,windows,linux") void setAppearance(Appearance appearance);
+    TC_PLATFORMS("macos, windows, linux") void setAppearance(Appearance appearance);
     Appearance getAppearance() const;
     // Last title set via WindowSettings/setTitle (for window listing/tooling).
     const std::string& getTitle() const { return title_; }
@@ -107,7 +113,7 @@ public:
 
     // Hide/show without closing. Hidden windows keep updating and pause drawing
     // by default. Desktop only; unsupported platforms log a Notice.
-    void setVisible(bool visible);
+    TC_PLATFORMS("macos, windows, linux") void setVisible(bool visible);
     // Requested visibility, independent of minimization/occlusion and pending
     // X11 mapping. False before native creation and after closing.
     bool isVisible() const;
@@ -147,13 +153,13 @@ public:
     // target display FIRST, then go fullscreen. This is the same order
     // openFrameworks uses in its GLFW backend.
     // Ignored with one Notice while fullscreen or during macOS transitions.
-    TC_PLATFORMS("macos,windows,linux") void setPos(int x, int y);
-    TC_PLATFORMS("macos,windows,linux") [[deprecated("Use setPos() instead. Will be removed in v1.0.0")]] void setPosition(int x, int y) { setPos(x, y); }
+    TC_PLATFORMS("macos, windows, linux") void setPos(int x, int y);
+    [[deprecated("Use setPos() instead. Will be removed in v1.0.0")]] TC_PLATFORMS("macos, windows, linux") void setPosition(int x, int y) { setPos(x, y); }
 
     // Current position in the same screen-coordinate space as setPos().
     // Returns (-1, -1) if the native window is gone.
-    TC_PLATFORMS("macos,windows,linux") IVec2 getPos() const;
-    TC_PLATFORMS("macos,windows,linux") [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] IVec2 getPosition() const { return getPos(); }
+    TC_PLATFORMS("macos, windows, linux") IVec2 getPos() const;
+    [[deprecated("Use getPos() instead. Will be removed in v1.0.0")]] TC_PLATFORMS("macos, windows, linux") IVec2 getPosition() const { return getPos(); }
 
     // Desktop fullscreen uses this Window's native state: animated phases on
     // macOS, borderless fullscreen on Windows, and EWMH requests on X11.
@@ -478,7 +484,7 @@ inline bool routeIsFullscreenFromWindow(bool& out) {
 // Create a secondary window. macOS, Windows and Linux (nullptr elsewhere).
 // Runtime retains the Window when external handles are released. Explicit close
 // disposes its native backing; a retained handle then reports isOpen() == false.
-TC_PLATFORMS("macos,windows,linux") std::shared_ptr<Window> createWindow(const WindowSettings& settings = {});
+TC_PLATFORMS("macos, windows, linux") std::shared_ptr<Window> createWindow(const WindowSettings& settings = {});
 
 // Construction and native binding initialization are host compiled.
 
@@ -970,3 +976,7 @@ inline std::shared_ptr<Window> createWindow(const WindowSettings& settings) {
 }
 
 } // namespace trussc
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

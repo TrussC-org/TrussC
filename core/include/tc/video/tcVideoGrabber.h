@@ -1,4 +1,11 @@
 #pragma once
+
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 #include "tc/utils/tcAnnotations.h"
 
 // =============================================================================
@@ -221,7 +228,7 @@ struct GrabberSharedState {
 // ---------------------------------------------------------------------------
 // VideoGrabber - Webcam input class (inherits HasTexture)
 // ---------------------------------------------------------------------------
-class TC_PLATFORMS("macos,windows,linux,ios,web") VideoGrabber : public HasTexture {
+class TC_PLATFORMS("macos, windows, linux, ios, web") VideoGrabber : public HasTexture {
 public:
     VideoGrabber() = default;
     ~VideoGrabber() { close(); }
@@ -316,7 +323,7 @@ public:
     // thread waits for running callbacks before releasing capture buffers.
     // Listeners survive close()/setup(), and stay with their original handle
     // across moves, like onDisconnect. Main-thread consumers use the FIFO.
-    TC_PLATFORMS("macos,windows,linux,ios") TC_LUA_SKIP VideoFrameEvent onFrame;
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, ios") VideoFrameEvent onFrame;
 
     // =========================================================================
     // Setup / Close
@@ -483,7 +490,7 @@ public:
     // When full, the oldest frame is dropped. Sizing hint: keep it at least
     // ceil(cameraFps / appFps) + a little headroom; 8-16 is plenty.
     // Camera frames can outpace a stalled reader; an opt-in cap keeps queued frame memory finite. Overflow drops the oldest frame.
-    TC_PLATFORMS("macos,windows,linux,ios") void setFrameQueueSize(size_t maxFrames) {
+    TC_PLATFORMS("macos, windows, linux, ios") void setFrameQueueSize(size_t maxFrames) {
         state_->frameQueue.maxFrames.store(maxFrames, std::memory_order_relaxed);
         if (maxFrames == 0) {
             std::lock_guard<std::mutex> lock(state_->frameQueue.mtx);
@@ -492,14 +499,14 @@ public:
     }
 
     // Camera frames can outpace a stalled reader; an opt-in cap keeps queued frame memory finite. Overflow drops the oldest frame.
-    TC_PLATFORMS("macos,windows,linux,ios") size_t getFrameQueueSize() const {
+    TC_PLATFORMS("macos, windows, linux, ios") size_t getFrameQueueSize() const {
         return state_->frameQueue.maxFrames.load(std::memory_order_relaxed);
     }
 
     // Drain all frames captured since the last call (appended to out, oldest
     // first). Returns the number of frames appended. Frames are moved out of
     // the internal queue, so each frame is delivered exactly once.
-    TC_PLATFORMS("macos,windows,linux,ios") size_t getQueuedFrames(std::vector<GrabberFrame>& out) {
+    TC_PLATFORMS("macos, windows, linux, ios") size_t getQueuedFrames(std::vector<GrabberFrame>& out) {
         std::lock_guard<std::mutex> lock(state_->frameQueue.mtx);
         size_t n = state_->frameQueue.frames.size();
         for (auto& f : state_->frameQueue.frames) out.push_back(std::move(f));
@@ -692,3 +699,7 @@ private:
 };
 
 } // namespace trussc
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

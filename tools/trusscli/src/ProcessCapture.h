@@ -40,7 +40,7 @@ struct ProcessOptions {
     CancelHandle* cancel = nullptr; // Isolates the child group/job when supplied or a timeout is set.
     std::string workingDirectory;
     std::function<void()> started; // Called after a successful spawn, on the worker.
-    std::map<std::string, std::string> environment; // ASCII child-only overrides (MCP endpoint); preserve the inherited environment.
+    std::map<std::string, std::string> environment; // Child-only overrides in the same native narrow encoding as paths; preserve the inherited environment.
     std::function<void(int64_t)> spawned;
     std::function<bool()> gracefulStop; // Worker; true gives MCP a grace period before signals.
     // Editor launchers: observe early failure, then leave the app running. Only

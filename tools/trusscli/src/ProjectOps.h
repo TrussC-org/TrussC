@@ -1,10 +1,12 @@
 #pragma once
 
 #include "BuildOutputFilter.h"
+#include "EmscriptenDownload.h"
 #include "AddonVersions.h"
 #include "ProjectState.h"
 #include "OperationLog.h"
 #include "ProcessCapture.h"
+#include "WebBuildWarnings.h"
 #include <functional>
 #include <memory>
 #include <optional>
@@ -72,12 +74,14 @@ struct BuildInput {
     bool clean = false;
     bool mcp = false;
     bool warnings = false;
+    bool checkWeb = false; // Configure Web, then syntax-check only the app sources.
     bool dryRun = false;
     bool verbose = false;
     bool rememberType = true;
     int jobs = 0;
     // Empty keeps builds offline; approval runs the ordinary update operation.
     std::function<bool(const std::vector<std::string>&)> confirmFetch;
+    emscriptenSdk::ConfirmDownload confirmSdkDownload; // Optional GUI presentation of SDK consent.
     CancelHandle* cancel = nullptr;
     PhaseCallback phase; // Worker-thread notifications; callers marshal UI state.
     BuildOutputFilter::ProgressCallback progress;
@@ -137,6 +141,7 @@ struct Result {
     // failureReason. The CLI keeps its existing two-message presentation.
     std::string failureSummary;
     std::vector<std::string> warnings;
+    std::vector<WebBuildWarning> webWarnings; // App call sites only; compiler warnings remain in the log.
     std::vector<std::string> logLines;
 };
 

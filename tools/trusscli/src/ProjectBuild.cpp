@@ -1,4 +1,6 @@
 #include "EmscriptenSdk.h"
+#include "WebToolchain.h"
+#include "WebCheckCommands.h"
 #include "ProjectOps.h"
 #include "PresetRoot.h"
 #include "BuildSetup.h"
@@ -154,17 +156,16 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     processOptions.cancel = input.cancel;
     processOptions.hideConsole = true; // These children are CMake console tools.
     auto prepareWebToolchain = [&](const string& projectPath) {
-        auto detected = chooseToolchainFile(ProjectGenerator::detectEmscriptenToolchain(),
-                                            readPresetState(projectPath).webToolchainFile, "");
+        auto detected = selectedWebToolchain(projectPath);
         if (detected.empty()) {
-            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun);
+            emscriptenSdk::acquire(input.confirmFetch, log, input.cancel, input.dryRun, input.confirmSdkDownload);
             detected = ProjectGenerator::detectEmscriptenToolchain();
             if (input.dryRun && detected.empty())
                 detected = emscriptenSdk::toolchain(emscriptenSdk::cachePath(emscriptenSdk::version())).string();
         }
         if (!input.dryRun) {
             processOptions.environment = emscriptenSdk::environment(detected);
-            if (detected == emscriptenSdk::cachedToolchain())
+            if (fs::path(detected) == fs::path(emscriptenSdk::cachedToolchain()))
                 trusscVersion::markCachedUsed(emscriptenSdk::cachePath(emscriptenSdk::version()));
         }
         return detected;
@@ -183,12 +184,15 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         // that child boundary too, never merely because Web files are generated.
         if (input.targetPreset == "web") {
             const auto preset = find(argv.begin(), argv.end(), "--preset");
-            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web")
-                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + prepareWebToolchain(options.workingDirectory));
+            if (preset != argv.end() && next(preset) != argv.end() && *next(preset) == "web") {
+                const auto detected = prepareWebToolchain(options.workingDirectory);
+                argv.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
+                emscriptenSdk::configurePython(argv, processOptions.environment, detected);
+            }
         }
         options.cancel = processOptions.cancel;
         options.hideConsole = processOptions.hideConsole;
-        for (const auto& item : processOptions.environment) options.environment.insert(item);
+        for (const auto& item : processOptions.environment) options.environment[item.first] = item.second;
         const auto child = runProcess(argv, [&](const char* data, size_t size) {
             output.append(data, size);
         }, options);
@@ -375,7 +379,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         resolveAddons |= !spec.owner.empty() || !spec.ref.empty() || localAddons.contains(spec.name);
         // An unqualified external addon acquired by add/update still uses HEAD.
         resolveAddons |= savedAddons.contains(spec.name) &&
-            !fs::is_directory(fs::path(addonRoot) / "addons" / spec.name);
+            (addonRoot.empty() || !fs::is_directory(fs::path(addonRoot) / "addons" / spec.name));
     }
     if (resolveAddons) {
         if (addonRoot.empty()) throw runtime_error("addon resolution needs a concrete preset TRUSSC_DIR");
@@ -482,12 +486,29 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     vector<string> cfg = {cmake, "--preset", targetPreset};
     cfg.insert(cfg.end(), plan.defines.begin(), plan.defines.end());
     bool needConfigure = plan.configure;
+    bool webToolchainReset = false;
     if (targetPreset == "web") {
         // Resolve/acquire only for the configure/build, after validation and
         // metadata bootstrap. A saved user toolchain is usable without EMSDK.
+        const auto previous = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE");
+        error_code toolchainEc;
+        const bool missingToolchain = !previous.empty() && !fs::is_regular_file(previous, toolchainEc);
         const auto detected = prepareWebToolchain(projectPath);
         cfg.push_back("-DCMAKE_TOOLCHAIN_FILE=" + detected);
-        needConfigure |= readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "CMAKE_TOOLCHAIN_FILE") != detected;
+        emscriptenSdk::configurePython(cfg, processOptions.environment, detected);
+        const auto python = processOptions.environment.find("EMSDK_PYTHON");
+        if (emscriptenSdk::managedToolchain(detected) && python != processOptions.environment.end()) {
+            const auto previousPython = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "Python3_EXECUTABLE");
+            needConfigure |= previousPython != python->second;
+        }
+        const bool changedToolchain = !sameWebToolchain(previous, detected);
+        needConfigure |= missingToolchain || changedToolchain;
+        // CMake retains compiler paths when changing toolchains in an existing
+        // cache. Start clean so a removed/moved SDK cannot compile again.
+        if (!dryRun && !previous.empty() && (missingToolchain || changedToolchain)) {
+            removeBuildDirectory(buildFolder);
+            webToolchainReset = true;
+        }
     }
     const string addonPathsJson = Json(resolvedAddonPaths).dump();
     const string cachedAddonPaths = readCMakeCacheValue((buildFolder / "CMakeCache.txt").string(), "TRUSSC_ADDON_PATHS");
@@ -512,6 +533,12 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         cfg.push_back("-DTRUSSC_DIR=" + coreDir);
         needConfigure = needConfigure || fs::path(cachedRoot) != fs::path(coreDir);
     }
+    if (input.checkWeb) {
+        // Always refresh the database: source lists and local.cmake settings
+        // may have changed since the last check without changing the cache.
+        cfg.push_back("-DCMAKE_EXPORT_COMPILE_COMMANDS=ON");
+        needConfigure = true;
+    }
 
     if (dryRun) {
         // Print the commands instead of running them (one line each).
@@ -524,7 +551,9 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
             out << "\n";
         };
         if (needConfigure) printCommand(cfg);
-        printCommand(cmd);
+        if (input.checkWeb) out << "[dry-run] check app sources from "
+            << (buildFolder / "compile_commands.json").string() << " with -fsyntax-only\n";
+        else printCommand(cmd);
         return 0;
     }
 
@@ -546,6 +575,17 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
     filterOptions.progress = input.progress;
     filterOptions.project = projectName;
     filterOptions.logDisplayPath = haveLog ? logDisplay : "";
+    vector<fs::path> excludedSources = {buildFolder, fs::path(projectPath) / "addons"};
+    if (!addonRoot.empty()) {
+        excludedSources.push_back(fs::path(addonRoot) / "core");
+        excludedSources.push_back(fs::path(addonRoot) / "addons");
+    }
+    for (const auto& addon : resolvedAddonPaths) excludedSources.push_back(addon.second);
+    optional<WebBuildWarnings> webWarnings;
+    if (targetPreset == "web") webWarnings.emplace(projectPath, excludedSources, buildFolder);
+    bool webSdkSwitchMessageSeen = false;
+    string webSdkSwitchTail;
+    const string webSdkSwitchReason = "Emscripten SDK location changed";
     auto runFiltered = [&](const vector<string>& argv, BuildOutputFilter::Phase phase) {
         // Only configure/build failures can justify update advice.
         advice.projectPath = projectPath;
@@ -567,7 +607,17 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
         }
         BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, filterOptions);
         filter.begin();
-        const auto child = runProcess(argv, [&](const char* data, size_t size) { filter.write(data, size); }, processOptions);
+        const auto child = runProcess(argv, [&](const char* data, size_t size) {
+            if (webWarnings) webWarnings->write(data, size);
+            if (webToolchainReset && !webSdkSwitchMessageSeen) {
+                webSdkSwitchTail.append(data, size);
+                webSdkSwitchMessageSeen = webSdkSwitchTail.find(webSdkSwitchReason) != string::npos;
+                // Retain enough for a diagnostic split across child chunks.
+                if (webSdkSwitchTail.size() > webSdkSwitchReason.size())
+                    webSdkSwitchTail.erase(0, webSdkSwitchTail.size() - webSdkSwitchReason.size());
+            }
+            filter.write(data, size);
+        }, processOptions);
         result.stopped |= child.stopped;
         const int code = child.exitCode;
         filter.end(code, elapsedSeconds());
@@ -579,7 +629,52 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
 
     int rc = 0;
     if (needConfigure) rc = runFiltered(cfg, BuildOutputFilter::Phase::Configure);
-    if (rc == 0 && !result.stopped && !(input.cancel && input.cancel->stopRequested())) rc = runFiltered(cmd, BuildOutputFilter::Phase::Build);
+    // Normally the shared-core runner explains the switch. Also explain a
+    // project reset when that core already uses the selected SDK (or configure
+    // failed before reaching it), without printing a second switch message.
+    if (webToolchainReset && !webSdkSwitchMessageSeen)
+        out << "[build] Emscripten SDK location changed or the recorded toolchain is missing; configuring "
+            << buildFolder.string() << " fresh.\n";
+    const auto checkHeaders = buildFolder / "_tc_web_check_headers.cmake";
+    if (rc == 0 && input.checkWeb && !result.stopped && fs::exists(checkHeaders))
+        rc = runFiltered({cmake, "-P", fs::absolute(checkHeaders).string()}, BuildOutputFilter::Phase::Configure);
+    if (rc == 0 && !result.stopped && !(input.cancel && input.cancel->stopRequested())) {
+        if (input.checkWeb) {
+            ifstream commands(buildFolder / "compile_commands.json");
+            if (!commands) throw runtime_error("cannot read Web compile_commands.json");
+            const auto database = Json::parse(commands);
+            if (!database.is_array()) throw runtime_error("Web compile_commands.json must contain an array");
+            size_t checked = 0;
+            for (const auto& entry : database) {
+                auto directory = fs::path(entry.at("directory").get<string>());
+                if (directory.is_relative()) directory = buildFolder / directory;
+                auto source = fs::path(entry.at("file").get<string>());
+                if (source.is_relative()) source = directory / source;
+                if (!webWarnings->includesSource(source)) continue;
+                const auto arguments = entry.contains("arguments")
+                    ? entry.at("arguments").get<vector<string>>()
+                    : splitWebCompileCommand(entry.at("command").get<string>());
+                processOptions.workingDirectory = directory.string();
+                if (input.phase) input.phase(OperationPhase::Building);
+                // Keep every syntax diagnostic visible, using the normal build
+                // filter's screen line handling and unchanged raw log output.
+                BuildOutputFilter::Options syntaxOptions;
+                syntaxOptions.verbose = true;
+                BuildOutputFilter filter(out, haveLog ? &logFile : nullptr, syntaxOptions);
+                filter.begin();
+                const auto child = runProcess(webSyntaxCommand(arguments), [&](const char* data, size_t size) {
+                    webWarnings->write(data, size);
+                    filter.write(data, size);
+                }, processOptions);
+                filter.end(child.exitCode, elapsedSeconds());
+                result.stopped |= child.stopped;
+                rc = child.exitCode;
+                ++checked;
+                if (rc != 0 || result.stopped || (input.cancel && input.cancel->stopRequested())) break;
+            }
+            if (!checked) throw runtime_error("no app sources found in Web compile_commands.json");
+        } else rc = runFiltered(cmd, BuildOutputFilter::Phase::Build);
+    }
 #ifdef _WIN32
     // CMake owns this decision and may update it during an automatic reconfigure.
     string hotReloadState;
@@ -587,6 +682,7 @@ static int executeBuild(const BuildInput& input, Result& result, const LogCallba
 #endif
 
     if (input.finished) input.finished();
+    if (webWarnings) result.webWarnings = webWarnings->finish();
     if (rc != 0) {
         // The short summary already says Failed; --verbose keeps the old line.
         if (verbose) err << "Build failed (exit code " << rc << ").\n";
@@ -656,7 +752,7 @@ Result build(const BuildInput& input, const LogCallback& callback) {
                 }
                 log(result.message + "\n", MessageKind::Output);
             }
-            if (!input.dryRun) {
+            if (!input.dryRun && !input.checkWeb) {
                 try { recordSuccessfulBuild(advice); }
                 catch (const exception& error) { log(error.what(), MessageKind::Warning); }
             }
@@ -664,7 +760,10 @@ Result build(const BuildInput& input, const LogCallback& callback) {
         if (!result.success && result.failureReason.empty())
             result.failureReason = result.stopped ? "Build stopped" : "Build failed (exit code " + to_string(result.exitCode) + ").";
     } catch (const exception& error) {
-        err << "Error: " << error.what() << "\n";
+        // The Hub owns its neutral SDK cancellation note. Preserve ordinary CLI
+        // diagnostics and all errors that were not a user-requested stop.
+        if (!(input.confirmSdkDownload && input.cancel && input.cancel->stopRequested()))
+            err << "Error: " << error.what() << "\n";
     }
     result.stopped |= input.cancel && input.cancel->stopRequested();
     if (!result.success && !result.stopped) {

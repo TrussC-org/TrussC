@@ -477,7 +477,7 @@ namespace internal {
 // Serial Communication Class
 // ---------------------------------------------------------------------------
 
-class TC_PLATFORMS("macos,windows,linux,android") Serial {
+class TC_PLATFORMS("macos, windows, linux, android") Serial {
 public:
     // -------------------------------------------------------------------------
     // Events
@@ -515,9 +515,9 @@ public:
     mutable Event<DeviceDisconnectEventArgs> onDisconnect;
 
 #if defined(__ANDROID__)
-    Serial() : aimpl_(androidserial::create()) {}
+    TC_PLATFORMS("macos, windows, linux, android") Serial() : aimpl_(androidserial::create()) {}
 #else
-    Serial() {}
+    TC_PLATFORMS("macos, windows, linux, android") Serial() {}
 #endif
 
     // Closes the port without firing onDisconnect: a listener that
@@ -544,7 +544,7 @@ public:
     Serial& operator=(const Serial&) = delete;
 
     // Move-enabled. onDisconnect listeners are not moved (see Events above).
-    Serial(Serial&& other) noexcept {
+    TC_PLATFORMS("macos, windows, linux, android") Serial(Serial&& other) noexcept {
         Exclusive lock(other.lock_);
         // other's lock-free isConnected() turns false before its port and
         // path go (see initialized_)

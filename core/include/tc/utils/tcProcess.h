@@ -80,7 +80,7 @@ struct TC_LUA_SKIP ProcessResult {
 
 // Blocks until the program (not its children) exits. Do not call it from
 // draw()/update() for anything slow: the frame waits too. Use Process instead.
-TC_PLATFORMS("macos,windows,linux") TC_LUA_SKIP ProcessResult runProcess(const std::vector<std::string>& args,
+TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux") ProcessResult runProcess(const std::vector<std::string>& args,
                                      const fs::path& workingDir = {});
 
 // -----------------------------------------------------------------------------
@@ -100,7 +100,7 @@ struct TC_LUA_SKIP ProcessExitEventArgs {
 
 namespace internal { class ProcessRunner; }
 
-class TC_PLATFORMS("macos,windows,linux") TC_LUA_SKIP Process {
+class TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux") Process {
     struct State;
     std::shared_ptr<State> state_;  // also held by the worker across callbacks
 public:
@@ -115,7 +115,7 @@ public:
     Event<ProcessLineEventArgs>& onLine;
     Event<ProcessExitEventArgs>& onExit;
 
-    Process();
+    TC_PLATFORMS("macos, windows, linux") Process();
     // Kills the program (and its children) unless setKillOnDestroy(false),
     // then waits for the worker thread. With setKillOnDestroy(false) the
     // destructor waits until the program exits by itself.
@@ -129,7 +129,7 @@ public:
     // running, could not be started, or the platform has no processes.
     // A finished Process can be started again. Not from its own listeners
     // that run on the worker thread (Deliver::Inline): that returns false.
-    bool startAsync(const std::vector<std::string>& args, const fs::path& workingDir = {});
+    TC_PLATFORMS("macos, windows, linux") bool startAsync(const std::vector<std::string>& args, const fs::path& workingDir = {});
 
     // Changes apply to every later startAsync(), including restarts, until
     // changed or clearEnv(). The running child and parent are never modified.

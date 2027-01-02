@@ -8,7 +8,9 @@
 #include "tcApp.h"
 
 void tcApp::setup() {
+#ifndef __EMSCRIPTEN__
     setImmersiveMode(true);
+#endif
 }
 
 void tcApp::update() {
@@ -25,15 +27,24 @@ void tcApp::draw() {
 
     // --- Battery ---
     y = drawSection(x, y, "Battery");
+#ifdef __EMSCRIPTEN__
+    float battery = -1;
+    bool charging = false;
+#else
     float battery = getBatteryLevel();
     bool charging = isBatteryCharging();
+#endif
     string batteryStr = (battery < 0) ? "N/A" : to_string((int)(battery * 100)) + "%" + (charging ? " [charging]" : "");
     drawBar(x, y, w, barH, max(battery, 0.f), batteryStr);
     y += lineH + 8;
 
     // --- Volume ---
     y = drawSection(x, y, "Volume");
+#ifdef __EMSCRIPTEN__
+    float vol = -1;
+#else
     float vol = getSystemVolume();
+#endif
     if (vol < 0) {
         drawBar(x, y, w, barH, 0, "N/A");
     } else {
@@ -46,7 +57,11 @@ void tcApp::draw() {
     // Slider at max may report ~0.64 rather than 1.0. This is normal OS behavior.
     // On iOS, the value matches the slider position linearly (0.0 - 1.0).
     y = drawSection(x, y, "Brightness");
+#ifdef __EMSCRIPTEN__
+    float bright = -1;
+#else
     float bright = getSystemBrightness();
+#endif
     if (bright < 0) {
         drawBar(x, y, w, barH, 0, "N/A");
     } else {
@@ -56,8 +71,13 @@ void tcApp::draw() {
 
     // --- Thermal ---
     y = drawSection(x, y, "Thermal");
+#ifdef __EMSCRIPTEN__
+    auto state = ThermalState::Nominal;
+    float temp = -1;
+#else
     auto state = getThermalState();
     float temp = getThermalTemperature();
+#endif
     string stateNames[] = {"Nominal", "Fair", "Serious", "Critical"};
     Color stateColors[] = {colors::green, colors::yellow, colors::orange, colors::red};
     int si = (int)state;
@@ -69,7 +89,11 @@ void tcApp::draw() {
 
     // --- Accelerometer ---
     y = drawSection(x, y, "Accelerometer");
+#ifdef __EMSCRIPTEN__
+    Vec3 accel;
+#else
     Vec3 accel = getAccelerometer();
+#endif
     drawBitmapString("x:" + to_string(accel.x).substr(0,5)
                   + " y:" + to_string(accel.y).substr(0,5)
                   + " z:" + to_string(accel.z).substr(0,5), x, y);
@@ -77,12 +101,20 @@ void tcApp::draw() {
 
     // --- Gyroscope ---
     y = drawSection(x, y, "Gyroscope");
+#ifdef __EMSCRIPTEN__
+    Vec3 gyro;
+#else
     Vec3 gyro = getGyroscope();
+#endif
     drawBitmapString("x:" + to_string(gyro.x).substr(0,5)
                   + " y:" + to_string(gyro.y).substr(0,5)
                   + " z:" + to_string(gyro.z).substr(0,5), x, y);
     y += lineH;
+#ifdef __EMSCRIPTEN__
+    Quaternion att;
+#else
     Quaternion att = getDeviceOrientation();
+#endif
     drawBitmapString("q: " + to_string(att.w).substr(0,5)
                   + " " + to_string(att.x).substr(0,5)
                   + " " + to_string(att.y).substr(0,5)
@@ -91,7 +123,11 @@ void tcApp::draw() {
 
     // --- Compass ---
     y = drawSection(x, y, "Compass");
+#ifdef __EMSCRIPTEN__
+    float heading = 0;
+#else
     float heading = getCompassHeading();
+#endif
     drawBitmapString("Heading: " + to_string(heading / TAU * 360).substr(0,5) + " deg", x, y);
     // Draw a simple needle
     float cx = x + w - 30;
@@ -106,7 +142,11 @@ void tcApp::draw() {
 
     // --- Proximity ---
     y = drawSection(x, y, "Proximity");
+#ifdef __EMSCRIPTEN__
+    bool prox = false;
+#else
     bool prox = isProximityClose();
+#endif
     setColor(prox ? colors::red : colors::green);
     drawBitmapString(prox ? "CLOSE" : "far", x, y);
     setColor(colors::white);
@@ -114,7 +154,11 @@ void tcApp::draw() {
 
     // --- Location ---
     y = drawSection(x, y, "Location");
+#ifdef __EMSCRIPTEN__
+    Location loc;
+#else
     auto loc = getLocation();
+#endif
     if (loc.accuracy >= 0) {
         drawBitmapString("Lat: " + to_string(loc.latitude), x, y);
         y += lineH;
@@ -128,7 +172,9 @@ void tcApp::draw() {
 
 void tcApp::touchPressed(const TouchEventArgs& touch) {
     // Toggle immersive mode on tap
+#ifndef __EMSCRIPTEN__
     setImmersiveMode(!getImmersiveMode());
+#endif
 }
 
 // --- Helpers ---

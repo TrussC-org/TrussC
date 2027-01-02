@@ -427,16 +427,38 @@ Path glyph = font.getGlyphPath(U'あ');                // em-normalized
 expand to the right name per platform, so the same source compiles on
 macOS / Windows / Linux without bundling font files.
 ```cpp
+// tcApp.h (inside class tcApp : public App)
 Font font;
-font.load(TC_FONT_SANS_JA, 24);          // HiraginoSans-W3 / Yu Gothic / Noto Sans JP
-font.load("HiraginoSans-W3", 24);        // Direct PostScript name (macOS)
 
-string path = systemFontPath("Helvetica");   // -> "/System/Library/Fonts/..." or ""
-auto names = listSystemFonts();              // all installed font names
+// tcApp.cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+}
 ```
+The first face containing a glyph supplies it. `addFallback` accepts the same
+file/name/Web URL inputs as `load`, at the main font's size. On Web, fallbacks
+arrive asynchronously while the main face remains usable. Reloading the main
+face clears fallbacks. Default line height and ascent use the largest values
+across all loaded faces; descent uses the deepest value, independent of the text.
+These values may change when a Web fallback arrives. Use `setLineHeight()`
+for fixed line spacing; ascent and descent still reflect the loaded faces:
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS, 24);
+    font.addFallback(TC_FONT_SANS_JA);
+    font.setLineHeight(32);
+}
+```
+
 Available macros: `TC_FONT_SANS`, `TC_FONT_SERIF`, `TC_FONT_MONO`,
 `TC_FONT_SANS_JA`, `TC_FONT_SERIF_JA`. Backends: CoreText (macOS/iOS),
-DirectWrite (Windows), fontconfig (Linux). Web falls back to a Noto CDN URL.
+DirectWrite (Windows), fontconfig (Linux). Web resolves the macro names through a pinned Noto CDN table. Japanese names load Latin first and Japanese as a fallback, so the macro alone covers both. Named Web fonts become ready only after all their files finish; a later-file failure logs an error and retains successful files. An explicit `addFallback(URL)` remains asynchronous: glyphs unique to it are missing until it arrives, including in measurements and outlines. Unknown Web names report that system fonts are unavailable; use a macro or a file/URL:
+```cpp
+void tcApp::setup() {
+    font.load(TC_FONT_SANS_JA, 24);
+}
+```
 
 ### Why is my small text blurry, and how do I sharpen it?
 
@@ -2856,11 +2878,11 @@ void translate(Vec3 pos) [+2]  // Move the origin of subsequent drawing.
 ### Window & Input
 
 ```cpp
-void alertDialog(const std::string & title, const std::string & message) [macos,windows,linux,android,web]  // Shows an alert dialog.
-void alertDialogAsync(const std::string & title, const std::string & message, std::function<void ()> callback = std::function<void ()>(nullptr))  // Shows an alert dialog with a completion callback.
+void alertDialog(const std::string & title, const std::string & message) [macos,windows,linux,web]  // Shows an alert dialog.
+void alertDialogAsync(const std::string & title, const std::string & message, std::function<void ()> callback = std::function<void ()>(nullptr)) [macos,windows,linux,ios,web]  // Shows an alert dialog with a completion callback.
 void bindCursorImage(Cursor cursor, int width, int height, const unsigned char * pixels, int hotspotX = 0, int hotspotY = 0) [+1]  // Assigns an image to a mouse cursor slot.
-bool confirmDialog(const std::string & title, const std::string & message) [macos,windows,linux,android,web]  // Shows a confirmation dialog.
-void confirmDialogAsync(const std::string & title, const std::string & message, std::function<void (bool)> callback)  // Shows a confirmation dialog with a result callback.
+bool confirmDialog(const std::string & title, const std::string & message) [macos,windows,linux,web]  // Shows a confirmation dialog.
+void confirmDialogAsync(const std::string & title, const std::string & message, std::function<void (bool)> callback) [macos,windows,linux,ios,web]  // Shows a confirmation dialog with a result callback.
 CoreEvents & events()  // Returns the events of the window the current App is in.
 Cursor getCursor()  // Returns the selected mouse cursor shape.
 Vec2 getGlobalMousePos()  // Returns the mouse position in the current window.
@@ -2885,10 +2907,10 @@ bool isOverlayFocused()  // Report whether an overlay claims keyboard input.
 bool isOverlayHovered()  // Report whether an overlay claims mouse input.
 bool isShiftPressed()  // Returns whether either Shift key is recorded as pressed.
 bool isSuperPressed()  // Returns whether either Super, Command, or Windows key is recorded as pressed.
-FileDialogResult loadDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), bool folderSelection = false) [+1] [macos,windows,linux,android]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
-void loadDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) [+1]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
-FileDialogResult saveDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), const fs::path & defaultName = fs::path()) [+1] [macos,windows,linux,android]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
-void saveDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) [+1]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
+FileDialogResult loadDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), bool folderSelection = false) [+1] [macos,windows,linux]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
+void loadDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, bool folderSelection, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios,web]  // Selects a file or folder, with an extension-list overload for case-insensitive file filtering.
+FileDialogResult saveDialog(const std::string & title = std::string(""), const std::string & message = std::string(""), const fs::path & defaultPath = fs::path(), const fs::path & defaultName = fs::path()) [+1] [macos,windows,linux]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
+void saveDialogAsync(const std::string & title, const std::string & message, const fs::path & defaultPath, const fs::path & defaultName, std::function<void (const FileDialogResult &)> callback) [+1] [macos,windows,linux,ios]  // Selects a save destination, with an extension-list overload that appends a missing allowed extension before overwrite confirmation.
 void saveFileDialogAsync(const std::string & title, const std::string & message, const fs::path & sourcePath, std::function<void (const FileDialogResult &)> callback) [macos,windows,linux,ios,web]  // Saves an existing file through an asynchronous save picker or browser download.
 void setCursor(Cursor cursor)  // Sets the mouse cursor shape.
 void setTouchAsMouse(bool enabled)  // Controls whether touch input also generates mouse events.
@@ -2933,16 +2955,16 @@ float getCompassHeading() [android,ios]  // Returns the device compass heading.
 Quaternion getDeviceOrientation() [android,ios]  // Returns the device attitude as a quaternion.
 Vec3 getGyroscope() [android,ios]  // Returns the latest gyroscope reading.
 bool getImmersiveMode() [android,ios]  // Returns the immersive-mode setting.
-Location getLocation() [macos,android,ios]  // Returns the latest location fix.
+Location getLocation() [macos,ios]  // Returns the latest location fix.
 float getSystemBrightness() [macos,android,ios]  // Returns the screen brightness.
-float getSystemVolume()  // Returns the system output volume.
+float getSystemVolume() [macos,android,ios]  // Returns the system output volume.
 ThermalState getThermalState() [macos,ios,android]  // Returns the device thermal state.
 float getThermalTemperature() []  // Queries the device temperature.
 bool isBatteryCharging() [macos,android,ios]  // Returns the battery charging status.
 bool isProximityClose() [android,ios]  // Reports whether the proximity sensor detects a nearby object.
 void setImmersiveMode(bool enabled) [android,ios]  // Controls whether system bars are hidden for immersive display.
-void setSystemBrightness(float brightness) [macos,android,ios]  // Sets the screen brightness.
-void setSystemVolume(float volume)  // Sets the system output volume.
+void setSystemBrightness(float brightness) [macos,ios]  // Sets the screen brightness.
+void setSystemVolume(float volume) [macos,android]  // Sets the system output volume.
 ```
 
 ### Graphics Backend
@@ -3106,7 +3128,7 @@ void setIndependentFps(float updateFps, float drawFps)  // Sets separate update 
 void setKeepScreenOn(bool enabled) [macos,windows,linux,android,ios,web]  // Requests that the display stay on and the screen saver stay inactive.
 void setMaxUpdateSteps(int steps)  // Sets the maximum number of fixed update steps per loop pass.
 void setOrientation(Orientation mask) [android,ios]  // Sets the allowed screen orientations.
-void setWindowDecorated(bool decorated)  // Shows or hides window decorations while keeping the client size on Windows, macOS and X11.
+void setWindowDecorated(bool decorated) [macos,windows,linux]  // Shows or hides window decorations while keeping the client size on Windows, macOS and X11.
 void setWindowPos(int x, int y) [macos,windows,linux]  // Moves the window to a screen position.
 void setWindowPosition(int x, int y) ⚠️deprecated [macos,windows,linux]  // Deprecated: use setWindowPos instead. Removed in v1.0.0.
 void setWindowSize(int width, int height)  // Resizes the window in the current coordinate units.
@@ -3393,7 +3415,7 @@ void mcp::addInstructions(const std::string & text)  // Adds app guidance to MCP
 void mcp::alert(const std::string & msg)  // Logs and queues an operator alert.
 void mcp::deferToolResultTwoStage(std::function<std::function<json ()> ()> mainStage, const void * targetWindow = nullptr)  // Defers a tool result through main-thread and HTTP-worker stages.
 void mcp::deferToolResultUntilAfterFrame(std::function<json ()> produce, const void * targetWindow = nullptr)  // Defers a tool result producer until after a window presents a frame.
-void mcp::enableDebugger() ⚠️deprecated [macos,windows,linux,ios,android]  // Provides a deprecated compatibility function that does nothing.
+void mcp::enableDebugger() ⚠️deprecated []  // Provides a deprecated compatibility function that does nothing.
 AdmissionLimits mcp::getAdmissionLimits()  // Returns the current MCP admission limits.
 int mcp::getHttpPort() [macos,windows,linux,ios,android]  // Returns the MCP HTTP listener's bound port.
 ToolLevel mcp::getToolLevel()  // Returns the host's current MCP tool access level.
@@ -3405,7 +3427,7 @@ void mcp::registerDebuggerTools() ⚠️deprecated  // Sets control access throu
 void mcp::registerInspectionTools() ⚠️deprecated  // Sets inspection access through a deprecated compatibility alias.
 ResourceBuilder mcp::resource(const std::string & uri, const std::string & name)  // Creates a builder for registering a URI-addressed MCP resource.
 bool mcp::setAdmissionLimits(const AdmissionLimits & limits)  // Replaces the MCP admission limits.
-void mcp::setToolLevel(ToolLevel level)  // Sets the host's MCP tool access level.
+void mcp::setToolLevel(ToolLevel level) [macos,windows,linux,ios,android,web]  // Sets the host's MCP tool access level.
 void mcp::startHttpServer(int port = 0, const std::string & host = std::string("127.0.0.1"), const std::string & token = std::string("")) [macos,windows,linux,ios,android]  // Explicitly starts the MCP HTTP listener.
 void mcp::status(const std::string & name, std::function<double ()> getter) [+1]  // Publishes a named numeric or string status getter.
 void mcp::statusGraph(const std::string & name, std::function<double ()> getter)  // Publishes a numeric status getter with a time-series plotting hint.
@@ -3418,7 +3440,7 @@ ToolBuilder mcp::tool(const std::string & name, const std::string & desc)  // Cr
 
 ```cpp
 bool console::isEnabled()  // Reports whether standard-input command delivery is enabled.
-void console::start()  // Enables command delivery from standard input.
+void console::start() [macos,windows,linux,android,ios]  // Enables command delivery from standard input.
 void console::stop()  // Disables command delivery from standard input.
 ```
 
@@ -3964,7 +3986,7 @@ void Fbo::allocate(int w, int h, int sampleCount = 1, TextureFormat format = RGB
 void Fbo::begin() [+1]  // Begins rendering into the framebuffer.
 void Fbo::clear()  // Releases the framebuffer resources.
 void Fbo::clearColor(float r, float g, float b, float a)  // Clears the active framebuffer to a solid color.
-bool Fbo::copyTo(Image & image) const  // Copies the framebuffer contents into an Image.
+bool Fbo::copyTo(Image & image) const [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Copies the framebuffer contents into an Image.
 void Fbo::draw(float x, float y) const [+1]  // Draws the Fbo upright using the current color and blend mode.
 void Fbo::drawStencil(float x, float y) const  // Draws ended single-sample Fbo stencil bytes as an opaque gray image for debugging.
 void Fbo::end()  // Finishes framebuffer rendering and returns to the parent target.
@@ -3979,10 +4001,10 @@ sg_view Fbo::getTextureView() const  // Returns the color sampling view; support
 int Fbo::getWidth() const  // Returns the framebuffer width.
 bool Fbo::isActive() const  // Reports whether the framebuffer has an active rendering scope.
 bool Fbo::isAllocated() const  // Reports whether framebuffer allocation succeeded.
-bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
-bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
-bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
-SaveResult Fbo::save(const fs::path & path) const  // Saves framebuffer contents to an image file.
+bool Fbo::readPixels(unsigned char * pixels) const [+1] [macos,windows,linux,ios,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads an ended Fbo as RGBA8 into Pixels with automatic sizing or a byte buffer allocated by the caller.
+bool Fbo::readPixelsFloat(float * pixels) const [+1] [macos,ios,windows,linux,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads an ended Fbo as F32 into Pixels with automatic sizing or a float buffer allocated by the caller, using the source channel count.
+bool Fbo::readStencil(Pixels & pixels) const [macos,windows,linux,ios,android,web] [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Reads ended single-sample Fbo stencil bytes into one-channel U8 Pixels for debugging.
+SaveResult Fbo::save(const fs::path & path) const [backends: metal,d3d11,opengl,gles,vulkan,webgl2]  // Saves framebuffer contents to an image file.
 FboScope Fbo::scoped() [+1]  // Calls `Fbo::begin()` now and `Fbo::end()` automatically at scope exit, also on an early return.
 void Fbo::setDebugName(const std::string & name)  // Sets the Fbo's inspection name.
 void Fbo::setFilter(TextureFilter filter)  // Sets both filters on every texture the Fbo uses.
@@ -4037,6 +4059,7 @@ FileWriter & FileWriter::writeLine(const std::string & text = std::string(""))  
 ### Font — Provides TrueType font rendering and text layout.
 
 ```cpp
+LoadResult Font::addFallback(const fs::path & nameOrPath, int faceIndex = 0)  // Adds a fallback face at the main font's size.
 Vec2 Font::calcAlignOffset(const std::string & text, Direction h, Direction v) const  // Calculate a text alignment offset.
 void Font::clearAtlas()  // Clears the font's cached glyphs and atlas pages.
 void Font::compactAtlas()  // Schedules a merge of frozen font atlas pages.
@@ -4691,7 +4714,7 @@ uint64_t Node::callAfterAsync(double delay, std::function<void ()> callback) [ma
 uint64_t Node::callEvery(double interval, std::function<void ()> callback)  // Schedules a callback to run repeatedly at an interval.
 uint64_t Node::callEveryAsync(double interval, std::function<void ()> callback) [macos,windows,linux,android,ios]  // Schedules a repeating callback on the background scheduler.
 uint64_t Node::callEveryCatchUp(double interval, std::function<void ()> callback, int maxCatchUp)  // Schedules a repeating callback that catches up on missed intervals.
-void Node::cancelAllAsyncTimers() [macos,windows,linux,android,ios]  // Cancels all background scheduler timers owned by this node.
+void Node::cancelAllAsyncTimers()  // Cancels all background scheduler timers owned by this node.
 void Node::cancelAllTimers()  // Cancels all frame timers on this node.
 void Node::cancelAsyncTimer(uint64_t id) [macos,windows,linux,android,ios]  // Cancels a background scheduler timer by ID.
 void Node::cancelTimer(uint64_t id)  // Cancels a frame timer by ID.
@@ -5338,7 +5361,7 @@ bool Sound::isPlaying() const  // Report whether the current voice is playing.
 bool Sound::isStreaming() const  // Report whether the assigned source uses streaming.
 LoadResult Sound::load(const fs::path & path)  // Load an audio file into memory.
 void Sound::loadFromBuffer(const SoundBuffer & buf) [+1]  // Assign a prepared PCM buffer as the sound source.
-LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1) [macos,windows,linux,android,ios]  // Prepare an audio file for streaming playback.
+LoadResult Sound::loadStream(const fs::path & path, int maxPolyphony = 1)  // Prepare an audio file for streaming playback.
 void Sound::loadTestTone(float frequency = 440.0, float duration = 1.0)  // Generate a sine-wave test tone as the sound source.
 void Sound::pause()  // Pause the current voice.
 bool Sound::play()  // Start playback.
@@ -5468,6 +5491,7 @@ bool TcpClient::send(const void * data, size_t size) [+2] [macos,windows,linux,a
 SendResult TcpClient::sendAsync(const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues owned bytes for asynchronous sending.
 void TcpClient::setBlocking(bool blocking) [macos,windows,linux,android,ios]  // Requests a socket blocking mode.
 void TcpClient::setConnectTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the TCP connection timeout.
+void TcpClient::setNoDelay(bool noDelay) [macos,windows,linux,android,ios]  // Sets whether small sends go out immediately.
 void TcpClient::setReceiveBufferSize(size_t size) [macos,windows,linux,android,ios]  // Sets the receive chunk size.
 void TcpClient::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android,ios]  // Sets the send queue high-water mark.
 void TcpClient::setSendTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the allowed idle time during a send.
@@ -5514,25 +5538,26 @@ std::shared_ptr<State> TcpClient::state() const [macos,windows,linux,android,ios
 ### TcpServer — Accepts TCP clients and sends data to them.
 
 ```cpp
-void TcpServer::broadcast(const void * data, size_t size) [+2] [macos,windows,linux,android]  // Sends data to all connected clients.
-int TcpServer::broadcastAsync(const void * data, size_t size) [+2] [macos,windows,linux,android]  // Queues data for all connected clients.
-void TcpServer::disconnectAllClients() [macos,windows,linux,android]  // Disconnects all connected clients.
-void TcpServer::disconnectClient(int clientId) [macos,windows,linux,android]  // Disconnects the specified client.
-const TcpServerClient * TcpServer::getClient(int clientId) const [macos,windows,linux,android]  // Returns information about the specified client.
-int TcpServer::getClientCount() const [macos,windows,linux,android]  // Returns the number of connected clients.
-std::vector<int> TcpServer::getClientIds() const [macos,windows,linux,android]  // Returns the IDs of connected clients.
-int TcpServer::getPort() const [macos,windows,linux,android]  // Returns the server's stored listening port.
-size_t TcpServer::getSendAsyncBufferSize() const [macos,windows,linux,android]  // Returns the send queue threshold.
-size_t TcpServer::getSendAsyncPendingBytes(int clientId) const [macos,windows,linux,android]  // Returns a client's unfinished send byte count.
-bool TcpServer::isRunning() const [macos,windows,linux,android]  // Returns whether the server is running.
-bool TcpServer::send(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android]  // Sends data to a specified client.
-SendResult TcpServer::sendAsync(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android]  // Queues data for a specified client.
-void TcpServer::setBindAddress(const std::string & address) [macos,windows,linux,android]  // Chooses the local IPv4 address for TCP connections.
-void TcpServer::setReceiveBufferSize(size_t size) [macos,windows,linux,android]  // Sets the client receive buffer size.
-void TcpServer::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android]  // Sets the per-client send high-water mark.
-void TcpServer::setSendTimeout(float seconds) [macos,windows,linux,android]  // Sets the send inactivity timeout.
-bool TcpServer::start(int port, int maxClients = 64) [macos,windows,linux,android]  // Starts listening for TCP connections.
-void TcpServer::stop() [macos,windows,linux,android]  // Stops the TCP server.
+void TcpServer::broadcast(const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Sends data to all connected clients.
+int TcpServer::broadcastAsync(const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues data for all connected clients.
+void TcpServer::disconnectAllClients() [macos,windows,linux,android,ios]  // Disconnects all connected clients.
+void TcpServer::disconnectClient(int clientId) [macos,windows,linux,android,ios]  // Disconnects the specified client.
+const TcpServerClient * TcpServer::getClient(int clientId) const [macos,windows,linux,android,ios]  // Returns information about the specified client.
+int TcpServer::getClientCount() const [macos,windows,linux,android,ios]  // Returns the number of connected clients.
+std::vector<int> TcpServer::getClientIds() const [macos,windows,linux,android,ios]  // Returns the IDs of connected clients.
+int TcpServer::getPort() const [macos,windows,linux,android,ios]  // Returns the server's stored listening port.
+size_t TcpServer::getSendAsyncBufferSize() const [macos,windows,linux,android,ios]  // Returns the send queue threshold.
+size_t TcpServer::getSendAsyncPendingBytes(int clientId) const [macos,windows,linux,android,ios]  // Returns a client's unfinished send byte count.
+bool TcpServer::isRunning() const [macos,windows,linux,android,ios]  // Returns whether the server is running.
+bool TcpServer::send(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Sends data to a specified client.
+SendResult TcpServer::sendAsync(int clientId, const void * data, size_t size) [+2] [macos,windows,linux,android,ios]  // Queues data for a specified client.
+void TcpServer::setBindAddress(const std::string & address) [macos,windows,linux,android,ios]  // Chooses the local IPv4 address for TCP connections.
+void TcpServer::setNoDelay(bool noDelay) [macos,windows,linux,android,ios]  // Sets whether small sends go out immediately.
+void TcpServer::setReceiveBufferSize(size_t size) [macos,windows,linux,android,ios]  // Sets the client receive buffer size.
+void TcpServer::setSendAsyncBufferSize(size_t bytes) [macos,windows,linux,android,ios]  // Sets the per-client send high-water mark.
+void TcpServer::setSendTimeout(float seconds) [macos,windows,linux,android,ios]  // Sets the send inactivity timeout.
+bool TcpServer::start(int port, int maxClients = 64) [macos,windows,linux,android,ios]  // Starts listening for TCP connections.
+void TcpServer::stop() [macos,windows,linux,android,ios]  // Stops the TCP server.
 ```
 
 ### TcpServerClient — Provides read-only information about a client connected to TcpServer.
@@ -5936,12 +5961,12 @@ bool VideoPlayerBase::canUseFrameApis() const  // Check whether frame-based oper
 void VideoPlayerBase::clearPlaybackError()  // Clear pending and delivered playback errors.
 void VideoPlayerBase::close()  // Closes the video and releases its resources.
 bool VideoPlayerBase::dispatchPlaybackError(const char * logModule = "VideoPlayer")  // Deliver a queued playback error.
-std::vector<uint8_t> VideoPlayerBase::extractAudioData() const  // Return audio bytes in their original format.
+std::vector<uint8_t> VideoPlayerBase::extractAudioData() const [macos,windows,linux,ios]  // Return audio bytes in their original format.
 void VideoPlayerBase::firstFrame()  // Seeks to the first video frame.
-int VideoPlayerBase::getAudioChannels() const  // Return the audio channel count.
-uint32_t VideoPlayerBase::getAudioCodec() const  // Return the audio codec identifier.
+int VideoPlayerBase::getAudioChannels() const [macos,windows,linux,ios]  // Return the audio channel count.
+uint32_t VideoPlayerBase::getAudioCodec() const [macos,windows,linux,ios]  // Return the audio codec identifier.
 std::vector<uint8_t> VideoPlayerBase::getAudioData() const ⚠️deprecated  // Deprecated: use extractAudioData().
-int VideoPlayerBase::getAudioSampleRate() const  // Return the audio sample rate.
+int VideoPlayerBase::getAudioSampleRate() const [macos,windows,linux,ios]  // Return the audio sample rate.
 int VideoPlayerBase::getCurrentFrame() const  // Return the current frame index.
 int VideoPlayerBase::getCurrentFrameImpl() const  // Provide the backend current-frame query.
 float VideoPlayerBase::getCurrentTime() const  // Returns the current playback time.
@@ -6079,7 +6104,7 @@ void Window::setQuitOnClose(bool enabled)  // Sets whether closing this window a
 void Window::setSize(int width, int height)  // Resizes this window's content area.
 void Window::setTitle(const std::string & title)  // Sets this window's title.
 void Window::setUpdateWhileHidden(bool allow)  // Controls updates while hidden: pause desktop work or opt in to Android background CPU work; iOS opt-in is not supported yet.
-void Window::setVisible(bool visible)  // Hides or shows this window without closing it.
+void Window::setVisible(bool visible) [macos,windows,linux]  // Hides or shows this window without closing it.
 void Window::toggleFullscreen()  // Toggles this window's fullscreen mode.
 ```
 
@@ -6246,7 +6271,8 @@ TC_REFLECT_ROOT(Self) { TC_VALUE(...) ... }  // Like TC_REFLECT, for a type at t
 TC_REFLECT_FREE(Type) { TC_VALUE(...) ... }  // Reflect an external type you can't edit, declared at namespace scope.
 TC_VALUE(member) | TC_VALUE(name, getter) | TC_VALUE(name, getter, setter)  // Declare one reflected member; arity picks access (1=in-place, 2=read-only, 3=getter/setter).
 TC_ENUM_LABELS(EnumType, "Label0", "Label1", ...)  // Give an enum string labels (labels[(int)value]==name), used by the inspector and serialization.
-TC_PLATFORMS("macos,windows,linux,web,android,ios") <decl>  // Annotate a symbol as available only on the listed platforms (reference metadata).
+TC_PLATFORMS("macos, windows, linux, web, android, ios" [, "hint"]) <decl>  // List an API's supported platforms for reference badges and Web call-site warnings.
+TC_BACKENDS("metal, d3d11, opengl, gles, vulkan, webgl2, webgpu" [, "hint"]) <decl>  // List an API's supported graphics backends for reference badges and Web call-site warnings.
 TC_LUA_BIND("float,Vec2,Vec3,Color") <template decl>  // Declare which template instantiations the Lua binding generator should bind (reference metadata).
 TC_LUA_SKIP <decl>  // Mark a declaration as not exposed to Lua (reference metadata).
 ```

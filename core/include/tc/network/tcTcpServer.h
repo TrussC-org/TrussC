@@ -101,7 +101,7 @@ struct TcpServerErrorEventArgs {
 // =============================================================================
 // TcpServer class
 // =============================================================================
-class TC_PLATFORMS("macos,windows,linux,android") TcpServer {
+class TC_PLATFORMS("macos, windows, linux, android, ios") TcpServer {
     friend struct internal::TcpServerTestAccess;
     friend struct internal::TcpServerBindAddressTestAccess;
     struct State : std::enable_shared_from_this<State> {
@@ -135,6 +135,8 @@ class TC_PLATFORMS("macos,windows,linux,android") TcpServer {
         // Network reads use finite chunks to bound each receive allocation. Overflow continues in subsequent reads.
         void setReceiveBufferSize(size_t size);
         void setSendTimeout(float seconds);
+        void setNoDelay(bool noDelay);
+        void applyNoDelay(internal::TcpSendChannel& ch);
         // A stalled network peer can retain queued sends; a high-water mark limits further queue growth. Above the mark, sendAsync refuses with QueueFull and send waits; one item can cross the mark.
         void setSendAsyncBufferSize(size_t bytes);
         // A stalled network peer can retain queued sends; a high-water mark limits further queue growth. Above the mark, sendAsync refuses with QueueFull and send waits; one item can cross the mark.
@@ -179,6 +181,7 @@ class TC_PLATFORMS("macos,windows,linux,android") TcpServer {
         // Bound (security): network reads use finite chunks to bound each receive allocation. Overflow continues in later reads.
         size_t receiveBufferSize_ = 65536;
         std::atomic<float> sendTimeout_{60.0f};
+        std::atomic<bool> noDelay_{false};
         // Bound (security): slow peers retain pending bytes; one item may overshoot the per-client mark, then async sends reject with QueueFull and synchronous sends wait for room.
         std::atomic<size_t> sendAsyncBufferSize_{16 * 1024 * 1024};
         std::atomic<uint64_t> nextSendId_{0};
@@ -240,7 +243,7 @@ public:
     // -------------------------------------------------------------------------
     // Constructor / Destructor
     // -------------------------------------------------------------------------
-    TcpServer();
+    TC_PLATFORMS("macos, windows, linux, android, ios") TcpServer();
     // Stops and joins from another thread. On a server worker it requests stop
     // without self-join; workers keep the State until they return.
     ~TcpServer();
@@ -348,6 +351,13 @@ public:
     // peer trips it, short enough that a dead one cannot hang a send forever.
     // Applies to every send that starts after this call, on every client.
     void setSendTimeout(float seconds);
+
+    // Send small payloads at once (TCP_NODELAY) instead of letting the OS hold
+    // them back to merge with later ones. Default false (the OS default).
+    // Set true for small, frequent, latency-sensitive messages. Applies to
+    // every connected client and to later ones. It covers only what the server
+    // sends; the peer has its own setting.
+    void setNoDelay(bool noDelay);
     // Per-client high-water mark (default 16 MiB). Zero is a configuration
     // error and leaves the setting unchanged. One item may cross the mark.
     // Full queues reject async sends with QueueFull and make sync sends wait.

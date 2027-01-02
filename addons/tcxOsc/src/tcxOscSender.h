@@ -1,5 +1,11 @@
 #pragma once
 
+// Native socket construction is an addon implementation detail.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 #include "tcxOscMessage.h"
 #include "tcxOscBundle.h"
 #include "tc/network/tcUdpSocket.h"
@@ -173,3 +179,7 @@ namespace trussc { using OscSender [[deprecated("Use tcx::osc::Sender. Will be r
 namespace tcx::osc {
 using OscSender [[deprecated("Use tcx::osc::Sender. Will be removed in v1.0.0")]] = Sender;
 }
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

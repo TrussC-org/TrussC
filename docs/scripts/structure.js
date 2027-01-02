@@ -236,19 +236,21 @@ function annotationsOf(node, file) {
         // each with its own AnnotateAttr on that line. Read every macro on the macro
         // line itself; only when it has none, fall back to the first one in the
         // two-line window.
-        const RX = /\bTC_(PLATFORMS|LUA_BIND|LUA_SKIP)\b(?:\(\s*"([^"]*)")?/g;
+        const RX = /\bTC_(PLATFORMS|PLATFORMS_PTHREADS|BACKENDS|LUA_BIND|LUA_SKIP)\b(?:\(\s*"([^"]*)")?/g;
         let ms = [...(lines[ln - 1] || '').matchAll(RX)];
         if (!ms.length) { const m1 = text.match(new RegExp(RX.source)); if (m1) ms = [m1]; }
         let m;
         if (ms.length) {
             for (const mm of ms) {
-                if (mm[1] === 'PLATFORMS') out.platforms = _csv(mm[2] || '');
+                if (mm[1] === 'PLATFORMS' || mm[1] === 'PLATFORMS_PTHREADS') out.platforms = _csv(mm[2] || '');
+                else if (mm[1] === 'BACKENDS') out.backends = _csv(mm[2] || '');
                 else if (mm[1] === 'LUA_BIND') out.lua_bind = _csv(mm[2] || '');
                 else if (mm[1] === 'LUA_SKIP') out.lua_skip = true;
             }
         } else if ((m = text.match(/clang::annotate\(\s*"tc:([^"]*)"/))) {
             const s = m[1];
             if (s.startsWith('platforms:')) out.platforms = _csv(s.slice(10));
+            else if (s.startsWith('backends:')) out.backends = _csv(s.slice(9));
             else if (s.startsWith('lua_bind:')) out.lua_bind = _csv(s.slice(9));
             else if (s === 'lua_skip') out.lua_skip = true;
         }
@@ -425,7 +427,7 @@ function resolveType(key) {
     return rec;
 }
 function resolveMetadata(s, owner) {
-    s.ann = { ...s.ann, platforms: s.ann?.platforms ?? owner?.ann?.platforms ?? null };
+    s.ann = { ...s.ann, platforms: s.ann?.platforms ?? owner?.ann?.platforms ?? null, backends: s.ann?.backends ?? owner?.ann?.backends ?? null };
     s.deprecated = s.deprecated ?? owner?.deprecated ?? null;
 }
 for (const key of records.keys()) resolveType(key);
@@ -434,13 +436,14 @@ for (const s of pub) {
     resolveMetadata(s, owner);
     for (const ctor of (s.ctors || [])) {
         ctor.platforms = ctor.platforms ?? s.ann.platforms;
+        ctor.backends = ctor.backends ?? s.ann.backends;
         ctor.deprecated = ctor.deprecated ?? s.deprecated;
     }
 }
 const structure = Object.create(null);                          // null proto: ids like "toString"/"constructor" are safe keys
 for (const s of pub) {
     const id = symbolId(s);
-    if (!structure[id]) structure[id] = { id, kind: s.kind, owner: s.owner || undefined, declaredIn: s.declaredIn, name: s.name, ns: nsPrefix(s) || undefined, signatures: [], static: false, type: s.ftype || undefined, access: s.access && s.access !== 'public' ? s.access : undefined, members: s.members && s.members.length ? s.members : undefined, constructors: s.ctors && s.ctors.length ? s.ctors : undefined, platforms: s.ann && s.ann.platforms, lua_bind: s.ann && s.ann.lua_bind, lua_skip: (s.ann && s.ann.lua_skip) || undefined, deprecated: s.deprecated, tparams: s.tparams && s.tparams.length ? s.tparams : undefined };
+    if (!structure[id]) structure[id] = { id, kind: s.kind, owner: s.owner || undefined, declaredIn: s.declaredIn, name: s.name, ns: nsPrefix(s) || undefined, signatures: [], static: false, type: s.ftype || undefined, access: s.access && s.access !== 'public' ? s.access : undefined, members: s.members && s.members.length ? s.members : undefined, constructors: s.ctors && s.ctors.length ? s.ctors : undefined, platforms: s.ann && s.ann.platforms, backends: s.ann && s.ann.backends, lua_bind: s.ann && s.ann.lua_bind, lua_skip: (s.ann && s.ann.lua_skip) || undefined, deprecated: s.deprecated, tparams: s.tparams && s.tparams.length ? s.tparams : undefined };
     const e = structure[id];
     if ((s.flags || []).includes('static')) e.static = true;
     if (s.deprecated && !e.deprecated) e.deprecated = s.deprecated;
@@ -474,6 +477,7 @@ const publicMacros = {
     TC_VALUE: 'tc/utils/tcReflect.h',
     TC_ENUM_LABELS: 'tc/utils/tcReflect.h',
     TC_PLATFORMS: 'tc/utils/tcAnnotations.h',
+    TC_BACKENDS: 'tc/utils/tcAnnotations.h',
     TC_LUA_BIND: 'tc/utils/tcAnnotations.h',
     TC_LUA_SKIP: 'tc/utils/tcAnnotations.h',
 };

@@ -46,7 +46,7 @@ struct UdpErrorEventArgs {
 // ---------------------------------------------------------------------------
 // UdpSocket - UDP socket class
 // ---------------------------------------------------------------------------
-class TC_PLATFORMS("macos,windows,linux,android,ios") UdpSocket {
+class TC_PLATFORMS("macos, windows, linux, android, ios") UdpSocket {
     // The handle and every receive run share the same OS socket until close().
     struct Socket {
         ~Socket();
@@ -160,7 +160,7 @@ public:
     // Do not hold a listener's lock while joining it from another thread.
     Event<UdpReceiveEventArgs> onReceive;   // On data receive
     Event<UdpErrorEventArgs> onError;       // On error
-    UdpSocket();
+    TC_PLATFORMS("macos, windows, linux, android, ios") UdpSocket();
     // Closes the socket; on the receive thread the worker retains its State.
     ~UdpSocket();
     // Copy prohibited
@@ -169,7 +169,7 @@ public:
     // Only stopped sockets move their State. A running socket is stopped first
     // with one Error "moved while running; stopped". Listeners stay with the
     // old handle; the moved-from handle is ready for a new run.
-    UdpSocket(UdpSocket&& other) noexcept;
+    TC_PLATFORMS("macos, windows, linux, android, ios") UdpSocket(UdpSocket&& other) noexcept;
     UdpSocket& operator=(UdpSocket&& other) noexcept;
     // -------------------------------------------------------------------------
     // Settings

@@ -126,6 +126,14 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(job['runs-on'], 'ubuntu-latest')
         self.assertEqual(job['if'], "github.event_name != 'schedule' && needs.changes.outputs.docs_only != 'true'")
         self.assertIn('trusscli-tests', workflow['jobs']['ci-ok']['needs'])
+        windows = workflow['jobs']['trusscli-tests-windows']
+        self.assertEqual(windows['name'], 'trusscli-tests (windows)')
+        self.assertEqual(windows['runs-on'], 'windows-latest')
+        self.assertEqual(windows['if'], job['if'])
+        windows_commands = [step.get('run') for step in windows['steps']]
+        self.assertIn('python3 .github/scripts/tests/test_trusscli_process_environment.py -v', windows_commands)
+        self.assertIn('python3 .github/scripts/tests/test_trusscli_emscripten_environment.py -v', windows_commands)
+        self.assertIn('trusscli-tests-windows', workflow['jobs']['ci-ok']['needs'])
         self.assertFalse(any(s.get('name') == 'trusscli regression tests'
                              for s in workflow['jobs']['build']['steps']))
         self.assertTrue(any('tests/test_run_trusscli_tests.py' in step.get('run', '')

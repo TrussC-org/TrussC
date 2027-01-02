@@ -99,7 +99,7 @@ public:
 #if !defined(__EMSCRIPTEN__) && !defined(SOKOL_WGPU)
     // Reads a prefix synchronously. Zero bytes succeeds without a GPU or destination.
     // Failure leaves destination untouched and warns (rate-limited: often called per frame).
-    TC_PLATFORMS("macos,windows,linux,ios,android") bool read(void* destination, size_t bytes) {
+    TC_PLATFORMS("macos, windows, linux, ios, android") bool read(void* destination, size_t bytes) {
         if (!bytes) return true;
         // Bound (copy range): the requested prefix must fit the allocation.
         if (!isAllocated() || !destination || bytes > size_) {
@@ -118,10 +118,10 @@ public:
     }
 
     template<class T> requires (!std::is_const_v<T>)
-    TC_LUA_SKIP TC_PLATFORMS("macos,windows,linux,ios,android") bool read(std::span<T> destination) { return read(destination.data(), destination.size_bytes()); }
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, ios, android") bool read(std::span<T> destination) { return read(destination.data(), destination.size_bytes()); }
 
     template<std::ranges::contiguous_range R> requires (std::ranges::sized_range<R> && !std::is_const_v<std::remove_reference_t<std::ranges::range_reference_t<R>>>)
-    TC_LUA_SKIP TC_PLATFORMS("macos,windows,linux,ios,android") bool read(R&& destination) { return read(std::span<std::ranges::range_value_t<R>>(destination)); }
+    TC_LUA_SKIP TC_PLATFORMS("macos, windows, linux, ios, android") bool read(R&& destination) { return read(std::span<std::ranges::range_value_t<R>>(destination)); }
 #endif
 
     // Whole-buffer snapshot, delivered in request order in a later main update.

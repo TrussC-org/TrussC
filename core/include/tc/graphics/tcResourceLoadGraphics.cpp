@@ -570,9 +570,10 @@ float Font::loadDpiScale() {
 
 void Font::loadAsync(const fs::path& nameOrPath, int size, int faceIndex) {
     cancelAsync();
+    resetFallbacks();
     auto state = async_.begin(onLoad, [this](AsyncState& ready) { applyAsync(ready); });
     // Capture the same owner/sole-Window DPI as load(), before process delivery.
-    state->dpi = loadDpiScale();
+    state->dpi = fallbackDpi_ > 0 ? fallbackDpi_ : loadDpiScale();
     state->size = size;
     const auto resolvedPath = internal::resolveLoadPath(nameOrPath);
     state->input = resolveInput(nameOrPath, resolvedPath, faceIndex);
@@ -585,19 +586,27 @@ void Font::loadAsync(const fs::path& nameOrPath, int size, int faceIndex) {
     initResources();
     if (isUrl(state->input.path)) {
 #ifdef __EMSCRIPTEN__
-        if (auto cached = internal::SharedFontCache::getInstance().get(state->key)) {
-            state->candidate = std::move(cached);
-            state->cached = true;
-            state->result = LoadResult::success();
-            internal::completeResourceLoad(state);
-        } else {
-            urlState_ = state;
-            internal::startExternalResourceLoad(state, [](auto* raw) {
-                auto state = std::static_pointer_cast<AsyncState>(raw->shared_from_this());
-                state->backendPending = true;
-                startUrlAsync(state);
-            });
+        state->namedUrls = internal::webFontUrls(state->input.name);
+        if (!state->namedUrls.empty() && state->namedUrls.front() != state->input.path)
+            state->namedUrls.clear();
+        // Preserve the single-URL cache fast path, including explicit URL
+        // fallbacks: no external request/admission is needed for a cache hit.
+        if (state->namedUrls.size() < 2) {
+            if (auto cached = internal::SharedFontCache::getInstance().get(state->key)) {
+                state->candidate = std::move(cached);
+                state->cached = true;
+                state->result = LoadResult::success();
+                internal::completeResourceLoad(state);
+                return;
+            }
         }
+        namedLoading_ = state->namedUrls.size() > 1;
+        urlState_ = state;
+        internal::startExternalResourceLoad(state, [](auto* raw) {
+            auto state = std::static_pointer_cast<AsyncState>(raw->shared_from_this());
+            state->backendPending = true;
+            startUrlAsync(state);
+        });
 #else
         logError() << "Font: URL loading only supported in WebAssembly";
         state->result = LoadResult::fail(LoadError::UnsupportedFormat,
@@ -665,6 +674,11 @@ Font::LoadInput Font::resolveInput(const fs::path& nameOrPath, const fs::path& r
         if (!isDataFile) {
             // Not a usable file path — try as a system font name. The OS
             // gives the file and the face inside it.
+#ifdef __EMSCRIPTEN__
+            const auto urls = internal::webFontUrls(nameStr);
+            if (!urls.empty()) return {nameStr, urls.front(), faceIndex, false};
+            logError("Font") << "system fonts are not available on Web: " << nameStr;
+#else
             internal::SystemFontFace resolved = internal::systemFontFace(nameStr);
             if (!resolved.path.empty()) {
                 actualPath = internal::pathToUtf8(resolved.path);
@@ -679,6 +693,7 @@ Font::LoadInput Font::resolveInput(const fs::path& nameOrPath, const fs::path& r
                                   << "\" → " << actualPath << " (face " << actualFace
                                   << ")";
             }
+#endif
             // If resolution failed, keep the data-folder path: the load
             // error then names the input and where it was looked for.
         }
@@ -705,9 +720,11 @@ LoadResult Font::classifyLoad(bool loaded, const std::string& nameStr,
 }
 
 void Font::applyAsync(AsyncState& ready) {
+    namedLoading_ = false;
     dpiScale_ = ready.dpi;
     logicalSize_ = ready.size;
     if (!ready.result && !ready.unsupportedUrl) {
+        pendingFallbacks_.clear();
         atlasManager_.reset();
         internal::SharedFontCache::getInstance().releaseIfUnused(cacheKey_);
         if (ready.urlTimeout) cacheKey_.fontPath.clear();
@@ -721,7 +738,19 @@ void Font::applyAsync(AsyncState& ready) {
     if (hadAtlas && !(previousKey == cacheKey_)) {
         internal::SharedFontCache::getInstance().releaseIfUnused(previousKey);
     }
-    if (atlasManager_) ready.result = LoadResult::success();
+    if (atlasManager_) {
+        ready.result = LoadResult::success();
+        for (auto& file : ready.namedFiles) {
+            if (!file.candidate) continue;
+            auto face = std::make_shared<Font>();
+            face->copySettings(*this);
+            face->cacheKey_ = file.key;
+            face->atlasManager_ = internal::SharedFontCache::getInstance().publishPrepared(file.key, std::move(file.candidate));
+            fallbacks_.push_back(std::move(face));
+            fallbackKeys_.push_back(std::move(file.key));
+        }
+        loadPendingFallbacks();
+    }
 }
 
 void Texture::drawShaderQuad_(float x, float y, float w, float h,
@@ -1060,11 +1089,26 @@ void Font::finishUrlAsync(internal::BoundedFontFetch* fetch, bool success) {
     }
     internal::closeBoundedFontFetch(fetch);
     delete holder;
+    if (!state->cancelled.load() && advanceNamedUrl(*state)) {
+        state->fetchComplete = false;
+        startUrlAsync(state);
+        return;
+    }
     internal::completeResourceLoad(state);
 }
 
 void Font::startUrlAsync(const std::shared_ptr<AsyncState>& state) {
     if (state->cancelled.load()) return;
+    // Cache hits participate in exactly the same set completion rule.
+    while (auto cached = internal::SharedFontCache::getInstance().get(state->key)) {
+        state->candidate = std::move(cached);
+        state->cached = true;
+        state->result = LoadResult::success();
+        if (!advanceNamedUrl(*state)) {
+            internal::completeResourceLoad(state);
+            return;
+        }
+    }
     state->deadline = emscripten_get_now() + internal::webLoadTimeoutMSecs;
     state->fetchHolder = new (std::nothrow) std::shared_ptr<AsyncState>(state);
     if (!state->fetchHolder) {

@@ -1,5 +1,11 @@
 #pragma once
 
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 // =============================================================================
 // TrussC - Thin, Modern, and Native Creative Coding Framework
 // =============================================================================
@@ -1742,7 +1748,7 @@ inline void setWindowTitle(const std::string& title) {
 }
 
 // Set native chrome on the App token's Window or the sole open Window.
-TC_PLATFORMS("macos,windows,linux") void setWindowAppearance(Appearance appearance);
+TC_PLATFORMS("macos, windows, linux") void setWindowAppearance(Appearance appearance);
 
 // App callbacks use their Window; other callers need exactly one open Window.
 const std::string& getWindowTitle();
@@ -1887,7 +1893,7 @@ inline void toggleFullscreen() {
 // ---------------------------------------------------------------------------
 // Orientation control (iOS only, no-op on other platforms)
 // ---------------------------------------------------------------------------
-enum class TC_PLATFORMS("android,ios") Orientation : uint32_t {
+enum class TC_PLATFORMS("android, ios") Orientation : uint32_t {
     Portrait            = (1 << 1),  // UIInterfaceOrientationMaskPortrait
     PortraitUpsideDown  = (1 << 2),  // UIInterfaceOrientationMaskPortraitUpsideDown
     LandscapeLeft       = (1 << 4),  // UIInterfaceOrientationMaskLandscapeLeft
@@ -1910,7 +1916,7 @@ inline Orientation operator&(Orientation a, Orientation b) {
 // Android: Activity.setRequestedOrientation via JNI
 // Desktop / Web: no-op
 // (Implementation lives in core/platform/<plat>/tcPlatform_<plat>.{cpp,mm})
-TC_PLATFORMS("android,ios") void setOrientation(Orientation mask);
+TC_PLATFORMS("android, ios") void setOrientation(Orientation mask);
 
 // ---------------------------------------------------------------------------
 // Window information (size corresponding to coordinate system)
@@ -2375,7 +2381,7 @@ namespace internal {
 // at 720p, mostly waiting for the GPU, so reading less doesn't make it much
 // cheaper; prefer calling on demand rather than every frame.
 // Web: synchronous readback is not implemented; returns false and warns once.
-TC_PLATFORMS("macos,windows,linux,ios,android") inline bool grabScreen(Pixels& outPixels) {
+TC_PLATFORMS("macos, windows, linux, ios, android") inline bool grabScreen(Pixels& outPixels) {
     if (!internal::getDefaultContext().admitScreenCapture()) return false;
     return captureWindow(outPixels);
 }
@@ -3287,3 +3293,7 @@ namespace tc = trussc;
 
 // TrussC standard MCP tools (included last to resolve dependencies)
 #include "tc/utils/tcStandardTools.h"
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

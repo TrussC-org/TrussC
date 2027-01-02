@@ -164,6 +164,58 @@ class AddonVersionTests(VersionTests):
         file.write_text(json.dumps(data), encoding="utf-8")
         return {name: Path(path) for name, path in paths.items()}
 
+    def test_addon_intree_build_from_project_root_and_unrelated_cwd(self):
+        # The real generator omits TRUSSC_DIR for projects moving with core.
+        # This fake core has no FetchContent and builds a small console app.
+        original = self.project
+        bundled_source = self.source / "addons/tcxBundled/src"
+        bundled_source.mkdir()
+        (bundled_source / "bundledValue.h").write_text("#define BUNDLED_VALUE 2154\n", encoding="utf-8")
+        cases = (
+            (self.source / "examples/graphics/noAddon", False),
+            (self.source / "examples/graphics/bundled", True),
+            (self.source / "addons/tcxBundled/example", True),
+            (self.source / "addons/tcxOther/tests", True),
+            (self.base / "outside", True),
+        )
+        for project, uses_addon in cases:
+            project.mkdir(parents=True)
+            shutil.copytree(original / "src", project / "src")
+            if uses_addon:
+                (project / "src/main.cpp").write_text(
+                    '#include "bundledValue.h"\nint main() { return BUNDLED_VALUE == 2154 ? 0 : 1; }\n',
+                    encoding="utf-8")
+            (project / "CMakeLists.txt").write_text("# TRUSSC_DIR\n", encoding="utf-8")
+            (project / "addons.make").write_text("tcxBundled\n" if uses_addon else "", encoding="utf-8")
+            self.project = project
+            self.cli("update", "--tc-root", self.source)
+            preset_file = project / "CMakePresets.json"
+            data = json.loads(preset_file.read_text(encoding="utf-8"))
+            native = next(p for p in data["configurePresets"] if p["name"] == NATIVE)
+            self.assertEqual("TRUSSC_DIR" in native["cacheVariables"], project == self.base / "outside")
+            self.assertFalse((project / ".trussc-version").exists())
+            # update --tc-root records a selection; reproduce unselected
+            # projects whose generated relative fallback remains valid.
+            data["vendor"]["trussc"].pop("localPath", None)
+            preset_file.write_text(json.dumps(data), encoding="utf-8")
+            before = preset_file.read_bytes()
+            for cwd, args in ((project, ()),
+                              (self.source, ("-p", project.relative_to(self.source)
+                                             if project.is_relative_to(self.source) else project)),
+                              (self.base, ("-p", project))):
+                for mode in (("--dry-run",), ()):
+                    with self.subTest(project=project.relative_to(self.base), cwd=cwd, mode=mode):
+                        result = subprocess.run([str(CLI), "build", *mode, *map(str, args)],
+                                                cwd=cwd, env=self.env, capture_output=True,
+                                                text=True, encoding="utf-8", timeout=60)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        if not mode:
+                            subprocess.run([str(project / f"build-{NATIVE}/fixture")], check=True)
+            with self.subTest(project=project.relative_to(self.base), explicit_root=True):
+                self.cli("build", "--dry-run", "--tc-root", self.source)
+            self.assertEqual(preset_file.read_bytes(), before)
+        self.project = original
+
     def test_addon_legacy_build_uses_preset_core(self):
         preset_root = self.root()
         for root, value in ((preset_root, 1), (self.source, 9)):

@@ -133,6 +133,13 @@ list of third-party versions; `.github/scripts/check_dependencies.py` checks it 
   replaces the OS default store. There is no option to turn verification off.
 - `tcxWebSocket` refuses to silently downgrade `wss://` to an unverified
   session. A user who wants that must call `setTlsVerifyNone()` explicitly.
+- `tcx::websocket::Server` listens on every interface unless
+  `setBindAddress("127.0.0.1")` is called, does no authentication, and accepts
+  pages from any origin unless `setAllowedOrigins()` is set. Its own traffic is
+  not encrypted: for anything beyond a trusted LAN, bind it to loopback behind
+  a TLS reverse proxy. An upgrade header over 16 KiB, a message over
+  `setMaxMessageSize()` (1 MiB by default) and an unfinished handshake
+  (`setHandshakeTimeout()`, 10 s) end the connection.
 
 ---
 

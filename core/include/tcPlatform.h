@@ -1,4 +1,11 @@
 #pragma once
+
+// Library inline calls are implementation details; app call sites still warn.
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wuser-defined-warnings"
+#endif
+
 #include "tc/utils/tcAnnotations.h"
 #include "tc/app/tcScreenshot.h"
 
@@ -125,10 +132,10 @@ float getDisplayScaleFactor();
 
 // Current window's decorated frame top-left, OS screen coordinates relative
 // to the primary screen's top-left. Negative coordinates are allowed.
-TC_PLATFORMS("macos,windows,linux") IVec2 getWindowPos();
-TC_PLATFORMS("macos,windows,linux") [[deprecated("Use getWindowPos() instead. Will be removed in v1.0.0")]] inline IVec2 getWindowPosition() { return getWindowPos(); }
-TC_PLATFORMS("macos,windows,linux") void setWindowPos(int x, int y);
-TC_PLATFORMS("macos,windows,linux") [[deprecated("Use setWindowPos() instead. Will be removed in v1.0.0")]] inline void setWindowPosition(int x, int y) { setWindowPos(x, y); }
+TC_PLATFORMS("macos, windows, linux") IVec2 getWindowPos();
+[[deprecated("Use getWindowPos() instead. Will be removed in v1.0.0")]] TC_PLATFORMS("macos, windows, linux") inline IVec2 getWindowPosition() { return getWindowPos(); }
+TC_PLATFORMS("macos, windows, linux") void setWindowPos(int x, int y);
+[[deprecated("Use setWindowPos() instead. Will be removed in v1.0.0")]] TC_PLATFORMS("macos, windows, linux") inline void setWindowPosition(int x, int y) { setWindowPos(x, y); }
 namespace internal {
 // Screen/page layout owns size on these platforms. Public size calls must
 // reach the no-op endpoint before validation so each call emits one Notice.
@@ -155,7 +162,7 @@ void setSingleWindowSizeFractionalX11(double width, double height);
 // Windows, macOS and X11 keep the client (drawable) size, including when a
 // change requested in fullscreen takes effect after returning to windowed mode.
 // Desktop only; no-op on mobile/web.
-void setWindowDecorated(bool decorated);
+TC_PLATFORMS("macos, windows, linux") void setWindowDecorated(bool decorated);
 
 // Change the current window content size in logical units (no pixelPerfect conversion).
 void setWindowSizeLogical(int width, int height);
@@ -203,8 +210,8 @@ fs::path platformAppBundlePath();
 // iOS: hides status bar + home indicator (auto-hidden)
 // Desktop: no-op
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("android,ios") void setImmersiveMode(bool enabled);
-TC_PLATFORMS("android,ios") bool getImmersiveMode();
+TC_PLATFORMS("android, ios") void setImmersiveMode(bool enabled);
+TC_PLATFORMS("android, ios") bool getImmersiveMode();
 
 // ---------------------------------------------------------------------------
 // Keep screen on (request display-sleep inhibition; OS limits apply)
@@ -215,8 +222,8 @@ TC_PLATFORMS("android,ios") bool getImmersiveMode();
 // Linux: the X server's own screen saver and blanking
 // Web: Screen Wake Lock API while visible in a secure context
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("macos,windows,linux,android,ios,web") void setKeepScreenOn(bool enabled);
-TC_PLATFORMS("macos,windows,linux,android,ios,web") bool getKeepScreenOn();
+TC_PLATFORMS("macos, windows, linux, android, ios, web") void setKeepScreenOn(bool enabled);
+TC_PLATFORMS("macos, windows, linux, android, ios, web") bool getKeepScreenOn();
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__EMSCRIPTEN__)
 namespace internal {
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
@@ -234,7 +241,7 @@ namespace internal {
 // Returns true on success, false on failure
 // Web: not implemented (no canvas readback); always returns false and warns
 // once.
-TC_PLATFORMS("macos,windows,linux,ios,android") bool captureWindow(Pixels& outPixels);
+TC_PLATFORMS("macos, windows, linux, ios, android") bool captureWindow(Pixels& outPixels);
 
 // Internal screenshot path preparation and pixel encoding.
 namespace internal {
@@ -256,8 +263,8 @@ SaveResult writeScreenshotPixels(const Pixels& pixels, const std::filesystem::pa
 // ---------------------------------------------------------------------------
 // System volume (0.0 - 1.0)
 // ---------------------------------------------------------------------------
-float getSystemVolume();
-void setSystemVolume(float volume);  // iOS: logs warning (not supported by OS)
+TC_PLATFORMS("macos, android, ios") float getSystemVolume();
+TC_PLATFORMS("macos, android") void setSystemVolume(float volume);  // iOS: logs warning (not supported by OS)
 
 // ---------------------------------------------------------------------------
 // Screen brightness (0.0 - 1.0)
@@ -268,39 +275,39 @@ void setSystemVolume(float volume);  // iOS: logs warning (not supported by OS)
 //            (e.g. slider at max → value ~0.64). This is normal Android behavior.
 //   Desktop: returns -1 (not supported)
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("macos,android,ios") float getSystemBrightness();
-TC_PLATFORMS("macos,android,ios") void setSystemBrightness(float brightness);
+TC_PLATFORMS("macos, android, ios") float getSystemBrightness();
+TC_PLATFORMS("macos, ios") void setSystemBrightness(float brightness);
 
 // ---------------------------------------------------------------------------
 // Thermal monitoring
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("macos,ios,android") ThermalState getThermalState();
+TC_PLATFORMS("macos, ios, android") ThermalState getThermalState();
 TC_PLATFORMS("") float getThermalTemperature();  // stub on all platforms — always returns -1 (no OS exposes raw CPU temperature)
 
 // ---------------------------------------------------------------------------
 // Battery
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("macos,android,ios") float getBatteryLevel();      // 0.0-1.0, -1 if unavailable (e.g. desktop without battery)
-TC_PLATFORMS("macos,android,ios") bool isBatteryCharging();
+TC_PLATFORMS("macos, android, ios") float getBatteryLevel();      // 0.0-1.0, -1 if unavailable (e.g. desktop without battery)
+TC_PLATFORMS("macos, android, ios") bool isBatteryCharging();
 
 // ---------------------------------------------------------------------------
 // Motion sensors (iOS/Android; desktop returns zero)
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("android,ios") Vec3 getAccelerometer();       // g-force (1.0 = Earth gravity)
-TC_PLATFORMS("android,ios") Vec3 getGyroscope();           // angular velocity (rad/s)
-TC_PLATFORMS("android,ios") Quaternion getDeviceOrientation();  // fused attitude (accel+gyro+mag)
-TC_PLATFORMS("android,ios") float getCompassHeading();     // radians (0 = north, clockwise)
+TC_PLATFORMS("android, ios") Vec3 getAccelerometer();       // g-force (1.0 = Earth gravity)
+TC_PLATFORMS("android, ios") Vec3 getGyroscope();           // angular velocity (rad/s)
+TC_PLATFORMS("android, ios") Quaternion getDeviceOrientation();  // fused attitude (accel+gyro+mag)
+TC_PLATFORMS("android, ios") float getCompassHeading();     // radians (0 = north, clockwise)
 
 // ---------------------------------------------------------------------------
 // Proximity sensor
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("android,ios") bool isProximityClose();
+TC_PLATFORMS("android, ios") bool isProximityClose();
 
 // ---------------------------------------------------------------------------
 // Location (GPS / WiFi)
 // Starts location updates on first call. Returns most recent fix.
 // ---------------------------------------------------------------------------
-TC_PLATFORMS("macos,android,ios") Location getLocation();
+TC_PLATFORMS("macos, ios") Location getLocation();
 
 // ---------------------------------------------------------------------------
 // Internal — called by the framework, not user code
@@ -313,3 +320,7 @@ namespace internal {
 }
 
 } // namespace trussc
+
+#if defined(__clang__) && defined(__EMSCRIPTEN__)
+#pragma clang diagnostic pop
+#endif

@@ -31,7 +31,9 @@
     "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
     "install/emscripten/emcc",
     "install/bin/clang",
-    "install/bin/wasm-opt"
+    "install/bin/wasm-opt",
+    "install/emscripten/emrun",
+    "install/emscripten/emrun.py"
   ],
   "linux_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries.tar.xz": [
     "install/emscripten/emcmake",
@@ -39,7 +41,9 @@
     "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
     "install/emscripten/emcc",
     "install/bin/clang",
-    "install/bin/wasm-opt"
+    "install/bin/wasm-opt",
+    "install/emscripten/emrun",
+    "install/emscripten/emrun.py"
   ],
   "mac_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries-arm64.tar.xz": [
     "install/emscripten/em++",
@@ -47,7 +51,9 @@
     "install/emscripten/emcmake",
     "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
     "install/bin/clang",
-    "install/bin/wasm-opt"
+    "install/bin/wasm-opt",
+    "install/emscripten/emrun",
+    "install/emscripten/emrun.py"
   ],
   "mac_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries.tar.xz": [
     "install/emscripten/em++",
@@ -55,7 +61,9 @@
     "install/emscripten/emcmake",
     "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
     "install/bin/clang",
-    "install/bin/wasm-opt"
+    "install/bin/wasm-opt",
+    "install/emscripten/emrun",
+    "install/emscripten/emrun.py"
   ],
   "win_004876f1984e18a9eb0736c5ca417ac86d386fb8_wasm-binaries.zip": [
     "install/bin/clang.exe",
@@ -63,6 +71,8 @@
     "install/emscripten/em++.exe",
     "install/emscripten/emcc.exe",
     "install/emscripten/emcmake.exe",
-    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+    "install/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+    "install/emscripten/emrun.exe",
+    "install/emscripten/emrun.py"
   ]
 }

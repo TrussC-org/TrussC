@@ -108,6 +108,12 @@ macro(_tc_load_addon _ADDON_NAME)
         else()
             _tc_auto_addon(${_ADDON_NAME} "${_ADDON_PATH}")
         endif()
+        if(EMSCRIPTEN AND CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND TARGET ${_ADDON_NAME})
+            get_target_property(_TC_ADDON_TYPE ${_ADDON_NAME} TYPE)
+            if(NOT _TC_ADDON_TYPE STREQUAL "INTERFACE_LIBRARY")
+                target_compile_options(${_ADDON_NAME} PRIVATE -Wno-user-defined-warnings)
+            endif()
+        endif()
 
         # Keep TrussC.h's /subsystem:windows pragma out of addon library objects
         # (see the guard in TrussC.h): a single such .drectve in a linked static

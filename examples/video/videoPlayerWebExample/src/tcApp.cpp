@@ -1,5 +1,5 @@
 // =============================================================================
-// videoPlayerWebExample - Play Big Buck Bunny from a URL with VideoPlayer and view playback progress in a web browser.
+// videoPlayerWebExample - Play a test pattern video from a URL with VideoPlayer and view playback progress in a web browser.
 // =============================================================================
 // Web-only VideoPlayer sample using external URL.
 // - Space: Play/Pause
@@ -7,11 +7,8 @@
 // - Left/Right arrows: Seek
 // - Up/Down arrows: Volume
 //
-// Video: "Big Buck Bunny"
-// (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org
-// Licensed under Creative Commons Attribution 3.0
-// https://creativecommons.org/licenses/by/3.0/
-// https://peach.blender.org/
+// Video: TrussC test pattern (10 s loop with timecode, frame counter and a
+// beep on every second), drawn and recorded with TrussC.
 // =============================================================================
 
 #include "tcApp.h"
@@ -20,8 +17,8 @@
 void tcApp::setup() {
     setWindowTitle("Video Player Example (Web)");
 
-    // Big Buck Bunny (CC BY 3.0)
-    string videoUrl = "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+    // TrussC test pattern (1280x720, 30 fps, 10 s)
+    string videoUrl = "https://wasm.trussc.org/media/testcard-720p-20261231.mp4";
 
     logNotice("tcApp") << "Loading video from URL...";
 
@@ -110,7 +107,7 @@ void tcApp::draw() {
 
         setTextAlign(Center, Baseline);
         drawBitmapString("Press Space to play", getWidth() / 2, getHeight() / 2 - 20);
-        drawBitmapString("Big Buck Bunny (CC BY 3.0)", getWidth() / 2, getHeight() / 2);
+        drawBitmapString("TrussC test pattern", getWidth() / 2, getHeight() / 2);
         popStyle();
     }
 

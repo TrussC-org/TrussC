@@ -27,8 +27,12 @@ public:
     void setFont(const Font& font) {
         clear();
         font_ = font;
+        updateSingleFaceBaseline();
     }
-    void setAlign(Direction h, Direction v) { alignH_ = h; alignV_ = v; }
+    void setAlign(Direction h, Direction v) {
+        alignH_ = h; alignV_ = v;
+        updateSingleFaceBaseline();
+    }
     void setAlignToInk(bool enabled) { alignToInk_ = enabled; }
     void setWritingMode(WritingMode mode) { font_.setWritingMode(mode); }
 
@@ -45,23 +49,10 @@ public:
         if (font_.atlasManager_) add(codepoint, getMatrix() * transform_, color);
     }
     void add(uint32_t codepoint, const Mat4& matrix, const Color& color) {
-        if (!font_.atlasManager_ || codepoint == '\n' || codepoint == '\t') return;
-        auto* glyph = font_.atlasManager_->getOrLoadGlyph(codepoint);
-        if (!glyph || !glyph->isValid()) return;
-        const float s = 1.0f / font_.dpiScale_;
-        float x = 0, baseline = 0;
-        if (alignToInk_) {
-            const auto center = font_.getGlyphInkBox(codepoint).getCenter();
-            x = -center.x;
-            baseline = -center.y;
-        } else {
-            if (alignH_ == Direction::Center) x = -glyph->getAdvance() * s / 2;
-            if (alignH_ == Direction::Right) x = -glyph->getAdvance() * s;
-            baseline = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
-            // Grid fit uses the final model, including the batch transform.
-            if (font_.gridFitLands(matrix)) baseline = std::round(baseline);
-        }
-        append({codepoint, x, baseline, 0, 0, 0, 1}, matrix, color);
+        refreshAtlas();
+        if (!font_.fallbacks_.empty()) rememberInput({}, codepoint, 0, 0, matrix, color, true);
+        if (font_.fallbacks_.empty()) appendCodepoint<false>(codepoint, matrix, color);
+        else appendCodepoint<true>(codepoint, matrix, color);
     }
     // String layout follows Font; ink pivot selection applies to independent glyphs.
     void add(const std::string& text) { add(text, color_); }
@@ -81,14 +72,15 @@ public:
 
     void draw() { draw(Mat4::identity()); }
     void draw(const Mat4& transform) {
-        if (placements_.empty() || !sg_isvalid()) return;
+        if (!sg_isvalid()) return;
         auto* target = internal::drawingApiTarget();
         if (!target || !font_.atlasManager_) return;
         refreshAtlas();
+        if (placements_.empty()) return;
         font_.initResources();
         // Request mips before recording; dirty pages are published once at the
         // target flush, before any recorded draw replays.
-        font_.atlasManager_->requestMipmaps();
+        for (auto* face : font_.loadedFaces()) face->requestMipmaps();
         const auto blend = target->currentBlendMode;
         auto selection = internal::fillSelection(blend, target->depthTestEnabled, target->customBlendId);
         selection.role = internal::PipelineRole::GlyphBatch;
@@ -119,10 +111,10 @@ public:
         for (size_t i = 0; i < activeRuns_; ++i) {
             auto& page = runs_[i];
             if (page.dirty || !page.gpu) continue;
-            if (page.atlasIndex >= font_.atlasManager_->getAtlasCount()) continue;
-            const sg_view view = font_.atlasManager_->recordAtlas(page.atlasIndex);
+            if (page.atlasIndex >= page.face->getAtlasCount()) continue;
+            const sg_view view = page.face->recordAtlas(page.atlasIndex);
             if (!view.id) continue;
-            const auto& atlas = font_.atlasManager_->getAtlas(page.atlasIndex);
+            const auto& atlas = page.face->getAtlas(page.atlasIndex);
             struct Params { float mvp[16]; float atlas[4]; } params{};
             std::memcpy(params.mvp, mvp.m, sizeof(params.mvp));
             params.atlas[0] = 1.0f / atlas.getWidth();
@@ -150,17 +142,65 @@ public:
         }
     }
     void clear() {
+        inputs_.clear();
         placements_.clear();
         activeRuns_ = 0;
         for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
     }
 
 private:
+    // Retain source layout only for fallback fonts: an arriving face changes
+    // advances, wrapping, line metrics, and even formerly empty glyphs.
+    struct Input {
+        std::string text;
+        uint32_t codepoint;
+        float x, y;
+        Mat4 matrix;
+        Color color;
+        Direction h, v;
+        bool ink;
+        WritingMode mode;
+        bool single;
+    };
+    std::vector<Input> inputs_;
+    void rememberInput(const std::string& text, uint32_t cp, float x, float y,
+                       const Mat4& matrix, const Color& color, bool single = false) {
+        inputs_.push_back({text, cp, x, y, matrix, color, alignH_, alignV_, alignToInk_, font_.getWritingMode(), single});
+    }
+    template<bool UseFallbacks>
+    void appendCodepoint(uint32_t codepoint, const Mat4& matrix, const Color& color) {
+        if (!font_.atlasManager_ || codepoint == '\n' || codepoint == '\t') return;
+        auto* glyph = font_.selectFace<UseFallbacks>(codepoint)->getOrLoadGlyph(codepoint);
+        if (!glyph || !glyph->isValid()) return;
+        const float s = 1.0f / font_.dpiScale_;
+        float x = 0, baseline = 0;
+        if (alignToInk_) {
+            const auto center = font_.getGlyphInkBox(codepoint).getCenter();
+            x = -center.x;
+            baseline = -center.y;
+        } else {
+            if (alignH_ == Direction::Center) x = -glyph->getAdvance() * s / 2;
+            if (alignH_ == Direction::Right) x = -glyph->getAdvance() * s;
+            if constexpr (UseFallbacks) baseline = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
+            else baseline = singleFaceBaseline_;
+            // Grid fit uses the final model, including the batch transform.
+            if (font_.gridFitLands(matrix)) baseline = std::round(baseline);
+        }
+        append<UseFallbacks>({codepoint, x, baseline, 0, 0, 0, 1}, matrix, color);
+    }
     void appendString(const std::string& text, float x, float y,
                       const Mat4& matrix, const Color& color) {
+        refreshAtlas();
+        if (!font_.fallbacks_.empty()) rememberInput(text, 0, x, y, matrix, color);
+        if (font_.fallbacks_.empty()) appendStringImpl<false>(text, x, y, matrix, color);
+        else appendStringImpl<true>(text, x, y, matrix, color);
+    }
+    template<bool UseFallbacks>
+    void appendStringImpl(const std::string& text, float x, float y,
+                          const Mat4& matrix, const Color& color) {
         if (!font_.atlasManager_) return;
         font_.forEachGlyphWithMatrix(text, x, y, alignH_, alignV_, [&](const Font::PlacedGlyph& placed) {
-            append(placed, matrix, color);
+            append<UseFallbacks>(placed, matrix, color);
         }, matrix);
     }
     friend struct internal::FontAtlasCompactionTestAccess;
@@ -174,6 +214,7 @@ private:
         }
     };
     struct Run {
+        internal::FontAtlasManager* face = nullptr;
         size_t atlasIndex = 0;
         std::vector<Vertex> vertices;
         std::vector<std::unique_ptr<Buffers>> uploads;
@@ -236,39 +277,99 @@ private:
     struct Placement { Font::PlacedGlyph placed; Mat4 matrix; Color color; };
     std::vector<Placement> placements_;
     uint64_t atlasGeneration_ = 0;
+    std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> atlasGenerations_;
+    std::vector<std::pair<internal::FontAtlasManager*, uint64_t>> atlasGenerationScratch_;
     void refreshAtlas() {
-        const auto generation = font_.atlasManager_->getAtlasGeneration();
-        if (generation == atlasGeneration_) return;
+        if (!font_.atlasManager_) return;
+        // Keep the original scalar check for a single face. In particular,
+        // add(codepoint) must not allocate face/generation lists per glyph.
+        if (font_.fallbacks_.empty()) {
+            const auto generation = font_.atlasManager_->getAtlasGeneration();
+            if (generation == atlasGeneration_) return;
+            activeRuns_ = 0;
+            for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
+            for (const auto& placement : placements_)
+                appendVertices<false>(placement.placed, placement.matrix, placement.color);
+            atlasGeneration_ = generation;
+            return;
+        }
+        // Match loadedFaces() order and deduplication while reusing capacity.
+        auto& generations = atlasGenerationScratch_;
+        generations.clear();
+        auto append = [&](auto&& self, const Font& font) -> void {
+            auto* manager = font.atlasManager_.get();
+            if (manager && std::find_if(generations.begin(), generations.end(),
+                [manager](const auto& entry) { return entry.first == manager; }) == generations.end())
+                generations.emplace_back(manager, manager->getAtlasGeneration());
+            for (const auto& face : font.fallbacks_) self(self, *face);
+        };
+        append(append, font_);
+        if (generations == atlasGenerations_) return;
+        bool facesChanged = generations.size() != atlasGenerations_.size();
+        if (!facesChanged) for (size_t i = 0; i < generations.size(); ++i)
+            facesChanged = facesChanged || generations[i].first != atlasGenerations_[i].first;
         activeRuns_ = 0;
         for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
-        for (const auto& placement : placements_) appendVertices(placement.placed, placement.matrix, placement.color);
-        atlasGeneration_ = generation;
+        if (facesChanged && !inputs_.empty()) {
+            placements_.clear();
+            const auto h = alignH_, v = alignV_;
+            const bool ink = alignToInk_;
+            const auto mode = font_.getWritingMode();
+            for (const auto& input : inputs_) {
+                alignH_ = input.h;
+                alignV_ = input.v;
+                alignToInk_ = input.ink;
+                font_.setWritingMode(input.mode);
+                if (input.single) appendCodepoint<true>(input.codepoint, input.matrix, input.color);
+                else appendStringImpl<true>(input.text, input.x, input.y, input.matrix, input.color);
+            }
+            alignH_ = h;
+            alignV_ = v;
+            alignToInk_ = ink;
+            font_.setWritingMode(mode);
+        } else {
+            for (const auto& placement : placements_) appendVertices<true>(placement.placed, placement.matrix, placement.color);
+        }
+        atlasGenerations_.swap(generations);
     }
+    template<bool UseFallbacks>
     void append(const Font::PlacedGlyph& placed, const Mat4& matrix, const Color& color) {
-        refreshAtlas();
-        const auto* glyph = font_.atlasManager_->getOrLoadGlyph(placed.codepoint);
+        const auto* glyph = font_.selectFace<UseFallbacks>(placed.codepoint)->getOrLoadGlyph(placed.codepoint);
         if (!glyph || !glyph->isValid() || glyph->getWidth() <= 0 || glyph->getHeight() <= 0) return;
         placements_.push_back({placed, matrix, color});
-        appendVertices(placed, matrix, color);
+        appendVertices<UseFallbacks>(placed, matrix, color);
     }
+    template<bool UseFallbacks>
     void appendVertices(const Font::PlacedGlyph& placed, const Mat4& matrix, const Color& color) {
-        const auto* glyph = font_.atlasManager_->getOrLoadGlyph(placed.codepoint);
+        auto* face = font_.selectFace<UseFallbacks>(placed.codepoint);
+        const auto* glyph = face->getOrLoadGlyph(placed.codepoint);
         if (!glyph || !glyph->isValid() || glyph->getWidth() <= 0 || glyph->getHeight() <= 0) return;
         const size_t index = glyph->getAtlasIndex();
-        if (!activeRuns_ || runs_[activeRuns_ - 1].atlasIndex != index) {
+        bool newRun = !activeRuns_ || runs_[activeRuns_ - 1].atlasIndex != index;
+        if constexpr (UseFallbacks) {
+            if (!newRun) newRun = runs_[activeRuns_ - 1].face != face;
+        }
+        if (newRun) {
             if (activeRuns_ == runs_.size()) runs_.emplace_back();
+            runs_[activeRuns_].face = face;
             runs_[activeRuns_++].atlasIndex = index;
         }
-        auto& page = runs_[activeRuns_ - 1];
-        const auto& atlas = font_.atlasManager_->getAtlas(index);
+        appendQuad(runs_[activeRuns_ - 1], *face, *glyph, placed, matrix, color);
+    }
+    // Geometry is identical for both face-selection specializations. Keeping
+    // one copy also lets the compiler inline the padded-quad calculation.
+    void appendQuad(Run& page, const internal::FontAtlasManager& face,
+                    const internal::GlyphInfo& glyph, const Font::PlacedGlyph& placed,
+                    const Mat4& matrix, const Color& color) {
+        const auto& atlas = face.getAtlas(glyph.getAtlasIndex());
         const float s = 1.0f / font_.dpiScale_;
         // Padded quad shared with Font::drawString (internal::paddedGlyphQuad).
         // Texel coordinates survive atlas expansion; normalize in the shader
         // using the current page dimensions at draw time.
-        const internal::GlyphQuad q = internal::paddedGlyphQuad(*glyph,
-            placed.drawX + glyph->getXoff() * s * placed.scaleX, placed.baselineY + glyph->getYoff() * s,
-            glyph->getWidth() * s * placed.scaleX, glyph->getHeight() * s,
-            (float)atlas.getWidth(), (float)atlas.getHeight(), font_.atlasManager_->getGlyphGap());
+        const internal::GlyphQuad q = internal::paddedGlyphQuad(glyph,
+            placed.drawX + glyph.getXoff() * s * placed.scaleX, placed.baselineY + glyph.getYoff() * s,
+            glyph.getWidth() * s * placed.scaleX, glyph.getHeight() * s,
+            (float)atlas.getWidth(), (float)atlas.getHeight(), face.getGlyphGap());
         const Vec2 corners[] = {{q.x,q.y}, {q.x+q.w,q.y}, {q.x+q.w,q.y+q.h}, {q.x,q.y+q.h}};
         const Vec2 uv[] = {{q.u0,q.v0}, {q.u1,q.v0}, {q.u1,q.v1}, {q.u0,q.v1}};
         const float c = std::cos(placed.rotationCw), si = std::sin(placed.rotationCw);
@@ -279,6 +380,15 @@ private:
         }
         page.dirty = true;
     }
+    void updateSingleFaceBaseline() {
+        // This batch owns a committed Font copy: only setFont/setAlign can
+        // change its single-face baseline. Keep it unrounded; grid fitting
+        // still depends on each add's matrix. Arriving fallback faces continue
+        // to use live metrics and replay their retained inputs.
+        if (font_.fallbacks_.empty())
+            singleFaceBaseline_ = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
+    }
+    float singleFaceBaseline_ = 0;
     Mat4 transform_ = Mat4::identity();
     Color color_{1, 1, 1, 1};
     Font font_;

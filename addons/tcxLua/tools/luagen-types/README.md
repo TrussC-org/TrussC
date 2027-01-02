@@ -5,7 +5,12 @@ static methods, operators), **enums** (47, same usertype+`sol::var` style as the
 old hand bindings), the **`colors` constant table** (from `colors.json`, 149
 colors), and **45 global constants** — all from `docs/reference/`.
 Pairs with `luagen/` (Phase 1 = free fns).
-Members/types with a `platforms` annotation are wrapped in preprocessor guards.
+`TC_PLATFORMS` describes runtime support and never guards Lua registrations.
+Functions, types and members remain available wherever their C++ declarations
+exist; unsupported calls report the same failure as C++. Only declarations
+compiled out of C++ need guards. The source-audited fallback lives in
+`../platform-guards.js`, because the reference artifact does not retain source
+conditions. Reference badges continue to use `TC_PLATFORMS`.
 
 Regenerate on macOS from the repository root:
 
@@ -60,8 +65,8 @@ name is invisible to literal-string greps.
 ## Integration — IN PRODUCTION
 `setGeneratedTypeBindings()` (in `src/generated/trussctype_generated.cpp`) is called
 from `setBindings()` and registers **124 generated usertypes**, **47 enums**,
-**149 colors** and **45 global constants**. Counts describe generated output,
-including platform-guarded registrations, rather than the entire Lua surface.
+**149 colors** and **45 global constants**. Counts describe generated registrations
+rather than the entire Lua surface.
 Custom types and Tween remain handwritten as described above.
 
 ## Verify after regenerating

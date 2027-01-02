@@ -703,6 +703,12 @@ void TcpServer::State::acceptThreadFunc() {
             continue;
         }
 
+        // After registration: setNoDelay() on another thread either sees this
+        // client or has stored its value before this reads it.
+        if (noDelay_) {
+            if (auto ch = findChannel(clientId)) applyNoDelay(*ch);
+        }
+
         logNotice() << "Client " << clientId << " connected from " << hostStr << ":" << clientPort;
 
         // Notify connection event
@@ -1590,6 +1596,17 @@ void TcpServer::State::setSendTimeout(float seconds) {
     sendTimeout_ = seconds < 0.0f ? 0.0f : seconds;
 }
 
+void TcpServer::State::setNoDelay(bool noDelay) {
+    noDelay_ = noDelay;
+    for (auto& [id, ch] : snapshotChannels()) applyNoDelay(*ch);
+}
+
+void TcpServer::State::applyNoDelay(internal::TcpSendChannel& ch) {
+    // Under the mutex because the writer closes the descriptor under it
+    std::lock_guard<std::mutex> lock(ch.mutex);
+    if (ch.socket != INVALID_SOCKET) internal::setTcpNoDelay(ch.socket, noDelay_);
+}
+
 void TcpServer::State::setReceiveBufferSize(size_t size) {
     receiveBufferSize_ = size;
 }
@@ -1759,6 +1776,10 @@ size_t TcpServer::getSendAsyncPendingBytes(int clientId) const {
 void TcpServer::setSendTimeout(float seconds) {
     auto state = state_;
     state->setSendTimeout(seconds);
+}
+void TcpServer::setNoDelay(bool noDelay) {
+    auto state = state_;
+    state->setNoDelay(noDelay);
 }
 void TcpServer::setReceiveBufferSize(size_t size) {
     auto state = state_;

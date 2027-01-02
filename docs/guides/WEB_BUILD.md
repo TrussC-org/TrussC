@@ -13,16 +13,36 @@ caveats of each platform.
 
 ### Emscripten
 
-Web builds need the Emscripten SDK (emsdk). Install it by following the
-[Emscripten download page](https://emscripten.org/docs/getting_started/downloads.html).
+Web builds use the pinned Emscripten SDK (emsdk). You do not need to install it beforehand.
+The first `trusscli build --web` or `trusscli run --web`, or a Web build in the Hub, asks before
+downloading a missing SDK. The prompt shows the download size, approximate installed size (about 2 GB), and target
+folder. Choose **Download** in the Hub or approve in the terminal; progress appears during installation,
+and the build continues. **Cancel** returns the Hub to its normal state. Selecting WEB alone does not
+prompt or show SDK status. For automation, approve with `trusscli build --web --yes`.
 
-TrussC finds Emscripten in one of two ways:
+The SDK is shared at `~/.trussc/emsdk/<version>` (`%USERPROFILE%/.trussc/emsdk/<version>` on Windows).
+`TRUSSC_CACHE_DIR` overrides the `.trussc` cache root; the root may be a symlink to another disk.
+Environment selection takes precedence: a usable `EMSDK`, then an SDK found through `emcc` on `PATH`, then the pinned, completed SDK under an explicitly set `TRUSSC_CACHE_DIR`.
+If none selects an SDK, the existing toolchain recorded in `build-web/CMakeCache.txt` keeps being used. With no cache record, an existing toolchain in the saved preset is used. A saved preset or the default home cache alone does not switch an already configured project.
+If the recorded toolchain is missing, normal detection checks `EMSDK`, `PATH`, and the shared cache, then asks before downloading if needed. An empty or incomplete cache root does not select an SDK; an empty `TRUSSC_CACHE_DIR` value is an error.
+A different resolved toolchain path switches both the project and shared core, prints the reason, and rebuilds the core (about 5–7 minutes on a small laptop). Alternating between environments that select different SDKs pays this cost on each switch. The next unchanged build keeps its incremental state; equivalent paths through a symlink do not trigger a switch.
+SDK selection is a tool setting; there is no C++ API for it. After activating the desired SDK or setting `TRUSSC_CACHE_DIR`, build normally (the same selection rule applies to `--check-web`):
 
-1. The `EMSDK` environment variable, which the SDK's `emsdk_env` script sets.
-2. `emcc` on `PATH` (for example a Homebrew or package-manager install).
+```bash
+trusscli build --web
+```
 
-If neither is found, a Web run stops with
-`Emscripten not found (EMSDK is not set and emcc is not on PATH)`.
+Linux needs `python3` on `PATH`; macOS and Windows use the SDK's bundled Python.
+These are tool settings; there is no C++ API for installing or selecting the SDK.
+
+Remove one cached version, or remove unused cached entries:
+
+```bash
+trusscli cache remove --emsdk <version>
+trusscli cache autoremove
+```
+
+Japanese: [Web ビルドのセットアップ](WEB_BUILD_ja.md). Korean: [Web 빌드 설정](WEB_BUILD_ko.md).
 
 ### A browser
 
@@ -44,8 +64,8 @@ The Web preset uses Ninja on Windows and Unix Makefiles on macOS/Linux, matching
 ## 2. Build and run from TrussC Hub
 
 1. Open the project in the Hub and click the wrench.
-2. Turn on **WEB**. The Hub regenerates the project files with a `web` preset and configures the Web
-   build. This step needs Emscripten; if it is not found, the update fails.
+2. Turn on **WEB**. The Hub writes a `web` preset. A missing SDK is installed only when you start
+   a Web build and approve the download.
 3. A **RUN Web (WebGPU)** button appears next to RUN (it reads **RUN Web (WebGL)** when WebGL is
    selected). Click it. The Hub builds the Web version and serves it on localhost.
 4. The status card shows **Serving on** with the address. Open that address in the browser if it does
@@ -65,20 +85,11 @@ Notes:
 
 ## 3. Build and run from the terminal
 
-### Activate Emscripten in the terminal
+### SDK setup
 
-Before `trusscli update --web` or a manual Web build, activate the SDK in the terminal you will build
-from, from the SDK directory:
-
-| Shell | Command |
-|-------|---------|
-| macOS / Linux (bash, zsh) | `source ./emsdk_env.sh` |
-| Windows cmd | `emsdk_env.bat` (its environment persists in that cmd session) |
-| Windows PowerShell | `./emsdk_env.ps1` |
-| Windows Git Bash | `source ./emsdk_env.sh` |
-
-In Git Bash, do not use `emsdk_env.bat`: with `MSYSTEM` inherited from Git Bash it only prints Bash
-exports. Use the shell script.
+The first Web build installs the pinned SDK after approval. If you prefer an existing SDK, activate
+its `emsdk_env.sh`, `emsdk_env.bat`, or `emsdk_env.ps1` for your shell before starting `trusscli`.
+No activation is needed for the shared cache.
 
 ### Enable the Web target
 
@@ -105,6 +116,48 @@ trusscli build --web
 
 The output goes to the project's `bin/` folder as `<project>.html` with its `.js` and `.wasm` files.
 Build artifacts are in `build-web/`.
+
+### Check API availability
+
+`TC_PLATFORMS` lists the platforms an API supports; `TC_BACKENDS` lists its graphics backends.
+For an app author, calling an API whose platform list omits `web`, or whose backend list omits
+the selected WebGPU/WebGL2 backend, produces a warning at the call site in a Web build.
+These annotations also supply the reference badges. Native builds do not emit these warnings.
+The exact diagnostic text (with the declaration's list substituted) is:
+
+```text
+not available on Web (works on: macos, windows, linux)
+not available with the WebGPU backend (works with: metal, d3d11, opengl, gles, vulkan, webgl2)
+not available with the WebGL2 backend (works with: metal, d3d11, opengl, gles, vulkan, webgpu)
+not available on Web without pthreads (works on: macos, windows, linux, android, ios)
+```
+
+An optional hint follows the closing parenthesis. Thread APIs warn in Web builds without pthreads.
+Inside `tcApp::setup()`, guard native-only calls so the browser takes a supported path:
+
+```cpp
+#ifndef __EMSCRIPTEN__
+tc::setWindowDecorated(false);
+#endif
+```
+
+`trusscli build --web` repeats the app's warnings at the end as a de-duplicated **Web API warnings**
+list with file, line, column, API name, and diagnostic. The original compiler warnings stay visible.
+
+To check without building or linking either a native app or Web output:
+
+```bash
+trusscli build --check-web
+```
+
+The command configures the project's `web` preset in `build-web/`, prepares shader headers, then runs the compiler from its
+`compile_commands.json` with `-fsyntax-only` on the app's own sources. Includes, defines, addons,
+the saved Web backend, and `__EMSCRIPTEN__` branches match the Web build. SDK selection and any
+installation approval work just like `--web`. Enable the Web target first with `trusscli update --web`
+as above. It prints the same final warning list, or `No Web-unavailable API is used.` when there are
+no findings. A successful syntax pass exits 0 even with findings; compiler errors are shown and
+return a nonzero exit code. Use `--check-web` alone: combining it with `--web`, `--android`, or `--ios`
+is an error. These are CLI settings; there is no C++ API for invoking the check.
 
 ### Run locally or on the LAN
 
@@ -251,10 +304,10 @@ persistent; use the default path as in the example above.
 
 ## 7. Troubleshooting
 
-- **`Emscripten not found (EMSDK is not set and emcc is not on PATH)`** — activate emsdk in the terminal
+- **SDK download declined** — run `trusscli build --web` in a terminal and approve the download, or use `--yes`. To use your own SDK, activate it in the terminal
   (see above), or add it to your shell profile so the Hub can find it.
 - **`cmake --build --preset web` fails with "build-web is not a directory"** — the Web preset has not
-  been configured. Run `trusscli update --web` (or turn on WEB in the Hub) with Emscripten available.
+  been configured. Run `trusscli update --web` (or turn on WEB in the Hub), then `trusscli build --web`.
 - **The page says the app needs WebGPU** — WebGPU is missing or no adapter is available.
   Use a supported browser with WebGPU available on the device, or build the project with
   WebGL in the Hub. There is no C++ API to change the backend at runtime.

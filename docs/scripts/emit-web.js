@@ -237,6 +237,7 @@ function attachPlatforms(entry, ref, ym) {
     const plats = (ref && Array.isArray(ref.platforms) && ref.platforms.length) ? ref.platforms
         : (ym && Array.isArray(ym.platforms) && ym.platforms.length ? ym.platforms : null);
     if (plats) entry.platforms = plats;
+    if (ref && Array.isArray(ref.backends)) entry.backends = ref.backends;
     const pn = ref && ref.platform_note;
     if (pn && pn.en) {
         entry.platformNote = pn.en;

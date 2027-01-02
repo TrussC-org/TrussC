@@ -41,22 +41,37 @@ void verify(Sound& sound, const std::vector<float>& expected, int framesNeeded =
     std::mutex mutex;
     std::condition_variable ready;
     int frames = 0;
+    bool started = false;
     bool correct = true;
     auto listener = engine.audioOut.listen([&](AudioOutBuffer& block) {
         std::lock_guard<std::mutex> lock(mutex);
+        int audibleFrames = 0;
+        bool blockCorrect = block.channels == (int)expected.size();
         for (int i = 0; i < block.frameCount; ++i) {
             const float* p = block.data + i * block.channels;
             bool audible = false;
             for (int c = 0; c < block.channels; ++c) audible |= p[c] != 0.0f;
             if (!audible) continue; // worker startup / refill can emit silence
-            ++frames;
-            correct &= block.channels == (int)expected.size();
+            ++audibleFrames;
             for (int c = 0; c < block.channels && c < (int)expected.size(); ++c)
-                correct &= std::fabs(p[c] - expected[c]) < 0.0001f;
+                blockCorrect &= std::fabs(p[c] - expected[c]) < 0.0001f;
         }
+        if (!started) {
+            // A block mixed before play/seek can still arrive here. After a
+            // rate change, the decoder's resampler also has a startup transient.
+            // Wait for an audible, correctly routed block before auditing;
+            // once started, every subsequent audible sample must match.
+            if (!audibleFrames || !blockCorrect) return;
+            started = true;
+        }
+        frames += audibleFrames;
+        correct &= blockCorrect;
         ready.notify_one();
     });
-    if (resume) sound.resume();
+    if (resume) {
+        sound.resume();
+        internal::setStreamFaultForTests(internal::StreamFaultForTests::None);
+    }
     else sound.play();
     {
         std::unique_lock<std::mutex> lock(mutex);
@@ -64,6 +79,10 @@ void verify(Sound& sound, const std::vector<float>& expected, int framesNeeded =
             return frames >= framesNeeded;
         });
         check("expected routed samples received", received && correct);
+        if (!received || !correct) {
+            std::printf("  received %d/%d frames; routing correct: %s\n",
+                        frames, framesNeeded, correct ? "yes" : "no");
+        }
     }
     sound.stop();
     listener.disconnect();
@@ -140,6 +159,9 @@ TC_CORE_TEST_MAIN() {
             stream.pause();
             settings.sampleRate = 44100;
             settings.channels = 2;
+            // Hold the migrated decoder's first refill until verify listens,
+            // so its resampling startup transient cannot escape observation.
+            internal::setStreamFaultForTests(internal::StreamFaultForTests::Stalls);
             check("two-channel engine reinit", engine.init(settings));
             expected.resize(2);
             stream.setCurrentTime(0.1f);

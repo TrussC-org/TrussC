@@ -108,7 +108,7 @@ enum class ToolLevel {
 // Defined in tcMCP.cpp: one host setting shared with hot reload guests.
 // The level API and list/call checks apply on every platform.
 /// Set the host grant; ReadOnly/Control opens loopback HTTP unless the environment closes it.
-void setToolLevel(ToolLevel level);
+TC_PLATFORMS("macos, windows, linux, ios, android, web") void setToolLevel(ToolLevel level);
 /// Return the current host grant (shared across hot reloads).
 ToolLevel getToolLevel();
 
@@ -985,12 +985,12 @@ private:
 
 #ifndef __EMSCRIPTEN__
 
-struct TC_PLATFORMS("macos,windows,linux,ios,android") McpRequest {
-    TC_PLATFORMS("macos,windows,linux,ios,android") std::string body;
+struct TC_PLATFORMS("macos, windows, linux, ios, android") McpRequest {
+    TC_PLATFORMS("macos, windows, linux, ios, android") std::string body;
     // Carries a thunk the HTTP worker executes to obtain the reply string —
     // see internal::ReplyThunk. Normal replies are prebuilt (thunk just returns
     // them); two-stage tool replies do their heavy encode inside the thunk.
-    TC_PLATFORMS("macos,windows,linux,ios,android") std::shared_ptr<std::promise<internal::ReplyThunk>> response;
+    TC_PLATFORMS("macos, windows, linux, ios, android") std::shared_ptr<std::promise<internal::ReplyThunk>> response;
 };
 
 namespace internal {
@@ -1148,14 +1148,14 @@ void startHttpServerImpl(int port, const std::string& host,
 // parameters reuse it (0 repeats an original OS-assigned port request; the
 // actual assigned port also matches). A matching explicit opt-in still opens
 // Public app tools on an environment health-only listener.
-TC_PLATFORMS("macos,windows,linux,ios,android") void startHttpServer(int port = 0, const std::string& host = "127.0.0.1",
+TC_PLATFORMS("macos, windows, linux, ios, android") void startHttpServer(int port = 0, const std::string& host = "127.0.0.1",
                      const std::string& token = "");
 
 // Stop HTTP server. Call from the main thread.
-TC_PLATFORMS("macos,windows,linux,ios,android") void stopHttpServer();
+TC_PLATFORMS("macos, windows, linux, ios, android") void stopHttpServer();
 
 // Process HTTP request queue (call every frame from main thread)
-TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
+TC_PLATFORMS("macos, windows, linux, ios, android") inline void processHttpQueue() {
     McpRequest req;
     while (internal::getHttpChannel().tryReceive(req)) {
         internal::resetDeferralState();
@@ -1217,13 +1217,13 @@ TC_PLATFORMS("macos,windows,linux,ios,android") inline void processHttpQueue() {
 }
 
 // Get the actual HTTP port (0 if not started)
-TC_PLATFORMS("macos,windows,linux,ios,android") inline int getHttpPort() {
+TC_PLATFORMS("macos, windows, linux, ios, android") inline int getHttpPort() {
     return internal::getHttpPort().load();
 }
 
 // Legacy no-op kept for source compatibility.
 [[deprecated("use setToolLevel(ToolLevel::Control); will be removed in v1.0.0")]]
-TC_PLATFORMS("macos,windows,linux,ios,android") inline void enableDebugger() {}
+TC_PLATFORMS("") inline void enableDebugger() {}
 
 #endif // __EMSCRIPTEN__
 
