@@ -23,6 +23,8 @@ enum class PrimitiveMode {
 
 namespace internal {
 
+void drawAutomaticShadowMesh(const Mesh& mesh, const Texture* texture = nullptr);
+
 // Direction-equivalent inverse transpose, including mirrors. Keeping the
 // cofactor avoids inversion and also supports singular transforms.
 inline Mat4 meshNormalMatrix(const Mat4& m) {
@@ -643,6 +645,10 @@ public:
     // Drawing
     // ---------------------------------------------------------------------------
     void draw() const {
+        if (internal::isAutomaticShadowReplay()) {
+            internal::drawAutomaticShadowMesh(*this);
+            return;
+        }
         validateForDraw();
         if (vertices_.empty()) return;
         warnIfMissingMaterialNormals();
@@ -669,6 +675,10 @@ public:
 
     // Draw with texture
     void draw(const Texture& texture) const {
+        if (internal::isAutomaticShadowReplay()) {
+            internal::drawAutomaticShadowMesh(*this, &texture);
+            return;
+        }
         validateForDraw();
         if (vertices_.empty()) return;
         warnIfMissingMaterialNormals();
@@ -691,6 +701,10 @@ public:
 
     // Normal drawing without lighting
     void drawNoLighting() const {
+        if (internal::isAutomaticShadowReplay()) {
+            internal::drawAutomaticShadowMesh(*this);
+            return;
+        }
         validateForDraw();
         if (vertices_.empty()) return;
 
@@ -780,6 +794,10 @@ public:
 
     // Draw with lighting (CPU-side lighting calculation)
     void drawWithLighting() const {
+        if (internal::isAutomaticShadowReplay()) {
+            internal::drawAutomaticShadowMesh(*this);
+            return;
+        }
         drawWithLightingTexture(nullptr);
     }
 
@@ -873,6 +891,10 @@ private:
 public:
     // Draw with texture (no lighting)
     void drawNoLightingWithTexture(const Texture& texture) const {
+        if (internal::isAutomaticShadowReplay()) {
+            internal::drawAutomaticShadowMesh(*this, &texture);
+            return;
+        }
         validateForDraw();
         if (vertices_.empty()) return;
         if (internal::isShaderActive() &&
@@ -948,6 +970,7 @@ public:
 
     // Wireframe drawing (draw triangle edges as lines)
     void drawWireframe() const {
+        if (internal::isAutomaticShadowReplay()) return;
         validateForDraw();
         if (vertices_.empty()) return;
 

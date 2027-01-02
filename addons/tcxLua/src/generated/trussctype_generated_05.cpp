@@ -108,6 +108,7 @@ void tcxLuaGenShard_05(const std::shared_ptr<sol::state>& lua) {
         t["hitTest"] = [](trussc::App& self, trussc::Vec2 local) { return self.hitTest(local); };
         t["insertChild"] = sol::overload([](trussc::App& self, size_t index, trussc::App::Ptr child) { return self.insertChild(index, child); }, [](trussc::App& self, size_t index, trussc::App::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::App::isActive;
+        t["isCastShadow"] = &trussc::App::isCastShadow;
         t["isClipping"] = &trussc::App::isClipping;
         t["isDead"] = &trussc::App::isDead;
         t["isEventsEnabled"] = &trussc::App::isEventsEnabled;
@@ -131,6 +132,7 @@ void tcxLuaGenShard_05(const std::shared_ptr<sol::state>& lua) {
         t["requestExit"] = &trussc::App::requestExit;
         t["setActive"] = &trussc::App::setActive;
         t["setCameraContext"] = &trussc::App::setCameraContext;
+        t["setCastShadow"] = &trussc::App::setCastShadow;
         t["setClipping"] = &trussc::App::setClipping;
         t["setEuler"] = sol::overload([](trussc::App& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::App& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
         t["setEulerDeg"] = &trussc::App::setEulerDeg;

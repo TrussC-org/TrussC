@@ -1227,6 +1227,66 @@ void tcApp::drawUnlit() {
 
 - Destroying a `Material` or `Environment` automatically clears its reference from every window context; later draws use unlit rendering or no IBL, respectively. Destruction touches window context state and must run on the main thread, like `Light` destruction.
 
+**Automatic Scene3D shadows:** Enable shadows on an attached LightNode. Maps are
+prepared once per window frame, before the first registered camera.
+
+```cpp
+void tcApp::setup() {
+    auto sun = make_shared<LightNode>();
+    sun->setDirectional(-1, -1, -1);
+    sun->enableShadow();
+    scene->addChild(sun);
+}
+```
+
+Filled triangle meshes cast by default, including Material Cutout. For C color
+camera passes and S successful local shadow passes, caster draw() runs C + S times.
+Nested scenes keep their existing color-pass repetition. Keep state
+changes in update(); caster is a Node member attached to the scene:
+
+```cpp
+void tcApp::update() {
+    caster->setY(sin(getElapsedTimef()) * 30);
+}
+```
+
+Automatic replay skips nested Scene3D, viewport/layer/compositing subtrees and
+Mods, and drops 2D shapes, text, images, lines and points. Blend shadows remain
+opaque, and arbitrary custom target/shader callbacks need exclusion. Disable
+casting for the affected subtree while keeping its color drawing:
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+isCastShadow() returns that flag; isShadowPass() identifies the current manual or
+automatic shadow target. Four slots are shared with manual passes in execution
+order. An excess light still illuminates and warns once. Free a slot by disabling
+unneeded automatic shadows (sun is an attached LightNode member):
+
+```cpp
+void tcApp::setup() {
+    sun->disableShadow();
+}
+```
+
+Directional bounds stay in world space; Node translation and scale do not move
+or resize them. Geometry outside the area is unshadowed. Enclose the casters and
+receivers explicitly:
+
+```cpp
+void tcApp::setup() {
+    sun->setShadowArea(Vec3(0, 100, 0), 400);
+}
+```
+
+Spot uses its cone, projector aspect and lens shift, with fixed clips 0.1 and
+10000; no persistent spot shadow clip setter exists. Point-light shadows and
+translucent shadows have no API. With no enabled local shadow light, automatic
+shadow traversal, allocation and GPU passes are absent.
+
 **Shadow mapping:**
 ```cpp
 // In setup:
@@ -3423,6 +3483,7 @@ void clearMaterial()  // Clears the current window's material selection.
 void endShadowPass()  // Ends the active shadow-depth pass.
 Environment * getEnvironment()  // Returns the current window's selected environment.
 int getNumLights()  // Returns the number of registered lights in the current window.
+bool isShadowPass()  // Returns true while the current target is a manual or automatic shadow map. Drawing into a child target returns false.
 void removeLight(Light & light)  // Unregisters a light from the current window.
 void setCameraPos(const Vec3 & pos) [+1]  // Sets the camera position used for lighting calculations.
 void setCameraPosition(const Vec3 & pos) [+1] ⚠️deprecated  // Deprecated: use setCameraPos instead. Removed in v1.0.0.
@@ -4502,11 +4563,20 @@ void Light::setSpecular(const Color & c) [+1]  // Sets the specular light color.
 void Light::setSpot(const Vec3 & position, const Vec3 & direction, float innerHalfAngle = 0.0, float outerHalfAngle = 0.785399973) [+1]  // Configures the light as a spot light.
 ```
 
-### LightNode — A light owned by the nearest parent Scene3D. Node position and rotation supply its pose; parents also transform it. With no rotation it shines along −Z; setDirectional() aims it. Adding it as a child registers it automatically. A LightNode casts no shadow yet; the manual shadow API with a plain Light is unchanged.
+### LightNode — A light owned by the nearest parent Scene3D. Node position and rotation supply its pose; parents also transform it. With no rotation it shines along −Z; setDirectional() aims it. Adding it as a child registers it automatically. enableShadow() opts into automatic filled-mesh shadows before the first camera in each window frame. The manual shadow API with a plain Light is unchanged.
 
 ```cpp
 LightNode & LightNode::disable()  // Disables emission. Use setActive(false) to exclude the light and its subtree from collection and free its slot.
+LightNode & LightNode::disableShadow()  // Disables automatic shadow maps without disabling illumination.
 LightNode & LightNode::enable()  // Enables emission. The light remains in its registration slot when disabled.
+LightNode & LightNode::enableShadow(int resolution = 1024)  // Enables automatic shadows; the requested resolution defaults to 1024. Settings are read before the first camera in each window frame.
+const Vec3 & LightNode::getShadowAreaCenter() const  // Returns the directional shadow area center in world space.
+float LightNode::getShadowAreaRadius() const  // Returns the directional shadow area radius in world units.
+float LightNode::getShadowBias() const  // Returns the shadow bias in world units.
+int LightNode::getShadowResolution() const  // Returns the requested shadow resolution; the default is 1024. All maps use the largest allocated resolution in their window.
+int LightNode::getShadowSamples() const  // Returns the soft-shadow PCF tap count.
+float LightNode::getShadowSoftness() const  // Returns the effective shadow emitter size.
+bool LightNode::isShadowEnabled() const  // Returns whether automatic shadows are enabled; false by default.
 LightNode & LightNode::setAmbient(const Color & color) [+1]  // Sets the ambient color, with the same Color and RGBA overloads as Light.
 LightNode & LightNode::setAttenuation(float constant, float linear, float quadratic)  // Sets constant, linear and quadratic distance attenuation, as on Light.
 LightNode & LightNode::setDiffuse(const Color & color) [+1]  // Sets the diffuse color, with the same Color and RGBA overloads as Light.
@@ -4517,6 +4587,10 @@ LightNode & LightNode::setLensShift(float sx, float sy)  // Sets projector lens 
 LightNode & LightNode::setPoint() [+2]  // Selects Point. Position overloads call Node::setPos() in parent coordinates; the no-argument form preserves the pose.
 LightNode & LightNode::setProjectionTexture(const Texture * texture)  // Attaches a borrowed projector texture, as on Light. Keep the texture alive; nullptr detaches it.
 LightNode & LightNode::setProjectorAspect(float aspect)  // Sets projector width/height aspect ratio, as on Light. Node rotation also supplies projector roll.
+LightNode & LightNode::setShadowArea(const Vec3 & center, float radius)  // Sets the fixed world-space directional shadow center and radius. Defaults are the origin and 500. Returns this LightNode.
+LightNode & LightNode::setShadowBias(float bias)  // Sets shadow depth bias in world units; the default is 1. Returns this LightNode.
+LightNode & LightNode::setShadowSamples(int taps)  // Sets the soft-shadow PCF tap count, clamped to 1–36; the default is 16. Returns this LightNode.
+LightNode & LightNode::setShadowSoftness(float size)  // Sets effective emitter size in world units; the default 0 gives hard shadows. Returns this LightNode.
 LightNode & LightNode::setSpecular(const Color & color) [+1]  // Sets the specular color, with the same Color and RGBA overloads as Light.
 LightNode & LightNode::setSpot(float innerHalfAngle = 0.0, float outerHalfAngle = 0.785399973) [+2]  // Selects Spot. Position and direction overloads set the Node pose. setSpot(innerHalfAngle, outerHalfAngle) changes only the type and cone; both half-angles are radians and default to 0 and 0.7854.
 ```
@@ -4866,6 +4940,7 @@ bool Node::hitTest(const Ray & localRay, float & outDistance) [+1]  // Tests whe
 int Node::indexOfChild(const Node * child) const  // Returns a child's position in this node's child list.
 void Node::insertChild(size_t index, Ptr child, bool keepGlobalPosition = false)  // Inserts a child node at a specified position.
 bool Node::isActive() const  // Returns the node's active flag.
+bool Node::isCastShadow() const  // Returns this subtree's automatic shadow-casting flag; true by default.
 bool Node::isDead() const  // Returns whether this node is marked dead.
 bool Node::isEventsEnabled() const  // Returns this node's event-enabled flag.
 bool Node::isMouseOver() const  // Returns whether this node is the current hovered node.
@@ -4894,6 +4969,7 @@ void Node::removeMod()  // Removes the attached Mod of type T.
 std::pair<const CameraContext *, Ray> Node::resolvePickRay(internal::PickRaySource & pick, const CameraContext * inheritedCtx, const Ray & globalRay) const  // Selects the camera context and global ray used to hit-test this node.
 void Node::setActive(bool active)  // Sets the node's active state.
 void Node::setCameraContext(std::shared_ptr<const CameraContext> ctx)  // Sets the camera context stored on this node.
+void Node::setCastShadow(bool castShadow)  // Enables or excludes this entire subtree from automatic shadow replay. Casting defaults to true; visibility, updates and receiving shadows are unchanged.
 void Node::setEuler(const Vec3 & euler) [+1]  // Sets the local rotation from Euler angles in radians.
 void Node::setEulerDeg(const Vec3 & deg)  // Sets the local rotation from Euler angles in degrees.
 void Node::setGlobalPos(const Vec3 & global) [+1]  // Sets this node's position in global space.
@@ -5279,7 +5355,7 @@ bool SaveResult::ok() const  // Returns whether the operation succeeded.
 SaveResult SaveResult::success()  // Creates a successful operation result.
 ```
 
-### Scene3D — A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1. LightNodes in active, visible subtrees are collected once before the cameras, stopping at nested scenes. Entering lights come first; nested scenes inherit them. Each camera uses the same snapshot and restores its entering light list.
+### Scene3D — A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1. LightNodes in active, visible subtrees are collected once before the cameras, stopping at nested scenes. Entering lights come first; nested scenes inherit them. Each camera uses the same snapshot and restores its entering light list. Shadow-enabled LightNodes prepare their maps once before the first camera in each window frame.
 
 ```cpp
 void Scene3D::addCamera(std::shared_ptr<CameraNode> camera)  // Registers and retains a camera at the end of the pass order. Null and duplicate registrations are ignored. Parenting is separate: use addChild() to place its pose in the world. Changes during drawing apply to the next traversal.

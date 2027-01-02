@@ -77,6 +77,12 @@ inline void clearMaterial() {
 // Shadow mapping
 // ---------------------------------------------------------------------------
 
+// True only while drawing into the current window's shadow target.
+inline bool isShadowPass() {
+    auto& context = internal::currentWindowContext();
+    return context.shadow.inPass && context.currentTarget == &context.shadow.target;
+}
+
 // Begin a shadow depth pass from the given light's point of view.
 // The light must be registered (via addLight), enabled, and shadow-enabled.
 // An enabled registered light without enableShadow() warns once per frame.

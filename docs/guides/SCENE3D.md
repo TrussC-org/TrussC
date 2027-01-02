@@ -143,7 +143,122 @@ its entering list on exit. Manual addLight()/clearLights() calls inside a camera
 pass affect the rest of that pass. Destruction also removes lights from saved
 lists, so an exit cannot restore a destroyed light.
 
-A LightNode casts no shadow yet. The manual shadow API with a plain `Light` is
-unchanged.
+Enable shadows on an attached directional or spot LightNode. Its filled triangle
+Mesh draws cast automatically, including Material Cutout and per-draw textures.
+For example, after creating the scene and registering its cameras:
+
+```cpp
+void tcApp::setup() {
+    auto sun = make_shared<LightNode>();
+    sun->setDirectional(-0.5f, -1, -0.8f);
+    sun->enableShadow();
+    scene->addChild(sun);
+}
+```
+
+The defaults match Light: resolution 1024, bias 1 world unit, softness 0, samples
+16, and a directional area centered at the origin with radius 500. LightNode
+has matching setters and getters, and setters return `LightNode&`.
+
+A scene prepares its local maps once before its first camera in each window
+frame. More cameras and repeated entries reuse that frame's light snapshot,
+including failed or overflow requests. Changes during drawing apply next frame.
+For C color camera passes and S successful shadow lights, caster `draw()` runs C + S times. Nested scenes keep their existing color-pass repetition.
+Move state changes to `update()`. Here `caster` is a `shared_ptr<Node>` member
+that setup attached to the scene:
+
+```cpp
+void tcApp::update() {
+    caster->setY(sin(getElapsedTimef()) * 30);
+}
+```
+
+Invisible and inactive subtrees are skipped. To exclude a subtree only from
+automatic casting, keeping its color drawing and shadow reception:
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+`isCastShadow()` returns the flag, which defaults to true. `isShadowPass()` is
+true while the current destination is a manual or automatic shadow map. It is
+false for ordinary views and child render targets.
+
+Replay preserves model transforms and material state, starts at the Scene3D
+identity boundary, and leaves picking camera stamps alone. It drops 2D shapes,
+text, images, lines and points. It skips viewport, Fbo/layer and compositing
+subtrees, draw hooks and Mods. Arbitrary custom render-target or shader callbacks
+need to exclude their subtree from replay:
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+Nested Scene3D stops the parent's replay. It prepares only its own LightNodes,
+while receiving the outer lights and their maps. It does not add its geometry
+to an inherited map. For independent shadow worlds, attach the scenes as
+siblings (`inner` is another Scene3D member):
+
+```cpp
+void tcApp::setup() {
+    addChild(scene);
+    addChild(inner);
+}
+```
+
+Directional bounds are fixed in world space. Moving or scaling the LightNode
+does not move or resize the area; rotation aims it. Geometry outside the area
+is unshadowed. Set the bounds to enclose casters and receivers; here `sun` is a
+LightNode member attached to the scene:
+
+```cpp
+void tcApp::setup() {
+    sun->setShadowArea(Vec3(0, 100, 0), 400);
+}
+```
+
+Spot maps use the resolved pose, cone, projector aspect and lens shift. Their
+clips are fixed at 0.1 and 10000; there is no persistent spot shadow clip setter.
+Point-light shadows have no API. An enabled point request warns once and uses
+no slot. Use a directional light for a single fixed shadow area:
+
+```cpp
+void tcApp::setup() {
+    sun->setDirectional(0, -1, 0);
+    sun->enableShadow();
+}
+```
+
+The window's four shadow slots are shared with manual `beginShadowPass(Light&)`
+calls, first successful request first. Overflow still illuminates and warns once.
+Disable shadows on a light that does not need a slot:
+
+```cpp
+void tcApp::setup() {
+    sun->disableShadow();
+}
+```
+
+Larger resolutions preserve already rendered layers. Light destruction removes
+slot associations, so a sibling scene cannot sample a different light's map.
+Automatic maps are not reused across frames without preparation. Existing manual
+pre-pass sampling from the previous frame is unchanged.
+
+Blend materials cast opaque silhouettes; there is no translucent-shadow API.
+Exclude glass from automatic casting with the same subtree switch:
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+With no enabled local shadow LightNode, the existing light scan adds only an
+eligibility check: no shadow traversal, cache allocation, matrix calculation or
+GPU pass is added. The manual shadow API with a plain `Light` is unchanged.
 
 TextureNode-to-world picking has no API; picking uses screen camera views.

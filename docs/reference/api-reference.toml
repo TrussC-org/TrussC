@@ -16351,7 +16351,12 @@ details.ko = '''
 '''
 snippet = '''
 void tcApp::draw() {
-    static Light light; light.enableShadow(); addLight(light); beginShadowPass(light); shadowDraw(createBox(100)); endShadowPass();
+    static Light light;
+    light.enableShadow();
+    addLight(light);
+    beginShadowPass(light);
+    shadowDraw(createBox(100));
+    endShadowPass();
 }
 '''
 
@@ -50927,7 +50932,7 @@ details.en = '''
 - The light must be registered with `addLight` in the current window; an unregistered light does nothing. Directional lights use their shadow-area orthographic view, and spot lights use their perspective view; point lights are ignored with a one-time warning.
 - `beginShadowPass()` skips lights unless both `isEnabled()` and `isShadowEnabled()` are true. Render casters explicitly with the shadow-pass functions.
 - Each window allows up to four shadow passes per frame, each using a separate array layer. Repeating the same light consumes another layer; passes beyond four are ignored with a one-time warning.
-- All layers share a resolution that grows to the largest shadow resolution requested by a light passed here and does not shrink. Increasing it recreates the array, so render lights requesting the largest resolution first.
+- All layers share a resolution that grows to the largest shadow resolution requested by a light passed here and does not shrink. Growth preserves the occupied layers and their light associations; later manual or automatic passes keep earlier maps available.
 - The pair can run inside an Fbo. It inherits the caller's model transform; ending resumes the original color and depth attachments and restores the caller's transforms, viewport, and clipping.
 - Nested shadow passes are rejected with a warning. If the shadow shader is unavailable, no pass starts; outside an active pass, `shadowDraw()` and `endShadowPass()` do nothing.
 '''
@@ -50937,7 +50942,7 @@ details.ja = '''
 - ライトは現在のウィンドウで `addLight` に登録しておく必要があり、未登録なら何もしません。平行光はシャドウ領域の平行投影、スポットライトは透視投影を使います。点光源は無視し、警告を一度だけ出します。
 - `beginShadowPass()` は `isEnabled()` と `isShadowEnabled()` が両方 true の場合のみ実行します。影を落とすメッシュはシャドウパス内で明示的に描画します。
 - 各ウィンドウで 1 フレームに最大 4 回のシャドウパスを実行でき、それぞれ別の配列レイヤーを使います。同じライトで繰り返しても別のレイヤーを消費します。4 回を超えるパスは無視し、警告を一度だけ出します。
-- 全レイヤーで解像度を共有し、ここに渡したライトが要求する最大のシャドウ解像度まで拡大しますが、縮小はしません。拡大時は配列を作り直すため、最大の解像度を要求するライトから描画してください。
+- 全レイヤーで解像度を共有し、ここに渡したライトが要求する最大のシャドウ解像度まで拡大しますが、縮小はしません。拡大時も使用中のレイヤーと光源の対応を保持します。後続の手動または自動のパスでも、先に描いたマップを使えます。
 - この組み合わせは Fbo 内でも使えます。呼び出し元のモデル変換を引き継ぎ、終了時には元の色・深度アタッチメントを再開し、呼び出し元の変換、ビューポート、クリッピングを復元します。
 - シャドウパスの入れ子は警告を出して拒否します。シャドウシェーダーが利用できない場合はパスを開始しません。実行中のパスがなければ、`shadowDraw()` と `endShadowPass()` は何もしません。
 '''
@@ -50947,14 +50952,19 @@ details.ko = '''
 - 조명은 현재 창에서 `addLight`로 등록되어 있어야 하며, 미등록 조명에는 아무것도 하지 않습니다. 방향광은 그림자 영역의 직교 투영을, 스포트라이트는 원근 투영을 사용합니다. 점광원은 무시하고 경고를 한 번 출력합니다.
 - `beginShadowPass()`는 `isEnabled()`와 `isShadowEnabled()`가 모두 true일 때만 실행합니다. 그림자를 만드는 메시를 그림자 패스 안에서 명시적으로 그리세요.
 - 각 창에서 프레임당 최대 네 번의 섀도 패스를 실행할 수 있으며, 각각 별도의 배열 레이어를 사용합니다. 같은 조명으로 반복해도 다른 레이어를 소비합니다. 네 번을 넘는 패스는 무시하고 경고를 한 번 출력합니다.
-- 모든 레이어는 해상도를 공유하며, 여기에 전달한 조명이 요청한 최대 그림자 해상도까지 커지고 줄어들지는 않습니다. 커질 때 배열을 다시 생성하므로 가장 큰 해상도를 요청하는 조명부터 그리세요.
+- 모든 레이어는 해상도를 공유하며, 여기에 전달한 조명이 요청한 최대 그림자 해상도까지 커지고 줄어들지는 않습니다. 커질 때 사용 중인 레이어와 광원 연결을 유지합니다. 이후 수동 또는 자동 패스에서도 앞서 그린 맵을 사용할 수 있습니다.
 - 이 호출 쌍은 Fbo 안에서도 사용할 수 있습니다. 호출자의 모델 변환을 이어받으며, 종료하면 원래 색상 및 깊이 첨부를 재개하고 호출자의 변환, 뷰포트 및 클리핑을 복원합니다.
 - 섀도 패스 중첩은 경고를 출력하고 거부합니다. 섀도 셰이더를 사용할 수 없으면 패스를 시작하지 않습니다. 실행 중인 패스가 없으면 `shadowDraw()`와 `endShadowPass()`는 아무것도 하지 않습니다.
 '''
 related = ["Light", "endShadowPass", "shadowDraw", "addLight", "Fbo"]
 snippet = '''
 void tcApp::draw() {
-    static Light light; light.enableShadow(); addLight(light); beginShadowPass(light); shadowDraw(createBox(100)); endShadowPass();
+    static Light light;
+    light.enableShadow();
+    addLight(light);
+    beginShadowPass(light);
+    shadowDraw(createBox(100));
+    endShadowPass();
 }
 '''
 
@@ -84427,9 +84437,9 @@ description.ko = "Mod 정책 훅으로 CameraNode 소유자를 허용하고 다�
 
 ["Scene3D"]
 category = "scene_graph"
-description.en = "A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1. LightNodes in active, visible subtrees are collected once before the cameras, stopping at nested scenes. Entering lights come first; nested scenes inherit them. Each camera uses the same snapshot and restores its entering light list."
-description.ja = "独立した 3D の世界を持つ Node です。自身の変換は世界を動かしません。明示的に登録したカメラの登録順に、それぞれ一度ずつ子をツリー順で描画します。入れ子のシーンは外側のカメラごとに繰り返します。カメラ未登録では子を描画せず、登録状態が変わるまで一度警告します。addCamera() で登録します。未登録の CameraNode はパスを開始しません。ヒット判定は画面向けのビューだけです。v1 に TextureNode から世界を選択する API はありません。 カメラの前に、有効かつ表示中の子ツリーから LightNode を一度集め、入れ子のシーンでは止めます。入場時の光源が先で、入れ子にも引き継ぎます。各カメラは同じスナップショットを使い、入場時の光源リストに戻します。"
-description.ko = "독립적인 3D 세계를 담는 Node입니다. 자체 변환은 세계를 움직이지 않습니다. 명시적으로 등록한 카메라의 등록 순서대로 자식을 트리 순서로 한 번씩 그립니다. 중첩 장면은 바깥 카메라마다 반복합니다. 카메라가 없으면 자식을 건너뛰고 등록 상태가 바뀔 때까지 한 번 경고합니다. addCamera()로 등록합니다. 미등록 CameraNode는 패스를 시작하지 않습니다. 히트 검사는 화면 뷰만 사용합니다. v1에는 TextureNode에서 세계를 선택하는 API가 없습니다. 카메라 전에 활성 상태이고 보이는 하위 트리의 LightNode를 한 번 수집하며 중첩 장면에서 멈춥니다. 진입 광원이 먼저이며 중첩 장면에도 전달합니다. 각 카메라는 같은 스냅샷을 사용하고 진입 광원 목록을 복원합니다."
+description.en = "A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1. LightNodes in active, visible subtrees are collected once before the cameras, stopping at nested scenes. Entering lights come first; nested scenes inherit them. Each camera uses the same snapshot and restores its entering light list. Shadow-enabled LightNodes prepare their maps once before the first camera in each window frame."
+description.ja = "独立した 3D の世界を持つ Node です。自身の変換は世界を動かしません。明示的に登録したカメラの登録順に、それぞれ一度ずつ子をツリー順で描画します。入れ子のシーンは外側のカメラごとに繰り返します。カメラ未登録では子を描画せず、登録状態が変わるまで一度警告します。addCamera() で登録します。未登録の CameraNode はパスを開始しません。ヒット判定は画面向けのビューだけです。v1 に TextureNode から世界を選択する API はありません。 カメラの前に、有効かつ表示中の子ツリーから LightNode を一度集め、入れ子のシーンでは止めます。入場時の光源が先で、入れ子にも引き継ぎます。各カメラは同じスナップショットを使い、入場時の光源リストに戻します。影が有効な LightNode は、ウィンドウの各フレームの最初のカメラの前に一度マップを準備します。"
+description.ko = "독립적인 3D 세계를 담는 Node입니다. 자체 변환은 세계를 움직이지 않습니다. 명시적으로 등록한 카메라의 등록 순서대로 자식을 트리 순서로 한 번씩 그립니다. 중첩 장면은 바깥 카메라마다 반복합니다. 카메라가 없으면 자식을 건너뛰고 등록 상태가 바뀔 때까지 한 번 경고합니다. addCamera()로 등록합니다. 미등록 CameraNode는 패스를 시작하지 않습니다. 히트 검사는 화면 뷰만 사용합니다. v1에는 TextureNode에서 세계를 선택하는 API가 없습니다. 카메라 전에 활성 상태이고 보이는 하위 트리의 LightNode를 한 번 수집하며 중첩 장면에서 멈춥니다. 진입 광원이 먼저이며 중첩 장면에도 전달합니다. 각 카메라는 같은 스냅샷을 사용하고 진입 광원 목록을 복원합니다. 그림자가 켜진 LightNode는 각 창 프레임의 첫 카메라 전에 맵을 한 번 준비합니다."
 snippet = '''
 void tcApp::setup() {
     auto scene = make_shared<Scene3D>();
@@ -84505,21 +84515,22 @@ related = ["Material", "setMaterial"]
 
 ["LightNode"]
 category = "scene_graph"
-description.en = "A light owned by the nearest parent Scene3D. Node position and rotation supply its pose; parents also transform it. With no rotation it shines along −Z; setDirectional() aims it. Adding it as a child registers it automatically. A LightNode casts no shadow yet; the manual shadow API with a plain Light is unchanged."
-description.ja = "最も近い親の Scene3D が集める光源です。Node の位置と回転を使い、親の変換も反映します。回転がなければ −Z に照射します。setDirectional() で向きを指定します。子に追加すると自動登録します。LightNode はまだ影を落としません。プレーンな Light を使う手動の影 API は変わりません。"
-description.ko = "가장 가까운 부모 Scene3D가 수집하는 광원입니다. Node 위치와 회전 및 부모 변환을 사용합니다. 회전이 없으면 −Z로 비춥니다. setDirectional()로 방향을 지정합니다. 자식으로 추가하면 자동 등록합니다. LightNode는 아직 그림자를 만들지 않습니다. 일반 Light를 사용하는 수동 그림자 API는 그대로입니다."
+description.en = "A light owned by the nearest parent Scene3D. Node position and rotation supply its pose; parents also transform it. With no rotation it shines along −Z; setDirectional() aims it. Adding it as a child registers it automatically. enableShadow() opts into automatic filled-mesh shadows before the first camera in each window frame. The manual shadow API with a plain Light is unchanged."
+description.ja = "最も近い親の Scene3D が集める光源です。Node の位置と回転を使い、親の変換も反映します。回転がなければ −Z に照射します。setDirectional() で向きを指定します。子に追加すると自動登録します。enableShadow() で、ウィンドウのフレームごとに最初のカメラの前に塗りつぶしメッシュの影を自動生成します。プレーンな Light を使う手動の影 API は変わりません。"
+description.ko = "가장 가까운 부모 Scene3D가 수집하는 광원입니다. Node 위치와 회전 및 부모 변환을 사용합니다. 회전이 없으면 −Z로 비춥니다. setDirectional()로 방향을 지정합니다. 자식으로 추가하면 자동 등록합니다. enableShadow()로 각 창 프레임의 첫 카메라 전에 채워진 메시의 그림자를 자동 생성합니다. 일반 Light를 사용하는 수동 그림자 API는 그대로입니다."
 snippet = '''
 void tcApp::setup() {
     auto scene = make_shared<Scene3D>();
     addChild(scene);
     auto light = make_shared<LightNode>();
     light->setDirectional(-0.5f, -1, -0.8f);
+    light->enableShadow();
     scene->addChild(light);
 }
 '''
 
 details.en = '''
-The scene reads light values once before its cameras. Changes in draw() apply on the next traversal; animate the light in update(). In the snippets below, `light` is a `shared_ptr<LightNode>` member of tcApp that setup() added to a Scene3D.
+The scene reads light values before its cameras. With automatic shadows, it retains that snapshot for the whole window frame. Changes in draw() apply next frame; animate the light in update(). In the snippets below, `light` is a `shared_ptr<LightNode>` member of tcApp that setup() added to a Scene3D.
 
 ```cpp
 void tcApp::update() {
@@ -84544,11 +84555,47 @@ void tcApp::update() {
 }
 ```
 
-A LightNode casts no shadow yet. The manual shadow API with a plain Light is unchanged.
+Call enableShadow() to prepare automatic filled-mesh shadows once per window frame. The manual Light shadow API is unchanged.
+
+With shadows, a caster's draw() runs C + S times for C color camera passes and S successful local shadow passes. Nested scenes keep their existing color-pass repetition. Move state changes to update(). In the following snippets, caster is a shared_ptr<Node> member attached to the scene.
+
+```cpp
+void tcApp::update() {
+    caster->setY(sin(getElapsedTimef()) * 30);
+}
+```
+
+The window shares four shadow slots with manual passes, in execution order. Overflow still illuminates and warns once. Disable shadows on lights that do not need a map.
+
+```cpp
+void tcApp::setup() {
+    light->disableShadow();
+}
+```
+
+Directional bounds stay in world space, independent of cameras and Node translation or scale. Geometry outside them is unshadowed; set an area enclosing the casters and receivers.
+
+```cpp
+void tcApp::setup() {
+    light->setShadowArea(Vec3(0, 100, 0), 400);
+}
+```
+
+Spot maps use the cone, projector aspect and lens shift, with fixed clips 0.1 and 10000. No persistent spot shadow clip setter exists. Point shadows have no API; an enabled point request warns once and consumes no slot.
+
+Cutout keeps its material, texture, UV and vertex-alpha threshold. Blend casts an opaque silhouette; there is no translucent-shadow API. Exclude glass, overlays, or custom render-target/shader callbacks from automatic casting.
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+Replay drops 2D shapes, text, images, lines and points, skips viewport/layer/compositing subtrees and Mods, and stops at nested Scene3D. Nested scenes prepare only their own lights and receive inherited maps without adding geometry to them. No enabled local shadow light adds any replay, cache allocation or GPU pass.
 '''
 
 details.ja = '''
-シーンはカメラの前に光源の値を一度読みます。draw() での変更は次の走査に反映します。光源は update() で動かします。以下のコードの `light` は、setup() で Scene3D に追加した tcApp のメンバー `shared_ptr<LightNode>` です。
+シーンはカメラの前に光源の値を読みます。自動の影を使う場合は、ウィンドウのフレーム全体で同じ値を保持します。draw() での変更は次のフレームに反映します。光源は update() で動かします。以下のコードの `light` は、setup() で Scene3D に追加した tcApp のメンバー `shared_ptr<LightNode>` です。
 
 ```cpp
 void tcApp::update() {
@@ -84573,11 +84620,47 @@ void tcApp::update() {
 }
 ```
 
-LightNode はまだ影を落としません。プレーンな Light を使う手動の影 API は変わりません。
+enableShadow() で、ウィンドウのフレームごとに最初のカメラの前に塗りつぶしメッシュの影を自動生成します。プレーンな Light を使う手動の影 API は変わりません。
+
+影を使うと、実際のカメラ描画パス数を C、成功したローカルの影パス数を S として、影を落とす Node の draw() は C + S 回実行されます。入れ子の色描画は従来どおり繰り返します。状態の変更は update() に移します。以下の caster はシーンに追加した shared_ptr<Node> のメンバーです。
+
+```cpp
+void tcApp::update() {
+    caster->setY(sin(getElapsedTimef()) * 30);
+}
+```
+
+ウィンドウの影の枠は四つで、手動パスと実行順に共有します。超過した光源も照明には使い、一度警告します。影が不要な光源では無効にします。
+
+```cpp
+void tcApp::setup() {
+    light->disableShadow();
+}
+```
+
+平行光の範囲はワールド座標で固定され、カメラや Node の移動、スケールでは変わりません。範囲外には影が付きません。影を落とす物体と受ける物体を含む範囲を指定します。
+
+```cpp
+void tcApp::setup() {
+    light->setShadowArea(Vec3(0, 100, 0), 400);
+}
+```
+
+Spot の影はコーン、投影のアスペクト比、レンズシフトを使い、クリップは 0.1 と 10000 で固定です。Spot の影のクリップを保持して変更する setter はありません。点光源の影の API もありません。有効な点光源の要求は一度警告し、影の枠を使いません。
+
+Cutout はマテリアル、テクスチャ、UV、頂点アルファのしきい値を保ちます。Blend は不透明な輪郭の影になります。半透明の影の API はありません。ガラスやオーバーレイ、独自の描画先やシェーダーを使う Node は自動の影から除外します。
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+再描画は 2D 図形、テキスト、画像、線、点を送信しません。Viewport、Layer、合成の子ツリーと Mod を省き、入れ子の Scene3D で止まります。入れ子は自身の光源だけで影を準備し、引き継いだ影を受けますが、そのマップに自身の形状を追加しません。影が有効なローカル光源がなければ、再描画、キャッシュの確保、GPU パスは追加しません。
 '''
 
 details.ko = '''
-장면은 카메라 전에 광원 값을 한 번 읽습니다. draw()에서 변경한 값은 다음 순회에 반영합니다. 광원은 update()에서 움직입니다. 아래 코드의 `light`는 setup()에서 Scene3D에 추가한 tcApp의 멤버 `shared_ptr<LightNode>`입니다.
+장면은 카메라 전에 광원 값을 읽습니다. 자동 그림자를 사용하면 창 프레임 전체에서 같은 값을 유지합니다. draw()에서 변경한 값은 다음 프레임에 반영합니다. 광원은 update()에서 움직입니다. 아래 코드의 `light`는 setup()에서 Scene3D에 추가한 tcApp의 멤버 `shared_ptr<LightNode>`입니다.
 
 ```cpp
 void tcApp::update() {
@@ -84602,7 +84685,43 @@ void tcApp::update() {
 }
 ```
 
-LightNode는 아직 그림자를 만들지 않습니다. 일반 Light를 사용하는 수동 그림자 API는 그대로입니다.
+enableShadow()로 각 창 프레임의 첫 카메라 전에 채워진 메시의 그림자를 자동 생성합니다. 일반 Light를 사용하는 수동 그림자 API는 그대로입니다.
+
+그림자를 사용하면 실제 카메라 색상 패스 수 C와 성공한 로컬 그림자 패스 수 S에 대해 캐스터의 draw()가 C + S번 실행됩니다. 중첩 장면의 색상 패스 반복은 그대로입니다. 상태 변경은 update()로 옮깁니다. 다음 caster는 장면에 추가한 shared_ptr<Node> 멤버입니다.
+
+```cpp
+void tcApp::update() {
+    caster->setY(sin(getElapsedTimef()) * 30);
+}
+```
+
+창의 그림자 슬롯 네 개를 수동 패스와 실행 순서대로 공유합니다. 초과한 광원도 조명에 참여하며 한 번 경고합니다. 맵이 필요 없는 광원의 그림자를 끕니다.
+
+```cpp
+void tcApp::setup() {
+    light->disableShadow();
+}
+```
+
+방향광의 범위는 월드 좌표에 고정되며 카메라나 Node 이동 및 배율로 바뀌지 않습니다. 범위 밖에는 그림자가 생기지 않습니다. 캐스터와 리시버를 포함하는 범위를 지정합니다.
+
+```cpp
+void tcApp::setup() {
+    light->setShadowArea(Vec3(0, 100, 0), 400);
+}
+```
+
+Spot 그림자는 원뿔, 프로젝터 종횡비와 렌즈 시프트를 사용하며 클립은 0.1과 10000으로 고정됩니다. Spot 그림자 클립을 유지하여 설정하는 setter는 없습니다. 점광원 그림자 API도 없습니다. 활성 점광원의 요청은 한 번 경고하며 슬롯을 사용하지 않습니다.
+
+Cutout은 재질, 텍스처, UV와 정점 알파 임계값을 유지합니다. Blend는 불투명한 실루엣을 만듭니다. 반투명 그림자 API는 없습니다. 유리, 오버레이 또는 사용자 렌더 타깃과 셰이더를 사용하는 Node는 자동 캐스팅에서 제외합니다.
+
+```cpp
+void tcApp::setup() {
+    caster->setCastShadow(false);
+}
+```
+
+재생은 2D 도형, 텍스트, 이미지, 선과 점을 제출하지 않습니다. Viewport, Layer, 합성 하위 트리와 Mod를 건너뛰며 중첩 Scene3D에서 멈춥니다. 중첩 장면은 자체 광원의 맵만 준비하고 상속된 맵을 받지만 해당 맵에 자체 지오메트리를 추가하지 않습니다. 활성 로컬 그림자 광원이 없으면 재생, 캐시 할당 또는 GPU 패스를 추가하지 않습니다.
 '''
 
 ["LightNode::setDirectional"]
@@ -84772,5 +84891,197 @@ snippet = '''
 void tcApp::setup() {
     auto light = make_shared<LightNode>();
     light->setIesProfile(nullptr);
+}
+'''
+
+["LightNode::enableShadow"]
+category = "scene_graph"
+description.en = "Enables automatic shadows; the requested resolution defaults to 1024. Settings are read before the first camera in each window frame."
+description.ja = "自動の影を有効にします。要求する解像度の既定値は 1024 です。設定はウィンドウの各フレームの最初のカメラの前に読みます。"
+description.ko = "자동 그림자를 켭니다. 요청 해상도의 기본값은 1024입니다. 각 창 프레임의 첫 카메라 전에 설정을 읽습니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.enableShadow();
+}
+'''
+
+["LightNode::disableShadow"]
+category = "scene_graph"
+description.en = "Disables automatic shadow maps without disabling illumination."
+description.ja = "照明を無効にせず、自動の影を無効にします。"
+description.ko = "조명을 유지하면서 자동 그림자 맵을 끕니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.disableShadow();
+}
+'''
+
+["LightNode::isShadowEnabled"]
+category = "scene_graph"
+description.en = "Returns whether automatic shadows are enabled; false by default."
+description.ja = "自動の影が有効かを返します。既定値は false です。"
+description.ko = "자동 그림자가 켜져 있는지 반환합니다. 기본값은 false입니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.isShadowEnabled();
+}
+'''
+
+["LightNode::getShadowResolution"]
+category = "scene_graph"
+description.en = "Returns the requested shadow resolution; the default is 1024. All maps use the largest allocated resolution in their window."
+description.ja = "要求した影の解像度を返します。既定値は 1024 です。同じウィンドウのマップは確保済みの最大解像度を使います。"
+description.ko = "요청한 그림자 해상도를 반환합니다. 기본값은 1024입니다. 같은 창의 맵은 할당된 최대 해상도를 사용합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.getShadowResolution();
+}
+'''
+
+["LightNode::setShadowBias"]
+category = "scene_graph"
+description.en = "Sets shadow depth bias in world units; the default is 1. Returns this LightNode."
+description.ja = "ワールド単位で影の深度バイアスを設定します。既定値は 1 です。この LightNode を返します。"
+description.ko = "월드 단위로 그림자 깊이 바이어스를 설정합니다. 기본값은 1입니다. 이 LightNode를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.setShadowBias(0.5f);
+}
+'''
+
+["LightNode::getShadowBias"]
+category = "scene_graph"
+description.en = "Returns the shadow bias in world units."
+description.ja = "ワールド単位の影のバイアスを返します。"
+description.ko = "월드 단위의 그림자 바이어스를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.getShadowBias();
+}
+'''
+
+["LightNode::setShadowArea"]
+category = "scene_graph"
+description.en = "Sets the fixed world-space directional shadow center and radius. Defaults are the origin and 500. Returns this LightNode."
+description.ja = "平行光の影の中心と半径をワールド座標で設定します。既定値は原点と 500 です。この LightNode を返します。"
+description.ko = "방향광 그림자의 고정 월드 중심과 반지름을 설정합니다. 기본값은 원점과 500입니다. 이 LightNode를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.setShadowArea(Vec3(0, 100, 0), 400);
+}
+'''
+
+["LightNode::getShadowAreaCenter"]
+category = "scene_graph"
+description.en = "Returns the directional shadow area center in world space."
+description.ja = "平行光の影の範囲の中心をワールド座標で返します。"
+description.ko = "방향광 그림자 범위의 월드 중심을 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.getShadowAreaCenter();
+}
+'''
+
+["LightNode::getShadowAreaRadius"]
+category = "scene_graph"
+description.en = "Returns the directional shadow area radius in world units."
+description.ja = "平行光の影の範囲の半径をワールド単位で返します。"
+description.ko = "월드 단위로 방향광 그림자 범위의 반지름을 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.getShadowAreaRadius();
+}
+'''
+
+["LightNode::setShadowSoftness"]
+category = "scene_graph"
+description.en = "Sets effective emitter size in world units; the default 0 gives hard shadows. Returns this LightNode."
+description.ja = "有効な光源サイズをワールド単位で設定します。既定値の 0 は硬い影です。この LightNode を返します。"
+description.ko = "월드 단위로 유효 광원 크기를 설정합니다. 기본값 0은 선명한 그림자입니다. 이 LightNode를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.setShadowSoftness(2);
+}
+'''
+
+["LightNode::getShadowSoftness"]
+category = "scene_graph"
+description.en = "Returns the effective shadow emitter size."
+description.ja = "影に使う有効な光源サイズを返します。"
+description.ko = "그림자에 사용하는 유효 광원 크기를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.getShadowSoftness();
+}
+'''
+
+["LightNode::setShadowSamples"]
+category = "scene_graph"
+description.en = "Sets the soft-shadow PCF tap count, clamped to 1–36; the default is 16. Returns this LightNode."
+description.ja = "柔らかい影の PCF サンプル数を 1〜36 に制限して設定します。既定値は 16 です。この LightNode を返します。"
+description.ko = "부드러운 그림자의 PCF 샘플 수를 1–36으로 제한하여 설정합니다. 기본값은 16입니다. 이 LightNode를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.setShadowSamples(24);
+}
+'''
+
+["LightNode::getShadowSamples"]
+category = "scene_graph"
+description.en = "Returns the soft-shadow PCF tap count."
+description.ja = "柔らかい影の PCF サンプル数を返します。"
+description.ko = "부드러운 그림자의 PCF 샘플 수를 반환합니다."
+snippet = '''
+void tcApp::setup() {
+    LightNode light;
+    light.getShadowSamples();
+}
+'''
+
+["Node::setCastShadow"]
+category = "scene_graph"
+description.en = "Enables or excludes this entire subtree from automatic shadow replay. Casting defaults to true; visibility, updates and receiving shadows are unchanged."
+description.ja = "この子ツリー全体を自動の影の再描画に含めるかを設定します。既定値は true です。表示、更新、影を受ける動作は変わりません。"
+description.ko = "이 하위 트리 전체를 자동 그림자 재생에 포함할지 설정합니다. 기본값은 true입니다. 표시, 업데이트와 그림자 받기는 그대로입니다."
+snippet = '''
+void tcApp::setup() {
+    Node node;
+    node.setCastShadow(false);
+}
+'''
+
+["Node::isCastShadow"]
+category = "scene_graph"
+description.en = "Returns this subtree's automatic shadow-casting flag; true by default."
+description.ja = "この子ツリーの自動の影の有効状態を返します。既定値は true です。"
+description.ko = "이 하위 트리의 자동 그림자 캐스팅 플래그를 반환합니다. 기본값은 true입니다."
+snippet = '''
+void tcApp::setup() {
+    Node node;
+    node.isCastShadow();
+}
+'''
+
+["isShadowPass"]
+category = "graphics_lighting"
+description.en = "Returns true while the current target is a manual or automatic shadow map. Drawing into a child target returns false."
+description.ja = "現在の描画先が手動または自動の影のマップなら true を返します。子の描画先では false を返します。"
+description.ko = "현재 타깃이 수동 또는 자동 그림자 맵이면 true를 반환합니다. 자식 타깃에서는 false를 반환합니다."
+snippet = '''
+void tcApp::draw() {
+    if (isShadowPass()) return;
+    drawBitmapString("Color view", 10, 20);
 }
 '''

@@ -79,10 +79,7 @@ inline PbrLightList enabledPbrLights(const std::vector<Light*>& lights) {
     return result;
 }
 
-inline int pbrShadowLightIndex(const std::vector<Light*>& registered,
-                               const PbrLightList& enabled, int index) {
-    if (index < 0 || index >= static_cast<int>(registered.size())) return -1;
-    const Light* light = registered[index];
+inline int pbrShadowLightIndex(const PbrLightList& enabled, const Light* light) {
     if (!light || !light->isShadowEnabled()) return -1;
     for (int i = 0; i < static_cast<int>(enabled.size()); ++i) {
         if (enabled[i] == light) return i;
@@ -497,16 +494,17 @@ public:
         for (int s = 0; s < liveSlotCount; s++) {
             Mat4 svpT = sh.viewProj[s].transposed();
             std::memcpy(shared.shadowViewProj[s], svpT.m, sizeof(shared.shadowViewProj[s]));
-            shared.shadowSlotParams[s][0] = static_cast<float>(pbrShadowLightIndex(wctx.activeLights, activeLights, sh.lightIndex[s]));
+            shared.shadowSlotParams[s][0] = static_cast<float>(pbrShadowLightIndex(activeLights,
+                !sh.automatic[s] || sh.frame == internal::resourceFrameKey() ? sh.lightOwner[s] : nullptr));
             shared.shadowSlotParams[s][1] = sh.bias[s];
             shared.shadowSlotParams[s][2] = 1.0f;    // shadow strength
             shared.shadowSlotParams[s][3] = sh.softness[s];  // emitter size (world units, 0 = hard/PCSS off)
             // x = PCSS variable-PCF tap count (clamped [1,36] at the Light API).
             // y = depth-storage mode (0=perspective/spot, 1=ortho/directional).
-            // z/w reserved (zero).
+            // z = rendered resolution (preserved on growth), w reserved (zero).
             shared.shadowSlotParams2[s][0] = static_cast<float>(sh.samples[s]);
             shared.shadowSlotParams2[s][1] = sh.mode[s];
-            shared.shadowSlotParams2[s][2] = 0.0f;
+            shared.shadowSlotParams2[s][2] = static_cast<float>(sh.resolution[s]);
             shared.shadowSlotParams2[s][3] = 0.0f;
             // xyz = light direction (normalized), w = refDot (ortho depth ref).
             shared.shadowSlotLightDir[s][0] = sh.lightDirX[s];
@@ -719,26 +717,30 @@ public:
             // sh.inPass stays false -> shadowDraw()/endShadowPass() no-op
             return;
         }
+        const Mat4 viewProj = light.computeShadowViewProj();
+        if (!std::all_of(std::begin(viewProj.m), std::end(viewProj.m), [](float value) { return std::isfinite(value); })) return;
         if (!ensureShadowStorage(wctx, light.getShadowResolution())) return;
         const auto& storage = *sh.storage;
         try { consumeShadowSlot(sh.count); }
         catch (const std::bad_alloc&) {
-            sh.count = 0;
-            logError("Shadow") << "shadow consumer replay allocation failed; shadow use discarded";
+            logError("Shadow") << "shadow consumer replay allocation failed; request rejected";
             return;
         } catch (const std::length_error&) {
-            sh.count = 0;
-            logError("Shadow") << "shadow consumer replay size cannot be represented; shadow use discarded";
+            logError("Shadow") << "shadow consumer replay size cannot be represented; request rejected";
             return;
         }
 
         // Claim the next shadow slot for this light. computeShadowViewProj()
         // returns the perspective projector VP for Spot lights and an ortho box
         // VP for Directional lights.
-        int slot = sh.count++;
+        int slot = sh.count;
+        const int previousCurrent = sh.current;
         sh.current = slot;
-        sh.viewProj[slot]   = light.computeShadowViewProj();
-        sh.lightIndex[slot] = lightIndex;
+        sh.viewProj[slot]   = viewProj;
+        sh.lightOwner[slot] = registered[lightIndex];
+        sh.lightLifetimeOwner[slot] = registered[lightIndex];
+        sh.automatic[slot] = false;
+        sh.resolution[slot] = storage.resolution;
         sh.bias[slot]       = light.getShadowBias();
         sh.softness[slot]   = light.getShadowSoftness();
         sh.samples[slot]    = light.getShadowSamples();
@@ -796,14 +798,15 @@ public:
         target.viewport = {0, 0, float(target.width), float(target.height), true};
         target.currentScissor = {0, 0, 0, 0, false};
         auto discard = [&] {
-            sh.count = 0;
-            sh.current = -1;
-            logError("Shadow") << "could not begin this window's shadow pass; shadow use discarded";
+            sh.lightOwner[slot] = nullptr;
+            sh.lightLifetimeOwner[slot] = nullptr;
+            sh.current = previousCurrent;
+            logError("Shadow") << "could not begin this window's shadow pass; request rejected";
         };
         target.pooledResources = internal::leaseTargetResources(target.colorFormat, 1, target.depthFormat);
         if (!target.pooledResources) { discard(); return; }
         auto* lease = target.pooledResources;
-        try { sh.scope = std::make_unique<internal::TargetPassScope>(target); }
+        try { sh.scope.emplace(target); }
         catch (const std::bad_alloc&) {
             lease->leased = false;
             target.pooledResources = nullptr;
@@ -834,10 +837,11 @@ public:
         const auto selected = shadowRecipe_.select(internal::currentTarget());
         if (!selected.raw.id) { sh.scope.reset(); discard(); return; }
         // TargetPassScope already applied this fixed pipeline in beginPass().
+        ++sh.count;
         sh.inPass = true;
     }
 
-    void shadowDrawMesh(const Mesh& mesh) {
+    void shadowDrawMesh(const Mesh& mesh, const Texture* textureOverride = nullptr) {
         auto& sh = internal::currentWindowContext().shadow;
         if (!sh.inPass || isLineMesh(mesh.getMode())) return;
         if (internal::currentWindowContext().currentTarget != &sh.target) {
@@ -878,7 +882,7 @@ public:
             // shadowDraw(mesh) reads the current Material. Blend deliberately
             // casts an opaque shadow; only Cutout consumes alpha here.
             ensureFallbacks();
-            const Texture* texture = cutout ? material->getBaseColorTexture() : nullptr;
+            const Texture* texture = cutout ? (textureOverride ? textureOverride : material->getBaseColorTexture()) : nullptr;
             if (texture && (!texture->isAllocated() ||
                 sg_query_view_state(texture->getView()) != SG_RESOURCESTATE_VALID ||
                 sg_query_sampler_state(texture->getSampler()) != SG_RESOURCESTATE_VALID)) texture = nullptr;
@@ -1025,6 +1029,12 @@ private:
 // Previously, a header-inline accessor let a hot reload guest on Windows build
 // its own copy, whose GPU objects the host's flush never saw (#249).
 PbrPipeline& getPbrPipeline();
+
+inline void drawAutomaticShadowMesh(const Mesh& mesh, const Texture* texture) {
+    const auto mode = mesh.getMode();
+    if (mode != PrimitiveMode::Triangles && mode != PrimitiveMode::TriangleStrip && mode != PrimitiveMode::TriangleFan) return;
+    getPbrPipeline().shadowDrawMesh(mesh, texture);
+}
 
 } // namespace internal
 

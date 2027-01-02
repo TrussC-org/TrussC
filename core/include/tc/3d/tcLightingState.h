@@ -30,6 +30,24 @@ class Material;
 
 namespace trussc::internal {
 
+class ScopedMaterialState {
+public:
+    explicit ScopedMaterialState(WindowContext& context) : context_(context) {
+        saved_.material = context.currentMaterial;
+        saved_.previous = context.savedMaterials;
+        context.savedMaterials = &saved_;
+    }
+    ~ScopedMaterialState() {
+        context_.currentMaterial = saved_.material;
+        context_.savedMaterials = saved_.previous;
+    }
+    ScopedMaterialState(const ScopedMaterialState&) = delete;
+    ScopedMaterialState& operator=(const ScopedMaterialState&) = delete;
+private:
+    WindowContext& context_;
+    SavedMaterialState saved_;
+};
+
 // Stack-linked saved lists also participate in Light destruction cleanup.
 class ScopedLightList {
 public:

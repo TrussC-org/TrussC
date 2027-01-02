@@ -33,6 +33,26 @@ void runChecks() {
     ctx.swapchainTarget.width = ctx.fbWidth = 128;
     ctx.swapchainTarget.height = ctx.fbHeight = 64;
     ctx.dpiScale = 1;
+    // Slot ownership survives list edits and cannot leak to another light at
+    // the same active-list index. Destruction invalidates every association.
+    {
+        auto owner = std::make_unique<Light>();
+        owner->enableShadow();
+        Light sibling;
+        sibling.enableShadow();
+        ctx.shadow.lightOwner[0] = owner.get();
+        ctx.shadow.count = 1;
+        auto packed = internal::enabledPbrLights(std::vector<Light*>{&sibling});
+        check("sibling index reuse cannot borrow another light's map",
+            internal::pbrShadowLightIndex(packed, ctx.shadow.lightOwner[0]) == -1);
+        packed = internal::enabledPbrLights(std::vector<Light*>{&sibling, owner.get()});
+        check("owner follows reordered registration",
+            internal::pbrShadowLightIndex(packed, ctx.shadow.lightOwner[0]) == 1);
+        owner.reset();
+        check("destroyed owner invalidates slot", ctx.shadow.lightOwner[0] == nullptr &&
+            internal::pbrShadowLightIndex(packed, ctx.shadow.lightOwner[0]) == -1);
+        ctx.shadow.count = 0;
+    }
     auto scene = std::make_shared<Driver>();
     scene->addCamera(camera());
     auto probe = std::make_shared<Probe>();

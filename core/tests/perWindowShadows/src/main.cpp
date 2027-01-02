@@ -38,7 +38,7 @@ class ShadowApp : public App {
     Light lights_[2];
     Mesh caster_, receiver_;
     Material material_;
-    Fbo fbo_;
+    Fbo fbo_, preserved_;
     EventListener mainDraw_, mainAfter_, log_;
     int unexpectedErrors_ = 0;
     int capturePair_ = 0;
@@ -320,12 +320,17 @@ class ShadowApp : public App {
                 pending.back().cmd.bind.views[VIEW_tc_pbr_shadowMap].id == growth->view.id);
             check("growth publishes a complete new generation", internal::ensureShadowStorage(*a_,256) &&
                 a_->shadow.storage != growth->old.lock() && a_->shadow.storage->resolution == 256 &&
-                a_->shadow.count == 0 &&
-                pending.size() == 1 && pending.back().cmd.shadowGeneration == growth->old.lock() &&
-                pending.back().cmd.bind.views[VIEW_tc_pbr_shadowMap].id == growth->view.id);
-            check("growth preserves older recording resources", !growth->old.expired() &&
-                sg_query_image_state(growth->image) == SG_RESOURCESTATE_VALID &&
-                sg_query_view_state(growth->view) == SG_RESOURCESTATE_VALID);
+                a_->shadow.count == 1 && a_->shadow.lightOwner[0] == &lights_[0] &&
+                ((fbo && pending.empty()) || (pending.size() == 1 &&
+                pending.back().cmd.shadowGeneration == growth->old.lock() &&
+                pending.back().cmd.bind.views[VIEW_tc_pbr_shadowMap].id == growth->view.id)));
+            check("growth retains older resources until their recording is consumed", pending.empty() ||
+                (!growth->old.expired() && sg_query_image_state(growth->image) == SG_RESOURCESTATE_VALID &&
+                sg_query_view_state(growth->view) == SG_RESOURCESTATE_VALID));
+            preserved_.begin(0,0,0,1);
+            queue();
+            preserved_.end();
+
         });
         if (foreign) add(1, [this] { scene(1,128); }, [=,this] {
             check("old generation survives foreign retirement", !growth->old.expired() &&
@@ -333,6 +338,10 @@ class ShadowApp : public App {
                 sg_query_view_state(growth->view) == SG_RESOURCESTATE_VALID);
         });
         add(0, [=,this] { if (fbo) fbo_.end(); }, [=,this] {
+            Pixels later;
+            later.allocate(128,96,4);
+            check("grown layer readback", preserved_.readPixels(later.getData()));
+            matches("growth preserves occupied layers for later receivers", later, growth->reference);
             matches(fbo ? "older Fbo recording renders after growth" : "older recording renders after growth",
                 capture(fbo),growth->reference);
             check("old generation retires after consumer commit", growth->old.expired() &&
@@ -369,6 +378,30 @@ class ShadowApp : public App {
             check("A and B have deliberately different shadow pixels", count > 40 && count != SIZE_MAX);
         });
 
+        // The same Scene3D can be entered by two native windows. Its frame
+        // snapshots and once-per-frame preparation belong to each owner.
+        struct SharedScene : Scene3D { using Scene3D::drawChildren; };
+        struct Counter : Node {
+            int colors = 0, shadows = 0;
+            void draw() override { if (isShadowPass()) ++shadows; else ++colors; }
+        };
+        auto world = std::make_shared<SharedScene>();
+        auto view = std::make_shared<CameraNode>();
+        view->setPos(0,0,100); view->setOrtho(96,1,200); view->disableClear();
+        world->addCamera(view);
+        auto light = std::make_shared<LightNode>();
+        light->setDirectional(0,0,-1).enableShadow(64);
+        world->addChild(light);
+        auto counter = std::make_shared<Counter>(); world->addChild(counter);
+        for (int n : {0,1}) add(n, [=,this] {
+            start(n,64);
+            const auto preparations = owner(n).shadow.automaticPreparations;
+            const int colors = counter->colors, shadows = counter->shadows;
+            world->drawChildren(); world->drawChildren();
+            check("shared Scene3D prepares once in each window frame",
+                owner(n).shadow.automaticPreparations == preparations + 1 &&
+                counter->colors == colors + 2 && counter->shadows == shadows + 1);
+        });
         growthCases(true);
         growthCases(false,true);
         pair(0,256,128);
@@ -405,7 +438,7 @@ class ShadowApp : public App {
         });
     }
     void finishCases() {
-        check("all expected comparison pairs ran", capturePair_ == (crossWindowCases_ ? 21 : 9));
+        check("all expected comparison pairs ran", capturePair_ == (crossWindowCases_ ? 23 : 11));
         check("unused window PBR case ran", !crossWindowCases_ || unusedDrew_);
         check("unused window still allocates zero shadow bytes", !unused_ ||
             !trussc::internal::WindowRequestAccess::context(*unused_).shadow.storage);
@@ -553,6 +586,7 @@ public:
         receiver_ = createPlane(112,80);
         material_.setBaseColor(0.5f,0.5f,0.5f).setRoughness(1);
         fbo_.allocate(128,96);
+        preserved_.allocate(128,96);
         mainCases();
         // Resume before Node::drawTree's matrix scope and open-target check:
         // a continuation ends the Fbo/shadow parked by an earlier native tick.

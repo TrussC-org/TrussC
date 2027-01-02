@@ -217,6 +217,7 @@ public:
     }
 
     void draw() {
+        if (internal::isAutomaticShadowReplay()) return;
         mesh_.draw();
     }
 

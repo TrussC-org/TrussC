@@ -1833,6 +1833,7 @@ public:
     // Uses alignment set by global setTextAlign()
     // -------------------------------------------------------------------------
     virtual void drawString(const std::string& text, float x, float y) const {
+        if (internal::isAutomaticShadowReplay()) return;
         Direction h = ::trussc::internal::getDefaultContext().getTextAlignH();
         Direction v = ::trussc::internal::getDefaultContext().getTextAlignV();
         const std::string wrapped = wrapTextIfEnabled(text);
@@ -1845,6 +1846,7 @@ public:
 
     virtual void drawString(const std::string& text, float x, float y,
                             Direction h, Direction v) const {
+        if (internal::isAutomaticShadowReplay()) return;
         const std::string wrapped = wrapTextIfEnabled(text);
         if (writingMode_ == WritingMode::VerticalRL) {
             drawStringVerticalInternal(wrapped, x, y, h, v);

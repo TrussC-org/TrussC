@@ -72,6 +72,7 @@ public:
 
     void draw() { draw(Mat4::identity()); }
     void draw(const Mat4& transform) {
+        if (internal::isAutomaticShadowReplay()) return;
         if (!sg_isvalid()) return;
         auto* target = internal::drawingApiTarget();
         if (!target || !font_.atlasManager_) return;

@@ -242,3 +242,13 @@ moved parent, with the mesh before both lights. `lightNodeNested` checks inherit
 lighting across independent scene origins, and `lightNodeSplit` checks two
 cameras. Every displayed pixel of the paired views must match on
 both the window and an Fbo. Existing scenes keep their original captures.
+
+Scene3D shadow fixtures (#2177) pair automatic and manual directional, spot and
+Cutout maps, subtree opt-out, split cameras, nested and sibling worlds, manual
+passes before/after, five-light overflow, storage growth, disable/removal, and a
+next-frame caster change, and explicit filled Mesh draws under noFill(). Every displayed pair is exact; an unshadowed control
+also verifies that the enabled cases contain visible shadows. Cutout combines a
+Mesh texture override, base alpha, UVs and vertex alpha. All previous captures
+must remain byte-identical on the same host. `scene3DShadows --gpu-check` adds
+callback, picking-stamp, replay-filter, admission, scope-unwind and steady-storage
+counters; `perWindowShadows --gpu-check` checks one scene used by two windows.

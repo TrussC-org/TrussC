@@ -30,6 +30,7 @@ void tcApp::setup() {
     auto sun = make_shared<LightNode>();
     sun->setDirectional(-0.5f, -1, -0.8f);
     sun->setIntensity(2);
+    sun->enableShadow();
     scene->addChild(sun);
     bulb = make_shared<LightNode>();
     bulb->setPoint(0, 60, 100);

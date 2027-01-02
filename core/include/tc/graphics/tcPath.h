@@ -422,6 +422,7 @@ public:
     // Draw — fill (per-subpath triangle fan) + 1px stroke (per-subpath line
     // strip). Fill is convex-only; for concave / holed shapes call drawFill().
     void draw() const {
+        if (internal::isAutomaticShadowReplay()) return;
         if (vertices_.empty()) return;
         auto& ctx = ::trussc::internal::getDefaultContext();
         Color col = ctx.getColor();
@@ -719,6 +720,7 @@ public:
     // Fill the path as a concave polygon with holes (earcut tessellation), 2D.
     // See buildFillTriangles() for the winding / hole / self-intersection rules.
     void drawFill() const {
+        if (internal::isAutomaticShadowReplay()) return;
         const std::vector<std::array<float, 2>> tris = buildFillTriangles();
         if (tris.empty()) return;
         const Color col = getColor();
@@ -737,6 +739,7 @@ public:
     // Draw the path as a thick stroke (StrokeMesh, respects strokeWeight /
     // strokeCap / strokeJoin). Use draw() for 1-pixel line rendering.
     void drawStroke() const {
+        if (internal::isAutomaticShadowReplay()) return;
         if (vertices_.empty()) return;
         for (size_t si = 0; si < subpathStarts_.size(); ++si) {
             auto [s, e] = getSubpathRange(si);
