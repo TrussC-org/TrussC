@@ -235,3 +235,10 @@ one-pixel line width despite stroke weight 9, and scope restoration. It is a
 new scene; all previous scenes must remain byte-identical on the same backend.
 Set `TC_RENDER_REGRESSION_LINE_BENCH=1` to print CPU submission time for 10,000
 plain `drawLine()` calls per frame of this scene (no timing assertion).
+
+LightNode fixtures (#2172) show automatic lighting beside its manual-Light
+counterpart. `lightNodePose` covers a directional light and a point light on a
+moved parent, with the mesh before both lights. `lightNodeNested` checks inherited
+lighting across independent scene origins, and `lightNodeSplit` checks two
+cameras. Every displayed pixel of the paired views must match on
+both the window and an Fbo. Existing scenes keep their original captures.

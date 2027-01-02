@@ -63,7 +63,8 @@ constexpr Scene scenes[] = {
     {"projectorSquareAspect", 2}, {"projectorWideAspect", 2},
     {"roundedRectDepth", 0}, {"roundedRect2D", 0},
     {"viewportBlend", 0}, {"viewportNodeBaseline", 0},
-    {"pointBlendModes", 0}, {"pushShaderPrimitives", 0}
+    {"pointBlendModes", 0}, {"pushShaderPrimitives", 0},
+    {"lightNodePose", 0}, {"lightNodeNested", 0}, {"lightNodeSplit", 0}
 };
 class StepTween : public TweenMod {
 public:
@@ -232,6 +233,7 @@ class RegressionApp : public App {
     #include "roundedRectScenes.h"
     #include "viewportBlendScenes.h"
     #include "pointBlendScene.h"
+    #include "lightNodeScenes.h"
     void prepare() {
         // The earlier ImGui scene's window marker must not overlay these probes.
         if (is("projectorSquareAspect") || is("projectorWideAspect")) afterUi_.disconnect();
@@ -291,6 +293,7 @@ class RegressionApp : public App {
     }
     Shader fixed_;
     void drawScene(float w, float h, bool offscreen) {
+        if (drawLightNodeScene()) return;
         if (is("fontLineHeightEm")) {
             setColor(1, 1, 1);
             for (int i = 0; i < 3; ++i)
@@ -551,6 +554,7 @@ class RegressionApp : public App {
         const std::string label = name() + (offscreen ? ".fbo" : ".screen");
         const float s = probeScale(offscreen);
         const float w = px.getWidth()/s, h = px.getHeight()/s;
+        assertLightNodeScene(px, offscreen, s);
         if (is("fontLineHeightEm")) {
             for (int i = 0; i < 3; ++i) {
                 const float x = 27.f + 72.f * i;

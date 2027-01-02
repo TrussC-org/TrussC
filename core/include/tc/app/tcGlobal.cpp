@@ -1661,6 +1661,10 @@ void removeLightFromAllContexts(Light* light) {
     scrubLightingContexts([&](WindowContext& ctx) noexcept {
         auto& v = ctx.activeLights;
         v.erase(std::remove(v.begin(), v.end(), light), v.end());
+        for (auto* saved = ctx.savedLightLists; saved; saved = saved->previous) {
+            auto* end = std::remove(saved->lights, saved->lights + saved->count, light);
+            saved->count = static_cast<size_t>(end - saved->lights);
+        }
     });
 }
 

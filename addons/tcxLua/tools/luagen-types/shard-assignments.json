@@ -90,6 +90,7 @@
   "LayerNode": 10,
   "LayoutDirection": 15,
   "LayoutMod": 14,
+  "LightNode": 0,
   "LightType": 10,
   "LoadError": 6,
   "LoadResult": 13,

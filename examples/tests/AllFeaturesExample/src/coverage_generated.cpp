@@ -2568,6 +2568,136 @@ struct Cover_Light : af::Scope<Light> {
     }
 };
 
+struct Cover_LightNode : af::Scope<LightNode> {
+    ~Cover_LightNode(); // Never instantiated.
+    static void run() {
+        (void)af::val<LightNode>().addChild(af::val<Ptr>(), af::val<bool>());
+        (void)af::val<LightNode>().callAfter(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LightNode>().callAfterAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<LightNode>().callEvery(af::val<double>(), af::val<std::function<void ()>>());
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LightNode>().callEveryAsync(af::val<double>(), af::val<std::function<void ()>>());
+#endif
+        (void)af::val<LightNode>().callEveryCatchUp(af::val<double>(), af::val<std::function<void ()>>(), af::val<int>());
+        (void)af::val<LightNode>().cancelAllAsyncTimers();
+        (void)af::val<LightNode>().cancelAllTimers();
+#if defined(AF_MACOS) || defined(AF_WINDOWS) || defined(AF_LINUX) || defined(AF_ANDROID) || defined(AF_IOS)
+        (void)af::val<LightNode>().cancelAsyncTimer(af::val<uint64_t>());
+#endif
+        (void)af::val<LightNode>().cancelTimer(af::val<uint64_t>());
+        (void)af::val<LightNode>().cleanup();
+        (void)af::val<LightNode>().destroy();
+        (void)af::val<LightNode>().disable();
+        (void)af::val<LightNode>().disableEvents();
+        (void)af::val<LightNode>().draw();
+        (void)af::val<LightNode>().enable();
+        (void)af::val<LightNode>().enableEvents();
+        (void)af::val<LightNode>().findByInstanceId(af::val<uint64_t>());
+        (void)af::val<LightNode>().findHitNode(af::val<const Ray>());
+        (void)af::val<LightNode>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
+        (void)af::val<const LightNode>().getCameraContext();
+        (void)af::val<const LightNode>().getChildCount();
+        (void)af::val<const LightNode>().getChildIndex();
+        (void)af::val<const LightNode>().getChildren();
+        (void)af::val<const LightNode>().getDisplayName();
+        (void)af::val<const LightNode>().getEuler();
+        (void)af::val<const LightNode>().getEulerDeg();
+        (void)af::val<const LightNode>().getGlobalMatrix();
+        (void)af::val<const LightNode>().getGlobalMatrixInverse();
+        (void)af::val<const LightNode>().getGlobalPos();
+        (void)af::val<const LightNode>().getInstanceId();
+        (void)af::val<const LightNode>().getLocalMatrix();
+        (void)af::val<const LightNode>().getModByTypeName(af::val<const std::string>());
+        (void)af::val<const LightNode>().getModTypeNames();
+        (void)af::val<const LightNode>().getMods();
+        (void)af::val<const LightNode>().getMousePos();
+        (void)af::val<const LightNode>().getMouseX();
+        (void)af::val<const LightNode>().getMouseY();
+        (void)af::val<const LightNode>().getName();
+        (void)af::val<const LightNode>().getPMousePos();
+        (void)af::val<const LightNode>().getPMouseX();
+        (void)af::val<const LightNode>().getPMouseY();
+        (void)af::val<const LightNode>().getParent();
+        (void)af::val<const LightNode>().getPos();
+        (void)af::val<const LightNode>().getQuaternion();
+        (void)af::val<const LightNode>().getRot();
+        (void)af::val<const LightNode>().getRotDeg();
+        (void)af::val<const LightNode>().getScale();
+        (void)af::val<const LightNode>().getScaleX();
+        (void)af::val<const LightNode>().getScaleY();
+        (void)af::val<const LightNode>().getScaleZ();
+        (void)af::val<const LightNode>().getTypeName();
+        (void)af::val<const LightNode>().getX();
+        (void)af::val<const LightNode>().getY();
+        (void)af::val<const LightNode>().getZ();
+        (void)af::val<const LightNode>().globalToLocal(af::val<const Vec3>());
+        (void)af::val<const LightNode>().hasName();
+        (void)af::val<const LightNode>().indexOfChild(af::val<const Node *>());
+        (void)af::val<LightNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
+        (void)af::val<const LightNode>().isActive();
+        (void)af::val<const LightNode>().isDead();
+        (void)af::val<const LightNode>().isEventsEnabled();
+        (void)af::val<const LightNode>().isMouseOver();
+        (void)af::val<const LightNode>().isVisible();
+        (void)af::val<LightNode>().localMatrixChanged;
+        (void)af::val<const LightNode>().localToGlobal(af::val<const Vec3>());
+        (void)af::val<LightNode>().moveToBack();
+        (void)af::val<LightNode>().moveToFront();
+        (void)af::val<LightNode>().onChildAdded(af::val<Ptr>());
+        (void)af::val<LightNode>().onChildRemoved(af::val<Ptr>());
+        (void)af::val<LightNode>().removeAllChildren();
+        (void)af::val<LightNode>().removeChild(af::val<Ptr>());
+        (void)af::val<LightNode>().setActive(af::val<bool>());
+        (void)af::val<LightNode>().setAmbient(af::val<const Color>());
+        (void)af::val<LightNode>().setAmbient(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setAttenuation(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<LightNode>().setDiffuse(af::val<const Color>());
+        (void)af::val<LightNode>().setDiffuse(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setDirectional();
+        (void)af::val<LightNode>().setDirectional(af::val<const Vec3>());
+        (void)af::val<LightNode>().setDirectional(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setEuler(af::val<const Vec3>());
+        (void)af::val<LightNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setEulerDeg(af::val<const Vec3>());
+        (void)af::val<LightNode>().setGlobalPos(af::val<const Vec3>());
+        (void)af::val<LightNode>().setGlobalPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setIesProfile(af::val<const IesProfile *>());
+        (void)af::val<LightNode>().setIntensity(af::val<float>());
+        (void)af::val<LightNode>().setLensShift(af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setName(af::val<const std::string>());
+        (void)af::val<LightNode>().setPoint();
+        (void)af::val<LightNode>().setPoint(af::val<const Vec3>());
+        (void)af::val<LightNode>().setPoint(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setPos(af::val<const Vec3>());
+        (void)af::val<LightNode>().setPos(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setProjectionTexture(af::val<const Texture *>());
+        (void)af::val<LightNode>().setProjectorAspect(af::val<float>());
+        (void)af::val<LightNode>().setQuaternion(af::val<const Quaternion>());
+        (void)af::val<LightNode>().setRot(af::val<float>());
+        (void)af::val<LightNode>().setRotDeg(af::val<float>());
+        (void)af::val<LightNode>().setScale(af::val<const Vec3>());
+        (void)af::val<LightNode>().setScale(af::val<float>());
+        (void)af::val<LightNode>().setScale(af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setScaleX(af::val<float>());
+        (void)af::val<LightNode>().setScaleY(af::val<float>());
+        (void)af::val<LightNode>().setScaleZ(af::val<float>());
+        (void)af::val<LightNode>().setSpecular(af::val<const Color>());
+        (void)af::val<LightNode>().setSpecular(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setSpot(af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setSpot(af::val<const Vec3>(), af::val<const Vec3>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setSpot(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
+        (void)af::val<LightNode>().setVisible(af::val<bool>());
+        (void)af::val<LightNode>().setX(af::val<float>());
+        (void)af::val<LightNode>().setY(af::val<float>());
+        (void)af::val<LightNode>().setZ(af::val<float>());
+        (void)af::val<LightNode>().setup();
+        (void)af::val<LightNode>().update();
+    }
+};
+
 struct Cover_LineFit : af::Scope<LineFit> {
     ~Cover_LineFit(); // Never instantiated.
     static void run() {
@@ -6493,6 +6623,7 @@ void af::coverGenerated() {
     af_generated::Cover_LayerNode::run();
     af_generated::Cover_LayoutMod::run();
     af_generated::Cover_Light::run();
+    af_generated::Cover_LightNode::run();
     af_generated::Cover_LineFit::run();
     af_generated::Cover_LoadResult::run();
     af_generated::Cover_Location::run();

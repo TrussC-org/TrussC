@@ -1455,6 +1455,12 @@ private:
     friend class RectNode;
     friend class ViewportNode;
     friend class Scene3D;
+    friend class LightNode;
+
+    // Kind tag for Scene3D's light scan, which reads it without RTTI. Only
+    // Scene3D and LightNode override it.
+    enum class SceneKind : uint8_t { Plain, Scene, Light };
+    virtual SceneKind sceneKind() const { return SceneKind::Plain; }
 
     // Coordinate frame inherited by children after a render subtree boundary.
     virtual Mat4 getChildGlobalMatrix() const { return getGlobalMatrix(); }
