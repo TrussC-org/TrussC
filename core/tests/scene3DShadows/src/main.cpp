@@ -289,7 +289,7 @@ class ShadowApp : public App {
         auto probe = std::make_shared<Probe>(); scene->addChild(probe);
         Mesh points; points.setMode(PrimitiveMode::Points); points.addVertex(0, 0, 0);
         Texture texture;
-        texture.allocate(1, 1);
+        texture.allocate(1, 1, 4, TextureUsage::Dynamic);
         probe->action = [&] {
             if (!isShadowPass()) return;
             const int commands = sgl_num_commands();
