@@ -3,9 +3,13 @@
 namespace {
 class Box : public Node {
     void draw() override {
-        setColor(1, 0.8f, 0.3f);
+        Material material;
+        material.setBaseColor(1, 0.8f, 0.3f);
+        material.setRoughness(0.6f);
+        setMaterial(material);
         rotate(getElapsedTimef() * 0.2f, getElapsedTimef() * 0.3f, 0);
         drawBox(80);
+        clearMaterial();
     }
 };
 }
@@ -23,6 +27,19 @@ void tcApp::setup() {
         else camera->setPos(0, 0, 400);
     }
     scene->addChild(make_shared<Box>());
+    auto sun = make_shared<LightNode>();
+    sun->setDirectional(-0.5f, -1, -0.8f);
+    sun->setIntensity(2);
+    scene->addChild(sun);
+    bulb = make_shared<LightNode>();
+    bulb->setPoint(0, 60, 100);
+    bulb->setDiffuse(0.3f, 0.5f, 1);
+    bulb->setAttenuation(1, 0, 0.0001f);
+    scene->addChild(bulb);
+}
+
+void tcApp::update() {
+    bulb->setX(sin(getElapsedTimef()) * 100);
 }
 
 void tcApp::draw() { clear(0.05f); }

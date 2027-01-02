@@ -27,3 +27,28 @@ class Light;
 class Material;
 
 } // namespace trussc
+
+namespace trussc::internal {
+
+// Stack-linked saved lists also participate in Light destruction cleanup.
+class ScopedLightList {
+public:
+    explicit ScopedLightList(WindowContext& context) : context_(context) {
+        context_.activeLights.reserve(maxLights);
+        saved_.count = context_.activeLights.size();
+        std::copy(context_.activeLights.begin(), context_.activeLights.end(), saved_.lights);
+        saved_.previous = context_.savedLightLists;
+        context_.savedLightLists = &saved_;
+    }
+    ~ScopedLightList() {
+        context_.activeLights.assign(saved_.lights, saved_.lights + saved_.count);
+        context_.savedLightLists = saved_.previous;
+    }
+    ScopedLightList(const ScopedLightList&) = delete;
+    ScopedLightList& operator=(const ScopedLightList&) = delete;
+private:
+    WindowContext& context_;
+    SavedLightList saved_;
+};
+
+} // namespace trussc::internal

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tcCameraNode.h"
+#include "tcLightNode.h"
 
 namespace trussc {
 
@@ -27,8 +28,20 @@ protected:
             return;
         }
         // Registration edits during a draw take effect on the next traversal.
-        const auto cameras = cameras_;
-        for (const auto& camera : cameras) {
+        drawCameras_ = cameras_;
+        // Retain selected nodes through all camera passes, including removal in draw().
+        struct ReleaseLights {
+            Scene3D& scene;
+            ~ReleaseLights() { scene.lights_.clear(); }
+        } release{*this};
+        collectLights(*this);
+        for (const auto& camera : drawCameras_) {
+            internal::ScopedLightList lights(internal::currentWindowContext());
+            auto& active = internal::currentWindowContext().activeLights;
+            for (const auto& light : lights_) {
+                if (active.size() >= size_t(internal::maxLights)) break;
+                active.push_back(&light->resolved_);
+            }
             auto view = camera->scopedView();
             if (!view.active()) continue;
             views_.push_back(internal::currentTarget().camera.currentCameraContext);
@@ -37,6 +50,24 @@ protected:
     }
 
 private:
+    void collectLights(Node& parent) {
+        // No callbacks or copied child arrays: this scan allocates only as capacity grows.
+        for (const auto& child : parent.children_) {
+            if (!child->isActive() || !child->isVisible()) continue;
+            const SceneKind kind = child->sceneKind();
+            if (kind == SceneKind::Scene) continue;
+            if (kind == SceneKind::Light && static_cast<LightNode*>(child.get())->resolve()) {
+                if (internal::currentWindowContext().activeLights.size() + lights_.size() < size_t(internal::maxLights)) {
+                    lights_.push_back(std::static_pointer_cast<LightNode>(child));
+                } else if (!warnedOverflow_) {
+                    warnedOverflow_ = true;
+                    logWarning("Scene3D") << "more than 8 lights; lights beyond the limit are ignored";
+                }
+            }
+            collectLights(*child);
+        }
+    }
+    SceneKind sceneKind() const override { return SceneKind::Scene; }
     bool resetsChildModelMatrix() const override { return true; }
     Mat4 getChildGlobalMatrix() const override { return Mat4::identity(); }
     std::pair<const CameraContext*, bool> mouseCameraContext(float screenX, float screenY) const override {
@@ -69,7 +100,9 @@ private:
         }
         return {};
     }
-    std::vector<std::shared_ptr<CameraNode>> cameras_;
+    std::vector<std::shared_ptr<CameraNode>> cameras_, drawCameras_;
+    std::vector<std::shared_ptr<LightNode>> lights_;
+    bool warnedOverflow_ = false;
     std::vector<std::shared_ptr<const CameraContext>> views_;
     bool warnedEmpty_ = false;
 };

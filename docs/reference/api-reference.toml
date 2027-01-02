@@ -84427,9 +84427,9 @@ description.ko = "Mod 정책 훅으로 CameraNode 소유자를 허용하고 다�
 
 ["Scene3D"]
 category = "scene_graph"
-description.en = "A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1."
-description.ja = "独立した 3D の世界を持つ Node です。自身の変換は世界を動かしません。明示的に登録したカメラの登録順に、それぞれ一度ずつ子をツリー順で描画します。入れ子のシーンは外側のカメラごとに繰り返します。カメラ未登録では子を描画せず、登録状態が変わるまで一度警告します。addCamera() で登録します。未登録の CameraNode はパスを開始しません。ヒット判定は画面向けのビューだけです。v1 に TextureNode から世界を選択する API はありません。"
-description.ko = "독립적인 3D 세계를 담는 Node입니다. 자체 변환은 세계를 움직이지 않습니다. 명시적으로 등록한 카메라의 등록 순서대로 자식을 트리 순서로 한 번씩 그립니다. 중첩 장면은 바깥 카메라마다 반복합니다. 카메라가 없으면 자식을 건너뛰고 등록 상태가 바뀔 때까지 한 번 경고합니다. addCamera()로 등록합니다. 미등록 CameraNode는 패스를 시작하지 않습니다. 히트 검사는 화면 뷰만 사용합니다. v1에는 TextureNode에서 세계를 선택하는 API가 없습니다."
+description.en = "A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1. LightNodes in active, visible subtrees are collected once before the cameras, stopping at nested scenes. Entering lights come first; nested scenes inherit them. Each camera uses the same snapshot and restores its entering light list."
+description.ja = "独立した 3D の世界を持つ Node です。自身の変換は世界を動かしません。明示的に登録したカメラの登録順に、それぞれ一度ずつ子をツリー順で描画します。入れ子のシーンは外側のカメラごとに繰り返します。カメラ未登録では子を描画せず、登録状態が変わるまで一度警告します。addCamera() で登録します。未登録の CameraNode はパスを開始しません。ヒット判定は画面向けのビューだけです。v1 に TextureNode から世界を選択する API はありません。 カメラの前に、有効かつ表示中の子ツリーから LightNode を一度集め、入れ子のシーンでは止めます。入場時の光源が先で、入れ子にも引き継ぎます。各カメラは同じスナップショットを使い、入場時の光源リストに戻します。"
+description.ko = "독립적인 3D 세계를 담는 Node입니다. 자체 변환은 세계를 움직이지 않습니다. 명시적으로 등록한 카메라의 등록 순서대로 자식을 트리 순서로 한 번씩 그립니다. 중첩 장면은 바깥 카메라마다 반복합니다. 카메라가 없으면 자식을 건너뛰고 등록 상태가 바뀔 때까지 한 번 경고합니다. addCamera()로 등록합니다. 미등록 CameraNode는 패스를 시작하지 않습니다. 히트 검사는 화면 뷰만 사용합니다. v1에는 TextureNode에서 세계를 선택하는 API가 없습니다. 카메라 전에 활성 상태이고 보이는 하위 트리의 LightNode를 한 번 수집하며 중첩 장면에서 멈춥니다. 진입 광원이 먼저이며 중첩 장면에도 전달합니다. 각 카메라는 같은 스냅샷을 사용하고 진입 광원 목록을 복원합니다."
 snippet = '''
 void tcApp::setup() {
     auto scene = make_shared<Scene3D>();
@@ -84502,3 +84502,275 @@ description.en = "Returns the Cutout alpha threshold; the default is 0.5."
 description.ja = "Cutout のアルファしきい値を返す。既定値は 0.5。"
 description.ko = "Cutout 알파 임계값을 반환한다. 기본값은 0.5이다."
 related = ["Material", "setMaterial"]
+
+["LightNode"]
+category = "scene_graph"
+description.en = "A light owned by the nearest parent Scene3D. Node position and rotation supply its pose; parents also transform it. With no rotation it shines along −Z; setDirectional() aims it. Adding it as a child registers it automatically. A LightNode casts no shadow yet; the manual shadow API with a plain Light is unchanged."
+description.ja = "最も近い親の Scene3D が集める光源です。Node の位置と回転を使い、親の変換も反映します。回転がなければ −Z に照射します。setDirectional() で向きを指定します。子に追加すると自動登録します。LightNode はまだ影を落としません。プレーンな Light を使う手動の影 API は変わりません。"
+description.ko = "가장 가까운 부모 Scene3D가 수집하는 광원입니다. Node 위치와 회전 및 부모 변환을 사용합니다. 회전이 없으면 −Z로 비춥니다. setDirectional()로 방향을 지정합니다. 자식으로 추가하면 자동 등록합니다. LightNode는 아직 그림자를 만들지 않습니다. 일반 Light를 사용하는 수동 그림자 API는 그대로입니다."
+snippet = '''
+void tcApp::setup() {
+    auto scene = make_shared<Scene3D>();
+    addChild(scene);
+    auto light = make_shared<LightNode>();
+    light->setDirectional(-0.5f, -1, -0.8f);
+    scene->addChild(light);
+}
+'''
+
+details.en = '''
+The scene reads light values once before its cameras. Changes in draw() apply on the next traversal; animate the light in update(). In the snippets below, `light` is a `shared_ptr<LightNode>` member of tcApp that setup() added to a Scene3D.
+
+```cpp
+void tcApp::update() {
+    light->setX(sin(getElapsedTimef()) * 100);
+}
+```
+
+Entering lights are followed by collected lights in tree order. The shared limit is eight, including disabled lights; overflow warns once per scene lifetime. To release a slot, exclude the light and its children from collection.
+
+```cpp
+void tcApp::update() {
+    light->setActive(false);
+}
+```
+
+A non-finite pose or unusable forward direction skips the light and warns once per node. Restore a finite pose and nonzero scale before the scan.
+
+```cpp
+void tcApp::update() {
+    light->setPos(0, 0, 0);
+    light->setScale(1);
+}
+```
+
+A LightNode casts no shadow yet. The manual shadow API with a plain Light is unchanged.
+'''
+
+details.ja = '''
+シーンはカメラの前に光源の値を一度読みます。draw() での変更は次の走査に反映します。光源は update() で動かします。以下のコードの `light` は、setup() で Scene3D に追加した tcApp のメンバー `shared_ptr<LightNode>` です。
+
+```cpp
+void tcApp::update() {
+    light->setX(sin(getElapsedTimef()) * 100);
+}
+```
+
+入場時の光源に続き、ツリー順で集めた光源を使います。無効な光源も含めて上限は八つです。超過はシーンの寿命中に一度警告します。枠を空けるには光源とその子を収集から除外します。
+
+```cpp
+void tcApp::update() {
+    light->setActive(false);
+}
+```
+
+非有限の姿勢や使えない前方向では、その光源を除外して Node ごとに一度警告します。走査の前に有限の姿勢とゼロでないスケールに戻します。
+
+```cpp
+void tcApp::update() {
+    light->setPos(0, 0, 0);
+    light->setScale(1);
+}
+```
+
+LightNode はまだ影を落としません。プレーンな Light を使う手動の影 API は変わりません。
+'''
+
+details.ko = '''
+장면은 카메라 전에 광원 값을 한 번 읽습니다. draw()에서 변경한 값은 다음 순회에 반영합니다. 광원은 update()에서 움직입니다. 아래 코드의 `light`는 setup()에서 Scene3D에 추가한 tcApp의 멤버 `shared_ptr<LightNode>`입니다.
+
+```cpp
+void tcApp::update() {
+    light->setX(sin(getElapsedTimef()) * 100);
+}
+```
+
+진입 광원 뒤에 트리 순서로 수집한 광원을 사용합니다. 꺼진 광원도 포함하여 최대 여덟 개입니다. 초과 시 장면 수명 동안 한 번 경고합니다. 슬롯을 비우려면 광원과 자식을 수집에서 제외합니다.
+
+```cpp
+void tcApp::update() {
+    light->setActive(false);
+}
+```
+
+자세가 유한하지 않거나 전방을 사용할 수 없으면 광원을 제외하고 Node마다 한 번 경고합니다. 순회 전에 유한한 자세와 0이 아닌 배율로 복원합니다.
+
+```cpp
+void tcApp::update() {
+    light->setPos(0, 0, 0);
+    light->setScale(1);
+}
+```
+
+LightNode는 아직 그림자를 만들지 않습니다. 일반 Light를 사용하는 수동 그림자 API는 그대로입니다.
+'''
+
+["LightNode::setDirectional"]
+category = "scene_graph"
+description.en = "Selects Directional. The direction overloads rotate the Node so −Z follows the direction with +Y up and a fallback axis at vertical directions. The no-argument form preserves the pose."
+description.ja = "平行光を選びます。方向付きの形式は −Z が指定方向を向くように Node を回転します。上は +Y とし、真上と真下では別の軸を使います。引数なしでは姿勢を保ちます。"
+description.ko = "평행광을 선택합니다. 방향 인수가 있으면 −Z가 지정 방향을 향하도록 Node를 회전합니다. 위쪽은 +Y이며 수직 방향에는 다른 축을 사용합니다. 인수가 없으면 자세를 유지합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setDirectional(0, -1, 0);
+}
+'''
+
+["LightNode::setPoint"]
+category = "scene_graph"
+description.en = "Selects Point. Position overloads call Node::setPos() in parent coordinates; the no-argument form preserves the pose."
+description.ja = "点光源を選びます。位置付きの形式は親座標で Node::setPos() を呼びます。引数なしでは姿勢を保ちます。"
+description.ko = "점광원을 선택합니다. 위치 인수가 있으면 부모 좌표로 Node::setPos()를 호출합니다. 인수가 없으면 자세를 유지합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setPoint(0, 60, 100);
+}
+'''
+
+["LightNode::setSpot"]
+category = "scene_graph"
+description.en = "Selects Spot. Position and direction overloads set the Node pose. setSpot(innerHalfAngle, outerHalfAngle) changes only the type and cone; both half-angles are radians and default to 0 and 0.7854."
+description.ja = "スポット光を選びます。位置と方向付きの形式は Node の姿勢を設定します。setSpot(innerHalfAngle, outerHalfAngle) は種類と円錐だけを変更します。半角はラジアンで、既定値は 0 と 0.7854 です。"
+description.ko = "스폿 광원을 선택합니다. 위치와 방향 인수가 있으면 Node 자세를 설정합니다. setSpot(innerHalfAngle, outerHalfAngle)은 종류와 원뿔만 변경합니다. 반각은 라디안이며 기본값은 0과 0.7854입니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setSpot(0.1f, 0.5f);
+    light->setEuler(-TAU / 4, 0, 0);
+}
+'''
+
+["LightNode::setAmbient"]
+category = "scene_graph"
+description.en = "Sets the ambient color, with the same Color and RGBA overloads as Light."
+description.ja = "Light と同じ Color または RGBA の形式で環境光の色を設定します。"
+description.ko = "Light와 같은 Color 또는 RGBA 형식으로 환경광 색을 설정합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setAmbient(0.1f, 0.1f, 0.1f);
+}
+'''
+
+["LightNode::setDiffuse"]
+category = "scene_graph"
+description.en = "Sets the diffuse color, with the same Color and RGBA overloads as Light."
+description.ja = "Light と同じ Color または RGBA の形式で拡散光の色を設定します。"
+description.ko = "Light와 같은 Color 또는 RGBA 형식으로 확산광 색을 설정합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setDiffuse(0.3f, 0.5f, 1);
+}
+'''
+
+["LightNode::setSpecular"]
+category = "scene_graph"
+description.en = "Sets the specular color, with the same Color and RGBA overloads as Light."
+description.ja = "Light と同じ Color または RGBA の形式で鏡面反射の色を設定します。"
+description.ko = "Light와 같은 Color 또는 RGBA 형식으로 정반사 색을 설정합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setSpecular(1, 1, 1);
+}
+'''
+
+["LightNode::setIntensity"]
+category = "scene_graph"
+description.en = "Sets light intensity. Parent scale changes the pose, while intensity and attenuation keep their configured values."
+description.ja = "光の強度を設定します。親のスケールは姿勢に反映し、強度と減衰の設定値は保ちます。"
+description.ko = "광도를 설정합니다. 부모 배율은 자세에 반영되며 광도와 감쇠 설정값은 유지합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setIntensity(2);
+}
+'''
+
+["LightNode::setAttenuation"]
+category = "scene_graph"
+description.en = "Sets constant, linear and quadratic distance attenuation, as on Light."
+description.ja = "Light と同じ定数、一次、二次の距離減衰を設定します。"
+description.ko = "Light와 같은 상수, 선형, 이차 거리 감쇠를 설정합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setAttenuation(1, 0, 0.001f);
+}
+'''
+
+["LightNode::enable"]
+category = "scene_graph"
+description.en = "Enables emission. The light remains in its registration slot when disabled."
+description.ja = "照射を有効にします。無効の間も登録枠を使います。"
+description.ko = "조명을 켭니다. 꺼진 동안에도 등록 슬롯을 사용합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->enable();
+}
+'''
+
+["LightNode::disable"]
+category = "scene_graph"
+description.en = "Disables emission. Use setActive(false) to exclude the light and its subtree from collection and free its slot."
+description.ja = "照射を無効にします。登録枠も空ける場合は setActive(false) で光源とその子を収集から除外します。"
+description.ko = "조명을 끕니다. 슬롯도 비우려면 setActive(false)로 광원과 하위 트리를 수집에서 제외합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->disable();
+    light->setActive(false);
+}
+'''
+
+["LightNode::setProjectionTexture"]
+category = "scene_graph"
+description.en = "Attaches a borrowed projector texture, as on Light. Keep the texture alive; nullptr detaches it."
+description.ja = "Light と同じ借用テクスチャをプロジェクターに設定します。テクスチャの寿命を保ちます。nullptr で解除します。"
+description.ko = "Light와 같은 빌린 프로젝터 텍스처를 설정합니다. 텍스처 수명을 유지합니다. nullptr로 해제합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setProjectionTexture(nullptr);
+}
+'''
+
+["LightNode::setLensShift"]
+category = "scene_graph"
+description.en = "Sets projector lens shift, as on Light."
+description.ja = "Light と同じプロジェクターのレンズシフトを設定します。"
+description.ko = "Light와 같은 프로젝터 렌즈 시프트를 설정합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setLensShift(0.1f, 0);
+}
+'''
+
+["LightNode::setProjectorAspect"]
+category = "scene_graph"
+description.en = "Sets projector width/height aspect ratio, as on Light. Node rotation also supplies projector roll."
+description.ja = "Light と同じプロジェクターの幅と高さの比を設定します。Node の回転はプロジェクターのロールにも反映します。"
+description.ko = "Light와 같은 프로젝터 가로세로 비율을 설정합니다. Node 회전은 프로젝터 롤에도 반영합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setProjectorAspect(16.0f / 9);
+}
+'''
+
+["LightNode::setIesProfile"]
+category = "scene_graph"
+description.en = "Attaches a borrowed IES profile, as on Light. Keep the profile alive; nullptr detaches it."
+description.ja = "Light と同じ借用 IES プロファイルを設定します。プロファイルの寿命を保ちます。nullptr で解除します。"
+description.ko = "Light와 같은 빌린 IES 프로필을 설정합니다. 프로필 수명을 유지합니다. nullptr로 해제합니다."
+snippet = '''
+void tcApp::setup() {
+    auto light = make_shared<LightNode>();
+    light->setIesProfile(nullptr);
+}
+'''

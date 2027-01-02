@@ -152,8 +152,11 @@ public:
     // Used by PbrPipeline to fill the projectorViewProj uniform.
     Mat4 computeProjectorViewProj(float nearClip = 0.1f, float farClip = 10000.0f) const {
         // View matrix: look along spot direction from position
-        Vec3 up(0.0f, 1.0f, 0.0f);
-        if (std::abs(direction_.y) > 0.99f) up = Vec3(0.0f, 0.0f, 1.0f);
+        Vec3 up = projectorUp_;
+        if (nodeProjectorUp_) {
+            if (direction_.cross(up).lengthSquared() < 1e-6f)
+                up = std::abs(direction_.y) > 0.99f ? Vec3(0, 0, 1) : Vec3(0, 1, 0);
+        } else if (std::abs(direction_.y) > 0.99f) up = Vec3(0.0f, 0.0f, 1.0f);
         Vec3 target = Vec3(position_.x + direction_.x,
                            position_.y + direction_.y,
                            position_.z + direction_.z);
@@ -369,6 +372,9 @@ public:
     }
 
 private:
+    friend class LightNode;
+    Vec3 projectorUp_{0, 1, 0};
+    bool nodeProjectorUp_ = false;
     // Lighting calculation using Phong model (PBR params → Phong conversion)
     Color calculatePhong(const Vec3& normal, const Vec3& lightDir,
                          const Vec3& viewDir, const Material& material,

@@ -4502,6 +4502,25 @@ void Light::setSpecular(const Color & c) [+1]  // Sets the specular light color.
 void Light::setSpot(const Vec3 & position, const Vec3 & direction, float innerHalfAngle = 0.0, float outerHalfAngle = 0.785399973) [+1]  // Configures the light as a spot light.
 ```
 
+### LightNode — A light owned by the nearest parent Scene3D. Node position and rotation supply its pose; parents also transform it. With no rotation it shines along −Z; setDirectional() aims it. Adding it as a child registers it automatically. A LightNode casts no shadow yet; the manual shadow API with a plain Light is unchanged.
+
+```cpp
+LightNode & LightNode::disable()  // Disables emission. Use setActive(false) to exclude the light and its subtree from collection and free its slot.
+LightNode & LightNode::enable()  // Enables emission. The light remains in its registration slot when disabled.
+LightNode & LightNode::setAmbient(const Color & color) [+1]  // Sets the ambient color, with the same Color and RGBA overloads as Light.
+LightNode & LightNode::setAttenuation(float constant, float linear, float quadratic)  // Sets constant, linear and quadratic distance attenuation, as on Light.
+LightNode & LightNode::setDiffuse(const Color & color) [+1]  // Sets the diffuse color, with the same Color and RGBA overloads as Light.
+LightNode & LightNode::setDirectional() [+2]  // Selects Directional. The direction overloads rotate the Node so −Z follows the direction with +Y up and a fallback axis at vertical directions. The no-argument form preserves the pose.
+LightNode & LightNode::setIesProfile(const IesProfile * profile)  // Attaches a borrowed IES profile, as on Light. Keep the profile alive; nullptr detaches it.
+LightNode & LightNode::setIntensity(float intensity)  // Sets light intensity. Parent scale changes the pose, while intensity and attenuation keep their configured values.
+LightNode & LightNode::setLensShift(float sx, float sy)  // Sets projector lens shift, as on Light.
+LightNode & LightNode::setPoint() [+2]  // Selects Point. Position overloads call Node::setPos() in parent coordinates; the no-argument form preserves the pose.
+LightNode & LightNode::setProjectionTexture(const Texture * texture)  // Attaches a borrowed projector texture, as on Light. Keep the texture alive; nullptr detaches it.
+LightNode & LightNode::setProjectorAspect(float aspect)  // Sets projector width/height aspect ratio, as on Light. Node rotation also supplies projector roll.
+LightNode & LightNode::setSpecular(const Color & color) [+1]  // Sets the specular color, with the same Color and RGBA overloads as Light.
+LightNode & LightNode::setSpot(float innerHalfAngle = 0.0, float outerHalfAngle = 0.785399973) [+2]  // Selects Spot. Position and direction overloads set the Node pose. setSpot(innerHalfAngle, outerHalfAngle) changes only the type and cone; both half-angles are radians and default to 0 and 0.7854.
+```
+
 ### LineFit — Least-squares line coefficients returned by fitLine, stored as doubles.
 
 ```cpp
@@ -5260,7 +5279,7 @@ bool SaveResult::ok() const  // Returns whether the operation succeeded.
 SaveResult SaveResult::success()  // Creates a successful operation result.
 ```
 
-### Scene3D — A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1.
+### Scene3D — A Node holding an independent 3D world. Its transform does not move the world. Each explicitly registered camera draws the children in tree order, once per camera in registration order. Nested scenes repeat for each outer camera. Without a registered camera it skips children and warns once until registration changes; register a camera with addCamera(). Unregistered CameraNodes do not activate a pass. Picking uses only screen views; TextureNode-to-world picking has no API in v1. LightNodes in active, visible subtrees are collected once before the cameras, stopping at nested scenes. Entering lights come first; nested scenes inherit them. Each camera uses the same snapshot and restores its entering light list.
 
 ```cpp
 void Scene3D::addCamera(std::shared_ptr<CameraNode> camera)  // Registers and retains a camera at the end of the pass order. Null and duplicate registrations are ignored. Parenting is separate: use addChild() to place its pose in the world. Changes during drawing apply to the next traversal.

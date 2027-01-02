@@ -58,6 +58,13 @@ inline constexpr int maxShadowLights = 4;
 static_assert(std::extent_v<decltype(ShadowStorage::colorAttachments)> == maxShadowLights,
     "shadow storage must match the shader's slot count");
 
+// A light list saved by a Scene3D camera pass; chained so Light destruction can scrub it.
+struct SavedLightList {
+    Light* lights[maxLights]{};
+    size_t count = 0;
+    SavedLightList* previous = nullptr;
+};
+
 // ---------------------------------------------------------------------------
 // Per-window shadow state, including lazy host-owned GPU generations. A nested
 // foreign tick can park the pass without changing this owner's slots or maps.
@@ -252,6 +259,7 @@ struct WindowContext {
     // a Light registered with addLight() must outlive its registration (prefer
     // stable storage — members, not vector<Light> elements). See tcLight.h.
     std::vector<Light*> activeLights;
+    SavedLightList* savedLightLists = nullptr;
     Material* currentMaterial = nullptr;
     float pbrExposure = 1.0f;              // global exposure scalar (pre-ACES tonemap)
     Environment* currentEnvironment = nullptr;
