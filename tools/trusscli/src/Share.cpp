@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -82,7 +83,31 @@ bool sharedMemory(string source) {
     }
     return false;
 }
-void previewBundle(const fs::path& data, const string& name) {
+// Match Git's C-quoted output with core.quotePath=false, including control bytes.
+string gitQuotedPath(const string& path) {
+    string escaped;
+    bool quoted = false;
+    const string controls = "\a\b\t\n\v\f\r";
+    for (unsigned char c : path) {
+        if (c == '\\' || c == '"') {
+            quoted = true;
+            escaped += '\\';
+            escaped += c;
+        } else if (c < 32 || c == 127) {
+            quoted = true;
+            escaped += '\\';
+            const auto control = controls.find(c);
+            if (control != string::npos) escaped += "abtnvfr"[control];
+            else {
+                escaped += char('0' + (c >> 6));
+                escaped += char('0' + ((c >> 3) & 7));
+                escaped += char('0' + (c & 7));
+            }
+        } else escaped += c;
+    }
+    return quoted ? "\"" + escaped + "\"" : path;
+}
+void previewBundle(const fs::path& data, const string& name, const Services& services) {
     if (!fs::is_directory(data)) return;
     cout << "Bundled into " << name << ".data (from bin/data):\n";
     if (fs::is_symlink(data)) cout << "  data -> " << fs::read_symlink(data).generic_string() << "\n";
@@ -92,6 +117,21 @@ void previewBundle(const fs::path& data, const string& name) {
         if (entry.is_regular_file() || entry.is_symlink()) files.push_back(entry.path());
     }
     sort(files.begin(), files.end());
+    set<string> ignored;
+    bool ignoreFailed = false;
+    if (!files.empty()) {
+        vector<string> args{"git", "-C", data.parent_path().parent_path().string(), "-c", "core.quotePath=false", "check-ignore", "--"};
+        for (const auto& file : files) args.push_back("bin/data/" + file.lexically_relative(data).generic_string());
+        const auto result = services.command(args);
+        // check-ignore exits 1 when none match. Git C-quotes unusual asset names.
+        ignoreFailed = result.code != 0 && result.code != 1;
+        if (!ignoreFailed) {
+            istringstream paths(result.output);
+            string path;
+            while (getline(paths, path)) ignored.insert(path);
+        }
+    }
+    size_t ignoredCount = 0;
     for (const auto& file : files) {
         cout << "  " << file.lexically_relative(data).generic_string();
         if (fs::is_regular_file(file)) cout << "  " << fs::file_size(file) << " bytes";
@@ -99,8 +139,18 @@ void previewBundle(const fs::path& data, const string& name) {
             cout << " -> " << fs::read_symlink(file).generic_string();
             if (fs::is_directory(file)) cout << " (directory; not preloaded)";
         }
+        if (ignored.count(gitQuotedPath("bin/data/" + file.lexically_relative(data).generic_string()))) {
+            cout << " [git-ignored]";
+            if (!fs::is_directory(file)) ++ignoredCount;
+        }
         cout << '\n';
     }
+    if (ignoreFailed) cout << "Git ignore check failed; bundled files are shown without tags; share continues.\n";
+    else if (ignoredCount) cout << ignoredCount << " git-ignored " << (ignoredCount == 1 ? "file" : "files")
+                                << " will be published in " << name << ".data.\n";
+}
+bool below(const string& file, const string& directory) {
+    return directory.empty() || file.compare(0, directory.size() + 1, directory + "/") == 0;
 }
 }
 
@@ -120,6 +170,23 @@ int run(const fs::path& project, const string& name, const string& version,
     const auto workingTree = gitProject({"rev-parse", "--is-inside-work-tree"});
     if (workingTree.code != 0 || trim(workingTree.output) != "true")
         throw runtime_error("share requires a git repo working tree");
+    const auto root = gitProject({"rev-parse", "--show-toplevel"});
+    if (root.code != 0) throw runtime_error("cannot find the repository root");
+    const fs::path relative = fs::canonical(project).lexically_relative(fs::canonical(trim(root.output)));
+    string directory;
+    if (relative != ".") {
+        // RFC 3986 unreserved ASCII only; no encoding or URL normalization.
+        const regex segment("[A-Za-z0-9_.~-]+");
+        for (const auto& part : relative) {
+            const string value = part.generic_string();
+            string lower = value;
+            transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return tolower(c); });
+            if (!regex_match(value, segment) || value.find_first_not_of('.') == string::npos || lower == ".git")
+                throw runtime_error("project path segments must use only ASCII letters, digits, '-', '_', '.', '~'; dot-only and .git segments are refused: " + value);
+        }
+        directory = relative.generic_string();
+    }
+    const auto sitePath = [&](const string& file) { return directory.empty() ? file : directory + "/" + file; };
     auto remote = gitProject({"remote", "get-url", "origin"});
     if (remote.code != 0) throw runtime_error("share requires a GitHub origin remote");
     const string origin = trim(remote.output);
@@ -136,7 +203,7 @@ int run(const fs::path& project, const string& name, const string& version,
                                           "cannot read GitHub repo visibility"));
     if (visibility.value("visibility", "") != "PUBLIC") throw runtime_error("public repo required");
     const string endpoint = "repos/" + slug + "/pages";
-    const string url = "https://" + owner + ".github.io/" + repo + "/";
+    const string url = "https://" + owner + ".github.io/" + repo + "/" + (directory.empty() ? "" : directory + "/");
     Scratch scratch;
     const fs::path stage = scratch.path / "site";
     fs::create_directory(stage);
@@ -151,23 +218,47 @@ int run(const fs::path& project, const string& name, const string& version,
         if (value.code == 0) git({"config", key, trim(value.output)});
     }
     string inspected;
+    vector<string> previousFiles;
+    set<string> owned;
     auto loadOwnedBranch = [&]() {
         const auto refs = command({"git", "ls-remote", "--heads", transport, "refs/heads/gh-pages"});
         if (refs.code != 0) throw runtime_error("cannot inspect remote gh-pages");
-        inspected.clear();
         if (trim(refs.output).empty()) return false;
         git({"fetch", "-q", "--depth=1", transport, "refs/heads/gh-pages"});
         inspected = git({"rev-parse", "FETCH_HEAD"});
-        auto marker = command({"git", "-C", stage.string(), "cat-file", "-t", "FETCH_HEAD:.trussc-share"});
-        if (marker.code != 0 || trim(marker.output) != "blob" ||
-            git({"show", "FETCH_HEAD:.trussc-share"}) != "generator: trusscli share")
+        istringstream tree(git({"ls-tree", "-rz", "FETCH_HEAD"}));
+        string entry;
+        while (getline(tree, entry, '\0')) {
+            const auto tab = entry.find('\t');
+            if (tab == string::npos) throw runtime_error("cannot read gh-pages tree");
+            const string file = entry.substr(tab + 1);
+            previousFiles.push_back(file);
+            if (fs::path(file).filename() == ".trussc-share" && entry.substr(0, 6) == "100644" &&
+                git({"show", "FETCH_HEAD:" + file}) == "generator: trusscli share")
+                owned.insert(fs::path(file).parent_path().generic_string());
+        }
+        if (owned.empty())
             throw runtime_error("gh-pages looks hand-made: .trussc-share is missing or unrecognized; nothing pushed");
+        // A marker owns only its directory's files, excluding independently marked descendants.
+        for (const auto& file : previousFiles) {
+            if (file == directory || below(directory, file))
+                throw runtime_error("gh-pages target path is occupied by a file: " + file + "; nothing pushed");
+            if (!below(file, directory) || owned.count(directory) || file == ".nojekyll") continue;
+            bool childOwned = false;
+            for (const auto& child : owned)
+                if (child != directory && below(child, directory) && below(file, child)) childOwned = true;
+            if (!childOwned)
+                throw runtime_error("gh-pages target directory looks hand-made: .trussc-share is missing or unrecognized at " +
+                    (directory.empty() ? string("/") : directory) + "; nothing pushed");
+        }
+        // Only load the index. Never materialize remote symlinks in the staging filesystem.
+        git({"read-tree", "FETCH_HEAD"});
         return true;
     };
     vector<string> manifest;
     auto stageManifest = [&]() {
         vector<string> args{"add", "--force", "--"};
-        args.insert(args.end(), manifest.begin(), manifest.end());
+        for (const auto& file : manifest) args.push_back(":(literal)" + file);
         git(std::move(args));
     };
     auto publish = [&]() {
@@ -180,17 +271,49 @@ int run(const fs::path& project, const string& name, const string& version,
         if (pushed.code != 0) throw runtime_error("gh-pages changed on GitHub during share; run `trusscli share --github-pages` again (or check git credentials)");
         inspected = commit;
     };
+    auto updateTopic = [&]() {
+        istringstream entries(git({"ls-files", "-z"}));
+        string file;
+        bool listed = false;
+        while (getline(entries, file, '\0')) {
+            if (fs::path(file).filename() == "trussc-share.json" &&
+                owned.count(fs::path(file).parent_path().generic_string())) listed = true;
+        }
+        required({"gh", "repo", "edit", slug, listed ? "--add-topic" : "--remove-topic", "trussc-share"},
+                 "cannot update listing topic");
+    };
+    const bool exists = loadOwnedBranch();
     if (unshare) {
-        if (!loadOwnedBranch()) throw runtime_error("no owned gh-pages branch to unshare");
-        git({"checkout", "-q", "FETCH_HEAD", "--", "."});
-        git({"rm", "--force", "--ignore-unmatch", "--", "trussc-share.json"});
+        if (!exists || !owned.count(directory)) throw runtime_error("no owned gh-pages directory to unshare");
+        git({"update-index", "--force-remove", "--", sitePath("trussc-share.json")});
         publish();
-        required({"gh", "repo", "edit", slug, "--remove-topic", "trussc-share"}, "cannot remove listing topic");
-        cout << "Listing removed. Pages and gh-pages remain.\n"
-             << "To delete Pages manually: gh api -X DELETE " << endpoint << "\n"
-             << "To delete the branch manually: git push origin --delete gh-pages\n";
+        updateTopic();
+        cout << "Listing removed. Pages and gh-pages remain.\nPages: " << url << "\n"
+             << "To delete Pages manually (all projects): gh api -X DELETE " << endpoint << "\n"
+             << "To delete the branch manually (all projects): git push origin --delete gh-pages\n";
         return 0;
     }
+    vector<string> retained;
+    vector<string> remove{"update-index", "--force-remove", "--"};
+    for (const auto& file : previousFiles) {
+        bool keep = !below(file, directory);
+        for (const auto& child : owned)
+            if (child != directory && below(child, directory) && below(file, child)) keep = true;
+        if (keep) retained.push_back(file);
+        else remove.push_back(file);
+    }
+    if (remove.size() > 3) git(std::move(remove));
+    auto checkDestination = [&](const string& file) {
+        for (const auto& kept : retained)
+            if (kept == file || below(kept, file) || below(file, kept))
+                throw runtime_error("published file conflicts with another gh-pages directory: " + file + "; nothing pushed");
+    };
+    auto copyProduct = [&](const fs::path& source, const string& file) {
+        const string target = sitePath(file);
+        checkDestination(target);
+        copyFile(source, stage / target);
+        manifest.push_back(target);
+    };
     fs::path web = project / "bin";
     if (const char* fixture = internalEnv("TRUSSC_INTERNAL_SHARE_WEB_DIR")) web = fs::absolute(fixture);
     else if (services.buildWeb() != 0) throw runtime_error("web build failed");
@@ -203,12 +326,14 @@ int run(const fs::path& project, const string& name, const string& version,
         if ((ext == ".js" || ext == ".html") && sharedMemory(read(web / file)))
             throw runtime_error("web build needs COOP/COEP headers (pthreads/SharedArrayBuffer); GitHub Pages cannot set them");
         const string published = ext == ".html" ? "index.html" : file;
-        copyFile(web / file, stage / published);
-        manifest.push_back(published);
+        copyProduct(web / file, published);
     }
     write(stage / ".nojekyll", "");
-    write(stage / ".trussc-share", "generator: trusscli share\n");
-    manifest.insert(manifest.end(), {".nojekyll", ".trussc-share"});
+    checkDestination(sitePath(".trussc-share"));
+    checkDestination(sitePath("trussc-share.json"));
+    write(stage / sitePath(".trussc-share"), "generator: trusscli share\n");
+    manifest.insert(manifest.end(), {".nojekyll", sitePath(".trussc-share")});
+    owned.insert(directory);
     string screenshot;
     fs::path candidate;
     bool approvedCapture = false;
@@ -236,8 +361,7 @@ int run(const fs::path& project, const string& name, const string& version,
         if (answer == "y" || answer == "yes") {
             approvedCapture = captured;
             screenshot = captured ? "screenshot.png" : candidate.filename().string();
-            copyFile(candidate, stage / screenshot);
-            manifest.push_back(screenshot);
+            copyProduct(candidate, screenshot);
         }
         if (screenshot.empty()) {
             cout << "A screenshot is required; publication canceled.\n";
@@ -246,23 +370,20 @@ int run(const fs::path& project, const string& name, const string& version,
         break;
     }
     stageManifest();
-    // Read the index: this is exactly the tree publish() commits.
-    istringstream entries(git({"ls-files", "-z"}));
+    // Preview the new files from the index; other projects retain their existing blobs.
     uintmax_t total = 0;
-    string file;
-    while (getline(entries, file, '\0')) {
+    for (const auto& file : manifest) {
         const auto size = stoull(git({"cat-file", "-s", ":" + file}));
         cout << file << "  " << size << " bytes\n";
         total += size;
     }
     cout << "Total: " << total << " bytes\n";
-    if (fs::is_regular_file(stage / (name + ".data"))) previewBundle(project / "bin" / "data", name);
+    if (fs::is_regular_file(stage / sitePath(name + ".data"))) previewBundle(project / "bin" / "data", name, services);
     if (!yes("Publish these files to GitHub Pages at " + url + " ? [y/N]")) {
         cout << "Publish canceled; nothing pushed.\n";
         return 0;
     }
     if (approvedCapture) copyFile(candidate, project / "screenshot.png");
-    loadOwnedBranch();
     publish();
     auto pages = command({"gh", "api", endpoint});
     bool checkSource = true;
@@ -299,14 +420,12 @@ int run(const fs::path& project, const string& name, const string& version,
                     {"description", details.value("description", json()).is_string() ? details["description"] : json("")},
                     {"author", owner}, {"trussc_version", version}};
         if (!screenshot.empty()) marker["screenshot"] = screenshot;
-        write(stage / "trussc-share.json", marker.dump(2) + "\n");
-        git({"add", "--force", "--", "trussc-share.json"});
+        checkDestination(sitePath("trussc-share.json"));
+        write(stage / sitePath("trussc-share.json"), marker.dump(2) + "\n");
+        git({"add", "--force", "--", ":(literal)" + sitePath("trussc-share.json")});
         publish();
-        required({"gh", "repo", "edit", slug, "--add-topic", "trussc-share"}, "cannot add listing topic");
-    } else {
-        // A repeat share with 'no' also withdraws any previous listing.
-        required({"gh", "repo", "edit", slug, "--remove-topic", "trussc-share"}, "cannot remove old listing topic");
     }
+    updateTopic();
     return 0;
 } catch (const exception& error) {
     cerr << "Error: " << error.what() << "\n";

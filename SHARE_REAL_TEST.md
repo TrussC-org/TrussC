@@ -45,7 +45,8 @@ Expect `visibility: PUBLIC`, an ordinary GitHub origin, and only the initial dev
 Use a normal desktop session. For an owner-run Linux headless check, use an explicitly chosen unused high display number:
 
 ```sh
-Xvfb :92153 -screen 0 1280x720x24 -nolisten tcp > xvfb.log 2>&1 &
+mkdir -p .build
+Xvfb :92153 -screen 0 1280x720x24 -nolisten tcp > .build/xvfb.log 2>&1 &
 XVFB_PID=$!
 export DISPLAY=:92153
 ```
@@ -56,7 +57,7 @@ No framework API grants camera/microphone permissions. If a permission dialog pr
 "$TC_SHARE" share --github-pages
 ```
 
-First do a dry publishing rehearsal: if asked `Download now? [Y/n]`, decide only whether to install the displayed SDK/cache item. That prompt occurs before the build and grants no upload permission. Inspect the screenshot in the OS viewer; choose `retake` if needed, then `y`. Check the displayed staged file names, sizes, total, and any `Bundled into ...data` asset list. The site must include `screenshot.png` or `screenshot.jpg`, `.trussc-share`, `.nojekyll`, `index.html`, JS, WASM, and optional data, without native binaries/source/private files. Answer `n` at `Publish these files ... ? [y/N]`. Expect `Publish canceled; nothing pushed.` and no gh-pages branch. A newly captured screenshot stays in scratch until publication is confirmed; canceling leaves no screenshot in the project. A screenshot supplied by the user remains in place. With piped answers/CI, share prints the screenshot path without opening a viewer.
+First do a dry publishing rehearsal: if asked `Download now? [Y/n]`, decide only whether to install the displayed SDK/cache item. That prompt occurs before the build and grants no upload permission. Inspect the screenshot in the OS viewer; choose `retake` if needed, then `y`. Check the displayed staged file names, sizes, total, and any `Bundled into ...data` asset list. For this root-project trial the site must include `screenshot.png` or `screenshot.jpg`, `.trussc-share`, `.nojekyll`, `index.html`, JS, WASM, and optional data, without native binaries/source. The data bundle includes ignored on-disk assets too: check their `[git-ignored]` tags and count before approving. Answer `n` at `Publish these files ... ? [y/N]`. Expect `Publish canceled; nothing pushed.` and no gh-pages branch. A newly captured screenshot stays in scratch until publication is confirmed; canceling leaves no screenshot in the project. A screenshot supplied by the user remains in place. With piped answers/CI, share prints the screenshot path without opening a viewer.
 
 ```sh
 git ls-remote --heads origin
@@ -94,6 +95,99 @@ git ls-remote --heads origin
 
 Expect `Listing removed. Pages and gh-pages remain.` The JSON listing and topic disappear; all other site bytes, screenshot, Pages settings, and development branches remain. The page must still load after redeployment. Record what the real GitHub/browser/viewer experience reveals beyond fixtures in the issue and `BRANCH_NOTES.md`.
 
+## Follow-up 3: two examples in one repository (owner-run only)
+
+Use this separate disposable repository for the sub-directory review, after setting `TC_ROOT`, `TC_SHARE`, `TRIAL_PARENT`, and `OWNER` as above. These commands are a real online trial for the reviewer; the worker did not run them. Use the authenticated owner's desktop and prepared SDK/dependency cache. On the Linux worker host, wrap commands that build/configure with the build guard as shown. On another machine use its normal approved build wrapper in place of `TC_BUILD_GUARD`.
+
+```sh
+TC_BUILD_GUARD="/home/toru/TrussC-dev/trussc-ai-tools/tcbuild.sh"
+REPO="trussc-share-2153-two-examples"
+SLUG="$OWNER/$REPO"
+TRIAL="$TRIAL_PARENT/$REPO"
+mkdir -p "$TRIAL"
+cd "$TRIAL"
+git init
+git config user.name "YOUR NAME"
+git config user.email "YOUR VERIFIED OR NOREPLY EMAIL"
+mkdir -p examples .build/review
+"$TC_BUILD_GUARD" "$TC_SHARE" cp "$TC_ROOT/examples/graphics/graphicsExample" examples/graphicsExample --tc-root "$TC_ROOT" --web
+"$TC_BUILD_GUARD" "$TC_SHARE" cp "$TC_ROOT/examples/graphics/curvesExample" examples/curvesExample --tc-root "$TC_ROOT" --web
+printf '.build/\n' >> .gitignore
+mkdir -p examples/graphicsExample/bin/data
+printf 'Harmless ignored review asset\n' > examples/graphicsExample/bin/data/review-note.txt
+printf 'examples/graphicsExample/bin/data/review-note.txt\n' >> .git/info/exclude
+git add .
+git commit -m "Add two disposable share examples"
+gh repo create "$SLUG" --public --source=. --remote=origin --push
+git rev-parse HEAD > .build/review/development-before.txt
+```
+
+Do not create a Git repository inside either example. `git -C examples/graphicsExample rev-parse --show-toplevel` and the same command for `curvesExample` must both print `$TRIAL`. Inspect `git status --ignored --short examples/graphicsExample/bin/data` locally. The harmless review asset should be ignored; it will still be bundled. Other global ignore rules may also match, so compare the preview count to the actual tagged entries rather than assuming the count is one.
+
+```sh
+"$TC_BUILD_GUARD" "$TC_SHARE" share --github-pages -p examples/graphicsExample
+```
+
+First accept the screenshot but decline publication. Confirm that the list uses `examples/graphicsExample/` for the app/screenshot/marker, `.nojekyll` is at the branch root, the bundle preview tags `review-note.txt` as `[git-ignored]`, and the ignored-file count precedes `[y/N]`. Expect no remote `gh-pages` branch after this rehearsal. Rerun and answer Yes to screenshot, publication, and listing, then inspect:
+
+```sh
+"$TC_BUILD_GUARD" "$TC_SHARE" share --github-pages -p examples/graphicsExample
+git fetch origin gh-pages
+git ls-tree -r --name-only origin/gh-pages
+git show origin/gh-pages:examples/graphicsExample/.trussc-share
+git show origin/gh-pages:examples/graphicsExample/trussc-share.json
+git rev-parse origin/gh-pages:examples/graphicsExample > .build/review/graphics-before.txt
+"$TC_BUILD_GUARD" "$TC_SHARE" share --github-pages -p examples/curvesExample
+git fetch origin gh-pages
+test "$(git rev-parse origin/gh-pages:examples/graphicsExample)" = "$(cat .build/review/graphics-before.txt)"
+git rev-parse origin/gh-pages:examples/curvesExample > .build/review/curves-before.txt
+git ls-tree -r --name-only origin/gh-pages
+git show origin/gh-pages:examples/curvesExample/.trussc-share
+git show origin/gh-pages:examples/curvesExample/trussc-share.json
+git rev-list --count origin/gh-pages
+git cat-file -p origin/gh-pages
+gh api "repos/$SLUG/pages" -q .status
+gh repo view "$SLUG" --json repositoryTopics
+```
+
+For the second share, answer Yes to screenshot, publication, and listing too. Expect both directories, both listings and screenshots, a single root `.nojekyll`, and one parentless commit. There must be no root `index.html`, `.trussc-share`, or `trussc-share.json`. Wait for Pages to build and open these URLs (replace the owner/repo variables in the browser):
+
+```sh
+printf '%s\n' "https://$OWNER.github.io/$REPO/examples/graphicsExample/" "https://$OWNER.github.io/$REPO/examples/curvesExample/"
+```
+
+Both apps must render and load their JS/WASM/data and screenshot paths. No root landing page is generated; the root URL has no published app. A root-only gallery crawler will miss these listings: a crawler needs recursive marker/JSON discovery as described in `BRANCH_NOTES.md`.
+
+Republish the first example with listing No (screenshot and publication Yes). The second example's entire tree, including listing and screenshot bytes/modes, must remain identical:
+
+```sh
+"$TC_BUILD_GUARD" "$TC_SHARE" share --github-pages -p examples/graphicsExample
+git fetch origin gh-pages
+test "$(git rev-parse origin/gh-pages:examples/curvesExample)" = "$(cat .build/review/curves-before.txt)"
+git ls-tree -r --name-only origin/gh-pages
+gh repo view "$SLUG" --json repositoryTopics
+```
+
+Only `examples/graphicsExample/trussc-share.json` disappears; the topic remains for the second listing. List the first again, then unshare only the second:
+
+```sh
+"$TC_BUILD_GUARD" "$TC_SHARE" share --github-pages -p examples/graphicsExample
+git fetch origin gh-pages
+git rev-parse origin/gh-pages:examples/graphicsExample > .build/review/graphics-listed.txt
+"$TC_SHARE" share --github-pages --unshare -p examples/curvesExample
+git fetch origin gh-pages
+test "$(git rev-parse origin/gh-pages:examples/graphicsExample)" = "$(cat .build/review/graphics-listed.txt)"
+git ls-tree -r --name-only origin/gh-pages
+gh repo view "$SLUG" --json repositoryTopics
+"$TC_SHARE" share --github-pages --unshare -p examples/graphicsExample
+git fetch origin gh-pages
+git ls-tree -r --name-only origin/gh-pages
+gh repo view "$SLUG" --json repositoryTopics
+test "$(git rev-parse HEAD)" = "$(cat .build/review/development-before.txt)"
+```
+
+Answer Yes to all three prompts when listing the first again. The first unshare retains the topic; the last removes it. Both app directories, screenshots, markers, and their final URLs remain. Unshare prints the selected project's full URL. The development branch stays unchanged. Record actual Pages/browser/gallery behavior and preserve `.build/review` evidence before using the cleanup commands below, which remove Pages and `gh-pages` for **both** examples.
+
 ## Undo the disposable trial
 
 Unshare deliberately does not delete the site. After collecting evidence, the owner can remove it explicitly:
@@ -124,6 +218,8 @@ Here `PROJECT`, `STAGE`, `ORIGIN`, `SLUG`, `COMMIT`, and `INSPECTED` are values 
 | Invocation | Effect |
 | --- | --- |
 | `git -C PROJECT rev-parse --is-inside-work-tree` | Local validation only. |
+| `git -C PROJECT rev-parse --show-toplevel` | Local repository-relative publishing path lookup. |
+| `git -C PROJECT -c core.quotePath=false check-ignore -- bin/data/FILES...` | One local batched ignore check for bundled assets; failure prints a notice and continues. |
 | `git -C PROJECT remote get-url origin` | Local GitHub URL validation only. |
 | `git -C PROJECT config --get user.name` / `user.email` | Local staging identity lookup only. |
 | `gh auth status` | Checks login; gh may contact GitHub to validate it. |
@@ -131,16 +227,16 @@ Here `PROJECT`, `STAGE`, `ORIGIN`, `SLUG`, `COMMIT`, and `INSPECTED` are values 
 | `git -C STAGE init -q`, `config ...` | Local staging setup. |
 | `git ls-remote --heads ORIGIN refs/heads/gh-pages` | Reads exactly the publishing branch. |
 | `git -C STAGE fetch -q --depth=1 ORIGIN refs/heads/gh-pages` | Fetches the publishing branch to inspect its marker and commit. |
-| `git -C STAGE rev-parse FETCH_HEAD`, `cat-file -t FETCH_HEAD:.trussc-share`, `show FETCH_HEAD:.trussc-share` | Local ownership checks. |
-| `git -C STAGE add --force -- FILES...`, `ls-files -z`, `cat-file -s :FILE` | Local exact upload preview. |
+| `git -C STAGE rev-parse FETCH_HEAD`, `ls-tree -rz FETCH_HEAD`, `show FETCH_HEAD:DIR/.trussc-share`, `read-tree FETCH_HEAD` | Local per-directory ownership checks and preservation of the existing index tree; no remote symlinks are checked out. |
+| `git -C STAGE update-index --force-remove -- FILES...`, `add --force -- :(literal)FILES...`, `ls-files -z`, `cat-file -s :FILE` | Local replacement of selected files, exact new-file preview, and retained-listing discovery. Other project index entries remain. |
 | `git -C STAGE write-tree`, `commit-tree TREE -m "Publish with trusscli share"`, `update-ref HEAD COMMIT` | Local parentless commit, including listing/unshare passes. |
 | `git -C STAGE push --force-with-lease=refs/heads/gh-pages:INSPECTED ORIGIN HEAD:refs/heads/gh-pages` | The only remote Git write. Initial absence uses an empty lease. Listing repeats the same command with the just-published commit as lease. A concurrent update refuses the push. |
 | `gh api repos/SLUG/pages` | Reads Pages configuration. |
 | `gh api -X POST repos/SLUG/pages -f source[branch]=gh-pages -f source[path]=/` | Creates Pages only after a missing (404) endpoint. On failure, re-reads configuration; accepts gh-pages:/, refuses another source, otherwise reports the gh error. |
 | `gh repo view SLUG --json description` | Reads listing description only after listing Yes. |
-| `gh repo edit SLUG --add-topic trussc-share` | Adds listing topic only after listing Yes. |
-| `gh repo edit SLUG --remove-topic trussc-share` | Removes listing topic after listing No or unshare. |
-| `git -C STAGE checkout -q FETCH_HEAD -- .`, `rm --force --ignore-unmatch -- trussc-share.json` | Local unshare staging; the same leased push publishes it. |
+| `gh repo edit SLUG --add-topic trussc-share` | Keeps/adds the repository topic while any owned directory has a listing. |
+| `gh repo edit SLUG --remove-topic trussc-share` | Removes the repository topic only when no owned directory has a listing. |
+| `git -C STAGE update-index --force-remove -- DIR/trussc-share.json` | Local per-directory unshare staging; the same leased push publishes it. |
 
 `share` never runs `git push` for any other ref or deletes a remote branch. Printed `gh api -X PUT`, `gh api -X DELETE`, and `git push origin --delete gh-pages` commands are advice only, never executed by share. Share contacts no gallery endpoint directly; topic/JSON discovery is external.
 

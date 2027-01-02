@@ -1308,8 +1308,20 @@ The command requires a GitHub `origin` and an authenticated GitHub CLI (`gh auth
 
 Auto-capture builds its MCP development binary in a temporary build directory and removes it after sharing. It links to the project's `bin/data` for runtime assets. The project's normal native build directory, cache, and binary are preserved.
 
-The staged file list and total size appear before the publish confirmation, along with the `bin/data` inputs bundled into the Web data file, including symlink targets. Global Git ignore rules do not remove these approved files. An existing gh-pages branch is replaced only when its root contains `.trussc-share`. Every push requires the remote branch to match the inspected commit; if it changed, rerun `trusscli share --github-pages`. Each publish replaces its history with one commit. A separate confirmation adds `trussc-share.json` and the `trussc-share` topic for the optional gallery at trussc.org/share.
+The staged file list and total size appear before the publish confirmation, along with the `bin/data` inputs bundled into the Web data file, including symlink targets. The Web build bundles on-disk data whether tracked or ignored. One batched `git check-ignore` call applies repository and global rules: ignored entries get `[git-ignored]`, and a line reports how many ignored files will be published. No notice appears when none are ignored. If Git cannot check, one line explains that the list has no tags and share continues. The notice changes no files and asks no extra question.
 
-`trusscli share --github-pages --unshare` removes the gallery metadata and topic while keeping the deployed app and ownership marker. It prints the manual commands for deleting Pages and the branch.
+A project at the repository root publishes to `https://OWNER.github.io/REPO/`. A project below it keeps its repository-relative path, such as `https://OWNER.github.io/REPO/examples/foo/`. Every path segment must contain only ASCII letters, digits, `-`, `_`, `.`, or `~`; dot-only segments and `.git` (case-insensitive) are refused with an error. Paths use forward slashes without URL encoding. No root index is generated for sub-directory projects.
+
+Each published directory contains its own `.trussc-share` with `generator: trusscli share`. Share replaces that directory's files while preserving independently marked descendants and all other directories. An existing target with unmarked content is refused; an empty container holding only marked child projects is allowed. A branch with no recognized share marker is also refused. The original root marker remains valid. `.nojekyll` stays at the branch root. Each push replaces history with one parentless commit containing the combined site tree, and requires the remote branch to match the inspected commit; if it changed, rerun `trusscli share --github-pages`.
+
+A separate confirmation adds `trussc-share.json` beside that project's screenshot and app. For example, two projects in one repository publish independently:
+
+```sh
+trusscli share --github-pages -p examples/first
+trusscli share --github-pages -p examples/second
+trusscli share --github-pages --unshare -p examples/first
+```
+
+`--unshare` removes only the selected directory's gallery JSON while keeping its deployed app, screenshot, ownership marker, and other projects. Re-publishing with listing No also removes only that project's old listing. The repository keeps the `trussc-share` topic while any published directory has a listing. A crawler must inspect `gh-pages` recursively for recognized `.trussc-share` files and sibling `trussc-share.json` files, deriving each app URL from that directory and resolving its screenshot name there; root-only discovery will miss sub-directory listings. Share implements no crawler. The printed manual commands for deleting Pages or the branch affect every project in the repository.
 
 GitHub Pages cannot set COOP/COEP headers, so share refuses Web output that uses pthreads or SharedArrayBuffer. The standard TrussC Web build does not enable pthreads. There is no TrussC API for configuring GitHub Pages response headers.

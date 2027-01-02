@@ -122,6 +122,242 @@ elif args[:1] == ["api"]:
     def assertSingleCommit(self):
         self.assertEqual(self.git("--git-dir=" + str(self.remote), "rev-list", "--count", "gh-pages"), "1")
 
+    def select_project(self, relative):
+        self.project = self.base / "myApp" / relative
+        (self.project / "src").mkdir(parents=True, exist_ok=True)
+        (self.project / "screenshot.png").write_bytes(PNG + relative.encode("utf-8"))
+        name = self.project.name
+        for ext in ("html", "js", "wasm"):
+            (self.web / (name + "." + ext)).write_bytes((relative + ":" + ext).encode("utf-8"))
+
+    def tree(self, directory):
+        return self.git("--git-dir=" + str(self.remote), "rev-parse", "gh-pages:" + directory)
+
+    def test_root_url_and_no_generated_index_for_subdirectory(self):
+        self.assertIn("Pages: https://author.github.io/myApp/\n", self.cli())
+        self.assertIn("index.html", self.files())
+
+    def test_subdirectory_url_and_per_directory_listing(self):
+        self.select_project("example-basic")
+        output = self.cli("y\ny\ny\n")
+        self.assertIn("at https://author.github.io/myApp/example-basic/ ?", output)
+        self.assertIn("Pages: https://author.github.io/myApp/example-basic/\n", output)
+        self.assertEqual(set(self.files()), {".nojekyll", "example-basic/.trussc-share",
+                         "example-basic/index.html", "example-basic/example-basic.js",
+                         "example-basic/example-basic.wasm", "example-basic/screenshot.png",
+                         "example-basic/trussc-share.json"})
+        marker = json.loads(self.show("example-basic/trussc-share.json"))
+        self.assertEqual(marker["screenshot"], "screenshot.png")
+        self.assertSingleCommit()
+        self.assertIn("Pages: https://author.github.io/myApp/example-basic/", self.cli("", "--unshare"))
+        self.assertNotIn("example-basic/trussc-share.json", self.files())
+        self.assertIn("example-basic/index.html", self.files())
+
+    def test_two_projects_republish_and_unshare_preserve_other_tree(self):
+        self.select_project("first")
+        self.cli("y\ny\ny\n")
+        first = self.tree("first")
+        self.select_project("second")
+        self.cli("y\ny\ny\n")
+        second = self.tree("second")
+        self.assertEqual(self.tree("first"), first)
+        self.select_project("first")
+        (self.web / "first.js").write_bytes(b"updated app")
+        # Replacing first with listing No withdraws only first's listing.
+        self.cli()
+        self.assertNotEqual(self.tree("first"), first)
+        self.assertEqual(self.tree("second"), second)
+        self.assertNotIn("first/trussc-share.json", self.files())
+        self.assertEqual(self.calls()[-1][-2:], ["--add-topic", "trussc-share"])
+        self.cli("y\ny\ny\n")
+        first = self.tree("first")
+        self.select_project("second")
+        self.cli("", "--unshare")
+        self.assertEqual(self.tree("first"), first)
+        self.assertEqual(self.calls()[-1][-2:], ["--add-topic", "trussc-share"])
+        self.select_project("first")
+        self.cli("", "--unshare")
+        self.assertEqual(self.calls()[-1][-2:], ["--remove-topic", "trussc-share"])
+        self.assertSingleCommit()
+        self.assertNotIn("index.html", self.files())
+
+    def test_root_and_subdirectory_in_both_orders(self):
+        root = self.project
+        self.cli("y\ny\ny\n")
+        root_files = {f: self.show(f) for f in self.files() if f != "screenshot.png"}
+        root_screenshot = self.tree("screenshot.png")
+        self.select_project("examples/foo")
+        self.cli("y\ny\ny\n")
+        child = self.tree("examples/foo")
+        self.assertEqual({f: self.show(f) for f in root_files}, root_files)
+        self.assertEqual(self.tree("screenshot.png"), root_screenshot)
+        self.project = root
+        self.cli()
+        self.assertEqual(self.tree("examples/foo"), child)
+        self.cli("", "--unshare")
+        self.assertEqual(self.tree("examples/foo"), child)
+        self.assertEqual(self.calls()[-1][-2:], ["--add-topic", "trussc-share"])
+        # New branch: publish a child first, then a root into its container.
+        self.git("--git-dir=" + str(self.remote), "update-ref", "-d", "refs/heads/gh-pages")
+        self.select_project("examples/foo")
+        self.cli("y\ny\ny\n")
+        child = self.tree("examples/foo")
+        self.project = root
+        self.cli("y\ny\ny\n")
+        self.assertEqual(self.tree("examples/foo"), child)
+        self.assertIn("index.html", self.files())
+
+    def test_depth_two_and_parent_project_preserve_child(self):
+        self.select_project("examples/foo")
+        output = self.cli("y\ny\ny\n")
+        self.assertIn("Pages: https://author.github.io/myApp/examples/foo/", output)
+        child = self.tree("examples/foo")
+        self.select_project("examples")
+        self.cli()
+        self.cli()
+        self.assertEqual(self.tree("examples/foo"), child)
+        self.assertIn("examples/index.html", self.files())
+        self.assertNotIn("index.html", self.files())
+        self.assertNotIn("examples/.nojekyll", self.files())
+
+    def test_foreign_directory_refused_even_on_owned_branch(self):
+        self.seed(True)
+        seed = self.base / "seed"
+        (seed / "examples/foo").mkdir(parents=True)
+        (seed / "examples/foo/index.html").write_text("hand-made site", encoding="utf-8")
+        self.git("add", ".", cwd=seed)
+        self.git("commit", "-m", "foreign directory", cwd=seed)
+        self.git("push", str(self.remote), "HEAD:refs/heads/gh-pages", cwd=seed)
+        self.select_project("examples/foo")
+        before = self.refs()
+        self.assertIn("target directory looks hand-made", self.cli(expected=1))
+        self.assertIn("hand-made", self.cli("", "--unshare", expected=1))
+        self.assertEqual(self.refs(), before)
+
+    def test_foreign_file_and_symlink_ancestors_refused(self):
+        self.seed(True)
+        seed = self.base / "seed"
+        (seed / "examples").symlink_to(self.base, target_is_directory=True)
+        self.git("add", ".", cwd=seed)
+        self.git("commit", "-m", "symlink ancestor", cwd=seed)
+        self.git("push", str(self.remote), "HEAD:refs/heads/gh-pages", cwd=seed)
+        before = self.refs()
+        self.select_project("examples/foo")
+        self.assertIn("target path is occupied by a file: examples", self.cli(expected=1))
+        self.assertEqual(self.refs(), before)
+
+    def test_output_collision_with_child_publication_refused(self):
+        self.select_project("index.html/myApp")
+        self.cli()
+        before = self.refs()
+        self.project = self.base / "myApp"
+        self.assertIn("conflicts with another gh-pages directory: index.html", self.cli(expected=1))
+        self.assertEqual(self.refs(), before)
+
+    def test_unshare_missing_project_preserves_branch(self):
+        self.cli("y\ny\ny\n")
+        self.select_project("unpublished")
+        before = self.refs()
+        self.assertIn("no owned gh-pages directory", self.cli("", "--unshare", expected=1))
+        self.assertEqual(self.refs(), before)
+
+    def test_url_path_restrictions(self):
+        for segment in ("has space", "percent%20", "hash#", "query?", "colon:", "日本語", "...", ".GiT"):
+            with self.subTest(segment=segment):
+                self.select_project(segment + "/myApp")
+                self.assertIn("project path segments must use only ASCII", self.cli("", expected=1))
+                self.assertFalse(self.calls())
+                self.assertFalse(self.refs())
+        self.select_project("Examples_v1.~/myApp")
+        self.assertIn("Pages: https://author.github.io/myApp/Examples_v1.~/myApp/", self.cli())
+
+    def ignore_probe(self, fail=False):
+        probe = self.base / "ignore-calls.jsonl"
+        wrapper = self.fakebin / "git"
+        wrapper.write_text('''#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+if "check-ignore" in args:
+    with open(os.environ["SHARE_IGNORE_LOG"], "a", encoding="utf-8") as out:
+        out.write(json.dumps(args) + "\\n")
+    if os.environ.get("SHARE_IGNORE_FAIL") == "1":
+        print("fixture failure")
+        sys.exit(128)
+os.execv(os.environ["SHARE_REAL_GIT"], [os.environ["SHARE_REAL_GIT"], *args])
+''', encoding="utf-8")
+        wrapper.chmod(0o755)
+        self.env.update(SHARE_REAL_GIT=shutil.which("git"), SHARE_IGNORE_LOG=str(probe),
+                        SHARE_IGNORE_FAIL="1" if fail else "0", GIT_CONFIG_GLOBAL=os.devnull)
+        return probe
+
+    def bundle_files(self):
+        data = self.project / "bin/data"
+        data.mkdir(parents=True)
+        for name in ("visible.txt", "repo.txt", "global.txt", "kept.txt", "tracked.txt", "line\nbreak.txt"):
+            (data / name).write_text("fixture", encoding="utf-8")
+        (self.web / "myApp.data").write_bytes(b"bundle")
+        return data
+
+    def test_bundled_none_ignored_has_no_notice(self):
+        self.bundle_files()
+        probe = self.ignore_probe()
+        output = self.cli()
+        self.assertIn("Bundled into myApp.data", output)
+        self.assertNotIn("git-ignored", output)
+        self.assertNotIn("ignore check failed", output)
+        calls = [json.loads(line) for line in probe.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls[0][calls[0].index("--") + 1:]), 6)
+        self.assertIn("myApp.data", self.files())
+
+    def test_bundled_git_ignored_tags_count_repo_and_global_rules(self):
+        data = self.bundle_files()
+        unusual = ["tab\t-special.txt", 'quote"-special.txt', "back\\-special.txt", "bell\a-special.txt",
+                   "octal\x01-special.txt", "café-special.txt"]
+        for name in unusual:
+            (data / name).write_bytes(b"fixture")
+        probe = self.ignore_probe()
+        (self.project / ".gitignore").write_text("bin/data/repo.txt\nbin/data/tracked.txt\nbin/data/line*\nbin/data/*-special.txt\n!bin/data/kept.txt\n", encoding="utf-8")
+        self.git("add", "-f", "bin/data/tracked.txt")
+        (self.base / "ignore").write_text("global.txt\nkept.txt\n", encoding="utf-8")
+        config = self.base / "ignore-config"
+        config.write_text('[core]\nexcludesFile = "' + str(self.base / "ignore") + '"\n', encoding="utf-8")
+        self.env["GIT_CONFIG_GLOBAL"] = str(config)
+        output = self.cli()
+        self.assertIn("repo.txt  7 bytes [git-ignored]", output)
+        self.assertIn("global.txt  7 bytes [git-ignored]", output)
+        self.assertIn("line\nbreak.txt  7 bytes [git-ignored]", output)
+        self.assertNotIn("kept.txt  7 bytes [git-ignored]", output)
+        self.assertNotIn("tracked.txt  7 bytes [git-ignored]", output)
+        for name in unusual:
+            self.assertIn(name + "  7 bytes [git-ignored]", output)
+        self.assertIn("9 git-ignored files will be published in myApp.data.", output)
+        self.assertLess(output.index("9 git-ignored"), output.index("Publish these files"))
+        self.assertEqual(len(probe.read_text(encoding="utf-8").splitlines()), 1)
+        self.assertIn("Pages: https://", output)
+
+    def test_subdirectory_bundled_ignored_notice(self):
+        self.select_project("examples/myApp")
+        self.bundle_files()
+        probe = self.ignore_probe()
+        (self.base / "myApp/.gitignore").write_text("examples/myApp/bin/data/repo.txt\n", encoding="utf-8")
+        output = self.cli()
+        self.assertIn("repo.txt  7 bytes [git-ignored]", output)
+        self.assertIn("1 git-ignored file will be published in myApp.data.", output)
+        self.assertIn("Pages: https://author.github.io/myApp/examples/myApp/", output)
+        self.assertEqual(len(probe.read_text(encoding="utf-8").splitlines()), 1)
+
+    def test_bundled_ignore_git_failure_continues_without_tags(self):
+        self.bundle_files()
+        probe = self.ignore_probe(fail=True)
+        output = self.cli()
+        self.assertIn("repo.txt  7 bytes", output)
+        self.assertNotIn("[git-ignored]", output)
+        self.assertNotIn("git-ignored files will be published", output)
+        self.assertIn("Git ignore check failed; bundled files are shown without tags; share continues.", output)
+        self.assertIn("Pages: https://", output)
+        self.assertEqual(len(probe.read_text(encoding="utf-8").splitlines()), 1)
+
     def test_no_remote(self):
         self.git("remote", "remove", "origin")
         self.assertIn("GitHub origin", self.cli(expected=1))
