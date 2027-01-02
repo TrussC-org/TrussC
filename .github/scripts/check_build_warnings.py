@@ -41,6 +41,14 @@ WARNING = re.compile(
     r'|\b(?:libtool|ranlib)(?:\.exe)?:\s*(?:for architecture:\s*\S+\s+)?'
     r'(?:warning\b|file:.*\bhas no symbols\b|duplicate member(?: name)?\b)', re.I)
 
+# TrussC declares APIs on every platform; examples may intentionally call an
+# unavailable Web API. Keep these availability diagnostics visible, but do not
+# fail the gate for them. Other user-defined warnings must still fail.
+WEB_AVAILABILITY = re.compile(
+    r'\bwarning: (?:not available on Web(?: without pthreads)? \(works on: '
+    r'|not available with the WebGPU backend \(works with: )'
+    r'[^\r\n]* \[-Wuser-defined-warnings\]$')
+
 BUILD_LOG_ENV = 'TC_BUILD_WARNING_LOG'
 
 
@@ -178,6 +186,8 @@ def scan(lines, entries):
     for number, raw in enumerate(lines, 1):
         line = ANSI.sub('', raw.rstrip()).replace('\\', '/')
         if not WARNING.search(line):
+            continue
+        if WEB_AVAILABILITY.search(line):
             continue
         # Require the diagnostic's own file location, not a nearby include or
         # command line. In particular, never exempt all warnings from a TU.
