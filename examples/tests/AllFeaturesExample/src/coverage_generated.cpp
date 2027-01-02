@@ -178,6 +178,7 @@ static void cover_graphics_lighting() {
     (void)endShadowPass();
     (void)getEnvironment();
     (void)getNumLights();
+    (void)isShadowPass();
     (void)removeLight(af::val<Light>());
     (void)setCameraPos(af::val<const Vec3>());
     (void)setCameraPos(af::val<float>(), af::val<float>(), af::val<float>());
@@ -976,6 +977,7 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<const App>().indexOfChild(af::val<const Node *>());
         (void)af::val<App>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const App>().isActive();
+        (void)af::val<const App>().isCastShadow();
         (void)af::val<const App>().isClipping();
         (void)af::val<const App>().isDead();
         (void)af::val<const App>().isEventsEnabled();
@@ -1002,6 +1004,7 @@ struct Cover_App : af::Scope<App> {
         (void)af::val<App>().removeChild(af::val<Ptr>());
         (void)af::val<App>().setActive(af::val<bool>());
         (void)af::val<App>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<App>().setCastShadow(af::val<bool>());
         (void)af::val<App>().setClipping(af::val<bool>());
         (void)af::val<App>().setEuler(af::val<const Vec3>());
         (void)af::val<App>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
@@ -1319,6 +1322,7 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<const CameraNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<CameraNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const CameraNode>().isActive();
+        (void)af::val<const CameraNode>().isCastShadow();
         (void)af::val<const CameraNode>().isClearEnabled();
         (void)af::val<const CameraNode>().isDead();
         (void)af::val<const CameraNode>().isEventsEnabled();
@@ -1337,6 +1341,7 @@ struct Cover_CameraNode : af::Scope<CameraNode> {
         (void)af::val<const CameraNode>().scopedView();
         (void)af::val<CameraNode>().setActive(af::val<bool>());
         (void)af::val<CameraNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<CameraNode>().setCastShadow(af::val<bool>());
         (void)af::val<CameraNode>().setClearColor(af::val<const Color>());
         (void)af::val<CameraNode>().setEuler(af::val<const Vec3>());
         (void)af::val<CameraNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
@@ -2417,6 +2422,7 @@ struct Cover_LayerNode : af::Scope<LayerNode> {
         (void)af::val<const LayerNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<LayerNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const LayerNode>().isActive();
+        (void)af::val<const LayerNode>().isCastShadow();
         (void)af::val<const LayerNode>().isClearEnabled();
         (void)af::val<const LayerNode>().isClipping();
         (void)af::val<const LayerNode>().isDead();
@@ -2437,6 +2443,7 @@ struct Cover_LayerNode : af::Scope<LayerNode> {
         (void)af::val<LayerNode>().removeChild(af::val<Ptr>());
         (void)af::val<LayerNode>().setActive(af::val<bool>());
         (void)af::val<LayerNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<LayerNode>().setCastShadow(af::val<bool>());
         (void)af::val<LayerNode>().setClearColor(af::val<const Color>());
         (void)af::val<LayerNode>().setClipping(af::val<bool>());
         (void)af::val<LayerNode>().setEuler(af::val<const Vec3>());
@@ -2587,9 +2594,11 @@ struct Cover_LightNode : af::Scope<LightNode> {
         (void)af::val<LightNode>().destroy();
         (void)af::val<LightNode>().disable();
         (void)af::val<LightNode>().disableEvents();
+        (void)af::val<LightNode>().disableShadow();
         (void)af::val<LightNode>().draw();
         (void)af::val<LightNode>().enable();
         (void)af::val<LightNode>().enableEvents();
+        (void)af::val<LightNode>().enableShadow(af::val<int>());
         (void)af::val<LightNode>().findByInstanceId(af::val<uint64_t>());
         (void)af::val<LightNode>().findHitNode(af::val<const Ray>());
         (void)af::val<LightNode>().findHitNodeFromScreen(af::val<float>(), af::val<float>());
@@ -2624,6 +2633,12 @@ struct Cover_LightNode : af::Scope<LightNode> {
         (void)af::val<const LightNode>().getScaleX();
         (void)af::val<const LightNode>().getScaleY();
         (void)af::val<const LightNode>().getScaleZ();
+        (void)af::val<const LightNode>().getShadowAreaCenter();
+        (void)af::val<const LightNode>().getShadowAreaRadius();
+        (void)af::val<const LightNode>().getShadowBias();
+        (void)af::val<const LightNode>().getShadowResolution();
+        (void)af::val<const LightNode>().getShadowSamples();
+        (void)af::val<const LightNode>().getShadowSoftness();
         (void)af::val<const LightNode>().getTypeName();
         (void)af::val<const LightNode>().getX();
         (void)af::val<const LightNode>().getY();
@@ -2633,9 +2648,11 @@ struct Cover_LightNode : af::Scope<LightNode> {
         (void)af::val<const LightNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<LightNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const LightNode>().isActive();
+        (void)af::val<const LightNode>().isCastShadow();
         (void)af::val<const LightNode>().isDead();
         (void)af::val<const LightNode>().isEventsEnabled();
         (void)af::val<const LightNode>().isMouseOver();
+        (void)af::val<const LightNode>().isShadowEnabled();
         (void)af::val<const LightNode>().isVisible();
         (void)af::val<LightNode>().localMatrixChanged;
         (void)af::val<const LightNode>().localToGlobal(af::val<const Vec3>());
@@ -2650,6 +2667,7 @@ struct Cover_LightNode : af::Scope<LightNode> {
         (void)af::val<LightNode>().setAmbient(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<LightNode>().setAttenuation(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<LightNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<LightNode>().setCastShadow(af::val<bool>());
         (void)af::val<LightNode>().setDiffuse(af::val<const Color>());
         (void)af::val<LightNode>().setDiffuse(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<LightNode>().setDirectional();
@@ -2680,6 +2698,10 @@ struct Cover_LightNode : af::Scope<LightNode> {
         (void)af::val<LightNode>().setScaleX(af::val<float>());
         (void)af::val<LightNode>().setScaleY(af::val<float>());
         (void)af::val<LightNode>().setScaleZ(af::val<float>());
+        (void)af::val<LightNode>().setShadowArea(af::val<const Vec3>(), af::val<float>());
+        (void)af::val<LightNode>().setShadowBias(af::val<float>());
+        (void)af::val<LightNode>().setShadowSamples(af::val<int>());
+        (void)af::val<LightNode>().setShadowSoftness(af::val<float>());
         (void)af::val<LightNode>().setSpecular(af::val<const Color>());
         (void)af::val<LightNode>().setSpecular(af::val<float>(), af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<LightNode>().setSpot(af::val<float>(), af::val<float>());
@@ -3149,6 +3171,7 @@ struct Cover_Node : af::Scope<Node> {
         (void)af::val<const Node>().indexOfChild(af::val<const Node *>());
         (void)af::val<Node>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const Node>().isActive();
+        (void)af::val<const Node>().isCastShadow();
         (void)af::val<const Node>().isDead();
         (void)af::val<const Node>().isEventsEnabled();
         (void)af::val<const Node>().isMouseOver();
@@ -3163,6 +3186,7 @@ struct Cover_Node : af::Scope<Node> {
         (void)af::val<Node>().removeChild(af::val<Ptr>());
         (void)af::val<Node>().setActive(af::val<bool>());
         (void)af::val<Node>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<Node>().setCastShadow(af::val<bool>());
         (void)af::val<Node>().setEuler(af::val<const Vec3>());
         (void)af::val<Node>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<Node>().setEulerDeg(af::val<const Vec3>());
@@ -3733,6 +3757,7 @@ struct Cover_RectNode : af::Scope<RectNode> {
         (void)af::val<const RectNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<RectNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const RectNode>().isActive();
+        (void)af::val<const RectNode>().isCastShadow();
         (void)af::val<const RectNode>().isClipping();
         (void)af::val<const RectNode>().isDead();
         (void)af::val<const RectNode>().isEventsEnabled();
@@ -3752,6 +3777,7 @@ struct Cover_RectNode : af::Scope<RectNode> {
         (void)af::val<RectNode>().removeChild(af::val<Ptr>());
         (void)af::val<RectNode>().setActive(af::val<bool>());
         (void)af::val<RectNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<RectNode>().setCastShadow(af::val<bool>());
         (void)af::val<RectNode>().setClipping(af::val<bool>());
         (void)af::val<RectNode>().setEuler(af::val<const Vec3>());
         (void)af::val<RectNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
@@ -3872,6 +3898,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<const RectNodeButton>().indexOfChild(af::val<const Node *>());
         (void)af::val<RectNodeButton>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const RectNodeButton>().isActive();
+        (void)af::val<const RectNodeButton>().isCastShadow();
         (void)af::val<const RectNodeButton>().isClipping();
         (void)af::val<const RectNodeButton>().isDead();
         (void)af::val<const RectNodeButton>().isEnabled();
@@ -3899,6 +3926,7 @@ struct Cover_RectNodeButton : af::Scope<RectNodeButton> {
         (void)af::val<RectNodeButton>().removeChild(af::val<Ptr>());
         (void)af::val<RectNodeButton>().setActive(af::val<bool>());
         (void)af::val<RectNodeButton>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<RectNodeButton>().setCastShadow(af::val<bool>());
         (void)af::val<RectNodeButton>().setClipping(af::val<bool>());
         (void)af::val<RectNodeButton>().setEnabled(af::val<bool>());
         (void)af::val<RectNodeButton>().setEuler(af::val<const Vec3>());
@@ -4073,6 +4101,7 @@ struct Cover_Scene3D : af::Scope<Scene3D> {
         (void)af::val<const Scene3D>().indexOfChild(af::val<const Node *>());
         (void)af::val<Scene3D>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const Scene3D>().isActive();
+        (void)af::val<const Scene3D>().isCastShadow();
         (void)af::val<const Scene3D>().isDead();
         (void)af::val<const Scene3D>().isEventsEnabled();
         (void)af::val<const Scene3D>().isMouseOver();
@@ -4088,6 +4117,7 @@ struct Cover_Scene3D : af::Scope<Scene3D> {
         (void)af::val<Scene3D>().removeChild(af::val<Ptr>());
         (void)af::val<Scene3D>().setActive(af::val<bool>());
         (void)af::val<Scene3D>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<Scene3D>().setCastShadow(af::val<bool>());
         (void)af::val<Scene3D>().setEuler(af::val<const Vec3>());
         (void)af::val<Scene3D>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
         (void)af::val<Scene3D>().setEulerDeg(af::val<const Vec3>());
@@ -4236,6 +4266,7 @@ struct Cover_ScrollBar : af::Scope<ScrollBar> {
         (void)af::val<const ScrollBar>().indexOfChild(af::val<const Node *>());
         (void)af::val<ScrollBar>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const ScrollBar>().isActive();
+        (void)af::val<const ScrollBar>().isCastShadow();
         (void)af::val<const ScrollBar>().isClipping();
         (void)af::val<const ScrollBar>().isDead();
         (void)af::val<const ScrollBar>().isEventsEnabled();
@@ -4257,6 +4288,7 @@ struct Cover_ScrollBar : af::Scope<ScrollBar> {
         (void)af::val<ScrollBar>().setBarColor(af::val<const Color>());
         (void)af::val<ScrollBar>().setBarWidth(af::val<float>());
         (void)af::val<ScrollBar>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<ScrollBar>().setCastShadow(af::val<bool>());
         (void)af::val<ScrollBar>().setClipping(af::val<bool>());
         (void)af::val<ScrollBar>().setEuler(af::val<const Vec3>());
         (void)af::val<ScrollBar>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
@@ -4378,6 +4410,7 @@ struct Cover_ScrollContainer : af::Scope<ScrollContainer> {
         (void)af::val<const ScrollContainer>().indexOfChild(af::val<const Node *>());
         (void)af::val<ScrollContainer>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const ScrollContainer>().isActive();
+        (void)af::val<const ScrollContainer>().isCastShadow();
         (void)af::val<const ScrollContainer>().isClipping();
         (void)af::val<const ScrollContainer>().isDead();
         (void)af::val<const ScrollContainer>().isEventsEnabled();
@@ -4399,6 +4432,7 @@ struct Cover_ScrollContainer : af::Scope<ScrollContainer> {
         (void)af::val<ScrollContainer>().removeChild(af::val<Ptr>());
         (void)af::val<ScrollContainer>().setActive(af::val<bool>());
         (void)af::val<ScrollContainer>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<ScrollContainer>().setCastShadow(af::val<bool>());
         (void)af::val<ScrollContainer>().setClipping(af::val<bool>());
         (void)af::val<ScrollContainer>().setContent(af::val<Node::Ptr>());
         (void)af::val<ScrollContainer>().setEuler(af::val<const Vec3>());
@@ -5174,6 +5208,7 @@ struct Cover_TextureNode : af::Scope<TextureNode> {
         (void)af::val<const TextureNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<TextureNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const TextureNode>().isActive();
+        (void)af::val<const TextureNode>().isCastShadow();
         (void)af::val<const TextureNode>().isClipping();
         (void)af::val<const TextureNode>().isDead();
         (void)af::val<const TextureNode>().isEventsEnabled();
@@ -5195,6 +5230,7 @@ struct Cover_TextureNode : af::Scope<TextureNode> {
         (void)af::val<TextureNode>().resetSubsection();
         (void)af::val<TextureNode>().setActive(af::val<bool>());
         (void)af::val<TextureNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<TextureNode>().setCastShadow(af::val<bool>());
         (void)af::val<TextureNode>().setClipping(af::val<bool>());
         (void)af::val<TextureNode>().setEuler(af::val<const Vec3>());
         (void)af::val<TextureNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());
@@ -6274,6 +6310,7 @@ struct Cover_ViewportNode : af::Scope<ViewportNode> {
         (void)af::val<const ViewportNode>().indexOfChild(af::val<const Node *>());
         (void)af::val<ViewportNode>().insertChild(af::val<size_t>(), af::val<Ptr>(), af::val<bool>());
         (void)af::val<const ViewportNode>().isActive();
+        (void)af::val<const ViewportNode>().isCastShadow();
         (void)af::val<const ViewportNode>().isClipping();
         (void)af::val<const ViewportNode>().isDead();
         (void)af::val<const ViewportNode>().isEventsEnabled();
@@ -6293,6 +6330,7 @@ struct Cover_ViewportNode : af::Scope<ViewportNode> {
         (void)af::val<ViewportNode>().removeChild(af::val<Ptr>());
         (void)af::val<ViewportNode>().setActive(af::val<bool>());
         (void)af::val<ViewportNode>().setCameraContext(af::val<std::shared_ptr<const CameraContext>>());
+        (void)af::val<ViewportNode>().setCastShadow(af::val<bool>());
         (void)af::val<ViewportNode>().setClipping(af::val<bool>());
         (void)af::val<ViewportNode>().setEuler(af::val<const Vec3>());
         (void)af::val<ViewportNode>().setEuler(af::val<float>(), af::val<float>(), af::val<float>());

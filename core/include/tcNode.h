@@ -379,6 +379,10 @@ public:
         }
     }
 
+    // Applies only to automatic shadow replay, including all descendants.
+    void setCastShadow(bool castShadow) { castShadow_ = castShadow; }
+    bool isCastShadow() const { return castShadow_; }
+
     // Visible state (false: this node AND its descendants are not drawn and
     // cannot be hit by the mouse; update() and timers keep running — that is
     // the difference from setActive(false), which stops the whole subtree)
@@ -1457,10 +1461,48 @@ private:
     friend class Scene3D;
     friend class LightNode;
 
-    // Kind tag for Scene3D's light scan, which reads it without RTTI. Only
-    // Scene3D and LightNode override it.
-    enum class SceneKind : uint8_t { Plain, Scene, Light };
+    // Kind tag for light collection and shadow boundaries, without RTTI.
+    enum class SceneKind : uint8_t { Plain, Scene, Light, Composited };
     virtual SceneKind sceneKind() const { return SceneKind::Plain; }
+
+    // Depth replay deliberately bypasses color hooks, Mods, camera stamps,
+    // and specialized drawChildren() implementations. Capacity is reused.
+    void drawShadowTree() {
+        if (!isActive_ || !isVisible_ || !castShadow_) return;
+        const auto kind = sceneKind();
+        if (kind == SceneKind::Scene || kind == SceneKind::Composited || resetsChildModelMatrix()) return;
+        ++internal::currentWindowContext().shadow.automaticNodes;
+        auto matrix = scopedMatrix();
+        auto style = scopedStyle();
+        multMatrix(getLocalMatrix());
+        auto& rc = internal::getDefaultContext();
+        const size_t matrixDepth = rc.getMatrixStackDepth();
+        const size_t styleDepth = rc.getStyleStackDepth();
+        struct Restore {
+            internal::RenderContext& rc;
+            internal::RenderContext::StackFloor previous;
+            size_t matrixDepth, styleDepth;
+            ~Restore() {
+                rc.setStackFloor(previous);
+                rc.restoreStackDepth(matrixDepth, styleDepth, "shadow replay");
+            }
+        } restore{rc, rc.setStackFloor(matrixDepth, styleDepth, &typeid(*this)), matrixDepth, styleDepth};
+        resetStyle();
+        draw();
+        drawShadowChildren();
+    }
+    void drawShadowChildren() {
+        if (shadowChildren_.capacity() < children_.size())
+            ++internal::currentWindowContext().shadow.automaticScratchAllocations;
+        shadowChildren_ = children_;
+        struct Release {
+            std::vector<Ptr>& children;
+            ~Release() { children.clear(); }
+        } release{shadowChildren_};
+        for (const auto& child : shadowChildren_) {
+            if (child->isChildOf(this)) child->drawShadowTree();
+        }
+    }
 
     // Coordinate frame inherited by children after a render subtree boundary.
     virtual Mat4 getChildGlobalMatrix() const { return getGlobalMatrix(); }
@@ -1833,8 +1875,10 @@ private:
     const uint64_t instanceId_;   // Per-process unique id, fixed at construction
     WeakPtr parent_;
     std::vector<Ptr> children_;
+    std::vector<Ptr> shadowChildren_;
     bool eventsEnabled_ = false;  // Enabled via enableEvents()
     bool isActive_ = true;        // false: update/draw are skipped
+    bool castShadow_ = true;
     bool isVisible_ = true;       // false: this node and its subtree are not drawn (update runs)
 
     // Camera this node was last drawn under (stamped each drawTree). Drives

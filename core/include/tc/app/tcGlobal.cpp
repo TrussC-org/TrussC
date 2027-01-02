@@ -77,6 +77,7 @@
 // Same, from core/shaders/sglCoverage.glsl: internal::sglCoverageShader().
 #include "tc/gpu/shaders/sglCoverage.glsl.h"
 #include "tc/gpu/shaders/glyphBatch.glsl.h"
+#include "tc/gpu/shaders/shadowCopy.glsl.h"
 
 #ifdef __APPLE__
 #include <pthread.h>
@@ -1657,8 +1658,23 @@ template<class Scrub> void scrubLightingContexts(Scrub scrub) noexcept {
 } // namespace
 
 // Non-inline keeps lighting cleanup shared by the hot-reload host and guest.
+uint64_t shadowWindowLifetimeKey(const WindowContext& context) {
+    return context.hostWindow ? WindowRequestAccess::creationId(*context.hostWindow) : 0;
+}
+
+VertexWriter& suppressedWriter() {
+    static SuppressedWriter writer;
+    return writer;
+}
+
 void removeLightFromAllContexts(Light* light) {
     scrubLightingContexts([&](WindowContext& ctx) noexcept {
+        for (int slot = 0; slot < maxShadowLights; ++slot) {
+            if (ctx.shadow.lightOwner[slot] == light || ctx.shadow.lightLifetimeOwner[slot] == light) {
+                ctx.shadow.lightOwner[slot] = nullptr;
+                ctx.shadow.lightLifetimeOwner[slot] = nullptr;
+            }
+        }
         auto& v = ctx.activeLights;
         v.erase(std::remove(v.begin(), v.end(), light), v.end());
         for (auto* saved = ctx.savedLightLists; saved; saved = saved->previous) {
@@ -1671,6 +1687,9 @@ void removeLightFromAllContexts(Light* light) {
 void clearMaterialFromAllContexts(Material* material) {
     scrubLightingContexts([&](WindowContext& ctx) noexcept {
         if (ctx.currentMaterial == material) ctx.currentMaterial = nullptr;
+        for (auto* saved = ctx.savedMaterials; saved; saved = saved->previous) {
+            if (saved->material == material) saved->material = nullptr;
+        }
     });
 }
 
@@ -3163,6 +3182,8 @@ ScreenRecorder& globalScreenRecorder() {
 ShadowStorage::~ShadowStorage() noexcept {
     if (frameworkShutdown()) return;
     if (!sg_isvalid()) return;
+    if (copyPipeline.id) sg_destroy_pipeline(copyPipeline);
+    if (copyShader.id) sg_destroy_shader(copyShader);
     for (auto view : colorAttachments) if (view.id) sg_destroy_view(view);
     if (colorTexture.id) sg_destroy_view(colorTexture);
     if (depthAttachment.id) sg_destroy_view(depthAttachment);
@@ -3184,6 +3205,42 @@ bool shadowImageLayout(int resolution, size_t& colorBytes, size_t& depthBytes, s
     colorBytes = texels * colorTexelBytes;
     depthBytes = texels * depthTexelBytes;
     totalBytes = colorBytes + depthBytes;
+    return true;
+}
+
+// Copy live layers at their normalized coordinates before publishing growth.
+// The old generation remains pinned by earlier receiver recordings.
+static bool copyShadowLayers(WindowContext& window, ShadowStorage& next) {
+    auto& sh = window.shadow;
+    if (!sh.storage || !sh.count) return true;
+    if (sh.target.activation) return false;
+    next.copyShader = sg_make_shader(tc_shadowcopy_copy_shader_desc(sg_query_backend()));
+    if (!internalShaderReady(next.copyShader, "shadow growth copy")) return false;
+    sg_pipeline_desc pd = {};
+    pd.shader = next.copyShader;
+    pd.colors[0].pixel_format = SG_PIXELFORMAT_R32F;
+    pd.depth.pixel_format = SG_PIXELFORMAT_NONE;
+    pd.sample_count = 1;
+    pd.label = "tc_shadow_growth_copy";
+    next.copyPipeline = sg_make_pipeline(&pd);
+    if (sg_query_pipeline_state(next.copyPipeline) != SG_RESOURCESTATE_VALID) return false;
+    for (int slot = 0; slot < sh.count; ++slot) {
+        sg_pass pass = {};
+        pass.attachments.colors[0] = next.colorAttachments[slot];
+        pass.action.colors[0].load_action = SG_LOADACTION_DONTCARE;
+        TargetPassScope scope(pass, next.resolution, next.resolution, SG_PIXELFORMAT_R32F);
+        if (!scope.active()) return false;
+        sg_apply_pipeline(next.copyPipeline);
+        sg_bindings bind = {};
+        bind.views[VIEW_tc_shadowcopy_sourceMap] = sh.storage->colorTexture;
+        bind.samplers[SMP_tc_shadowcopy_sourceSampler] = sh.storage->sampler;
+        sg_apply_bindings(&bind);
+        tc_shadowcopy_copy_params_t params = {};
+        params.layerFlip[0] = float(slot);
+        params.layerFlip[1] = sg_query_features().origin_top_left ? 1.0f : 0.0f;
+        sg_apply_uniforms(UB_tc_shadowcopy_copy_params, SG_RANGE(params));
+        sg_draw(0, 3, 1);
+    }
     return true;
 }
 
@@ -3277,11 +3334,12 @@ bool ensureShadowStorage(WindowContext& window, int resolution) {
             return false;
         }
 #endif
-        // Publish only a complete generation. New storage contains no old slots;
-        // previously queued draws retain both the old maps and copied matrices.
+        if (!copyShadowLayers(window, *next)) {
+            reportImportError("Shadow", "could not preserve shadow layers during growth");
+            return false;
+        }
+        // Publish only a complete generation, including every occupied layer.
         sh.storage = std::move(next);
-        sh.count = 0;
-        sh.current = -1;
         return true;
     } catch (const std::bad_alloc&) {
         reportImportError("Shadow", "could not allocate shadow storage");

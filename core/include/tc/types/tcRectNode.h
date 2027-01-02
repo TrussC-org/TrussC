@@ -317,6 +317,7 @@ protected:
 private:
     float width_ = 100.0f;
     float height_ = 100.0f;
+    SceneKind sceneKind() const override { return clipping_ ? SceneKind::Composited : SceneKind::Plain; }
     bool clipping_ = false;
 };
 

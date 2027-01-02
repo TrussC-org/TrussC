@@ -477,7 +477,7 @@ bool teardownProbe(bool explicitTeardown, bool otherCurrent) {
     target.hasDepth = false; target.depthFormat = SG_PIXELFORMAT_NONE;
     auto* lease = internal::leaseTargetResources(SG_PIXELFORMAT_RGBA8,1,SG_PIXELFORMAT_NONE);
     target.pooledResources = lease;
-    window->shadow.scope = std::make_unique<internal::TargetPassScope>(target);
+    window->shadow.scope.emplace(target);
     window->shadow.inPass = true;
     // Include unmatched child bookkeeping as well as the parked screen scope.
     shader.begin();

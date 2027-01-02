@@ -772,6 +772,7 @@ private:
 
     void drawInternal(float x, float y, float w, float h,
                       float u0, float v0, float u1, float v1) const {
+        if (internal::isAutomaticShadowReplay()) return;
         auto& window = internal::currentWindowContext();
         if (!window.shaderStack.empty() && internal::isShaderActive()) {
             drawShaderQuad_(x, y, w, h, u0, v0, u1, v1);

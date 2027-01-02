@@ -41,6 +41,16 @@ public:
 // ---------------------------------------------------------------------------
 // SglWriter - writes to sokol_gl (default mode)
 // ---------------------------------------------------------------------------
+class SuppressedWriter : public VertexWriter {
+public:
+    void begin(PrimitiveType) override {}
+    void vertex(float, float, float) override {}
+    void texCoord(float, float) override {}
+    void color(float, float, float, float) override {}
+    void end() override {}
+};
+VertexWriter& suppressedWriter();
+
 class SglWriter : public VertexWriter {
 public:
     void begin(PrimitiveType type) override {
@@ -195,6 +205,7 @@ private:
     }
 
     inline VertexWriter& getActiveWriter() {
+        if (isAutomaticShadowReplay()) return suppressedWriter();
         return isShaderActive() ? static_cast<VertexWriter&>(shaderWriter)
                                 : static_cast<VertexWriter&>(sglWriter);
     }

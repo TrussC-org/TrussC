@@ -254,13 +254,13 @@ TC_CORE_TEST_MAIN() {
               slots.projectorIndex == 0 && slots.iesIndex == 0 &&
               !slots.projectorOverflow && !slots.iesOverflow);
         check("shadow owner is remapped to compact GPU index",
-              internal::pbrShadowLightIndex(registered, enabled, 1) == 0 &&
-              internal::pbrShadowLightIndex(registered, enabled, 2) == 1);
+              internal::pbrShadowLightIndex(enabled, &first) == 0 &&
+              internal::pbrShadowLightIndex(enabled, &last) == 1);
         check("disabled shadow owner cannot shadow GPU light zero",
-              internal::pbrShadowLightIndex(registered, enabled, 0) == -1);
+              internal::pbrShadowLightIndex(enabled, &off) == -1);
         first.disableShadow();
         check("disableShadow suppresses an already captured slot",
-              internal::pbrShadowLightIndex(registered, enabled, 1) == -1);
+              internal::pbrShadowLightIndex(enabled, &first) == -1);
         off.enable();
         enabled = internal::enabledPbrLights(registered);
         check("enable restores original order without registration changes",

@@ -221,6 +221,7 @@ void tcxLuaGenShard_09(const std::shared_ptr<sol::state>& lua) {
         t["hitTest"] = [](trussc::ViewportNode& self, trussc::Vec2 local) { return self.hitTest(local); };
         t["insertChild"] = sol::overload([](trussc::ViewportNode& self, size_t index, trussc::ViewportNode::Ptr child) { return self.insertChild(index, child); }, [](trussc::ViewportNode& self, size_t index, trussc::ViewportNode::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::ViewportNode::isActive;
+        t["isCastShadow"] = &trussc::ViewportNode::isCastShadow;
         t["isClipping"] = &trussc::ViewportNode::isClipping;
         t["isDead"] = &trussc::ViewportNode::isDead;
         t["isEventsEnabled"] = &trussc::ViewportNode::isEventsEnabled;
@@ -235,6 +236,7 @@ void tcxLuaGenShard_09(const std::shared_ptr<sol::state>& lua) {
         t["removeChild"] = &trussc::ViewportNode::removeChild;
         t["setActive"] = &trussc::ViewportNode::setActive;
         t["setCameraContext"] = &trussc::ViewportNode::setCameraContext;
+        t["setCastShadow"] = &trussc::ViewportNode::setCastShadow;
         t["setClipping"] = &trussc::ViewportNode::setClipping;
         t["setEuler"] = sol::overload([](trussc::ViewportNode& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::ViewportNode& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
         t["setEulerDeg"] = &trussc::ViewportNode::setEulerDeg;

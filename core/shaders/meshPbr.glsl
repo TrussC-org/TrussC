@@ -93,7 +93,7 @@ layout(binding=2) uniform fs_shared {
     vec4 iesParams;                       // x=iesLightIndex (-1=none), y=maxVertAngle (rad), zw=unused
     mat4 shadowViewProj[MAX_SHADOW_LIGHTS];   // per-slot light VP for shadow depth comparison
     vec4 shadowSlotParams[MAX_SHADOW_LIGHTS]; // x=lightIndex (-1=unused), y=bias, z=strength, w=softness (emitter size, 0=hard)
-    vec4 shadowSlotParams2[MAX_SHADOW_LIGHTS]; // x=pcfTapCount (PCSS variable-PCF taps), y=mode (0=perspective/spot, 1=ortho/directional), z/w reserved
+    vec4 shadowSlotParams2[MAX_SHADOW_LIGHTS]; // x=pcfTapCount (PCSS variable-PCF taps), y=mode (0=perspective/spot, 1=ortho/directional), z=rendered resolution, w reserved
     vec4 shadowSlotLightDir[MAX_SHADOW_LIGHTS]; // xyz=light direction (normalized), w=refDot (=dot(eye,lightDir), ortho depth reference)
     vec4 shadowMapParams;                     // x=mapSize, y=numShadowSlots, z=originTopLeft, w=unused
 };
@@ -319,7 +319,7 @@ float calcShadow(int slot, vec3 worldPos, vec3 N, vec3 L) {
     // the full push -- this keeps shadows attached at the base (no peter-pan).
     float ndlRaw = clamp(dot(N, L), -1.0, 1.0);
     float sinTheta = sqrt(max(1.0 - ndlRaw * ndlRaw, 0.0));
-    float texelWorld = 1.0 / max(shadowUvPerWorld(slot, linearDepth0, mode) * shadowMapParams.x, 1e-6);
+    float texelWorld = 1.0 / max(shadowUvPerWorld(slot, linearDepth0, mode) * shadowSlotParams2[slot].z, 1e-6);
     const float normalOffsetScale = 2.0;
     vec3 offsetWorld = worldPos + N * (texelWorld * normalOffsetScale * sinTheta);
 
@@ -376,7 +376,7 @@ float calcShadow(int slot, vec3 worldPos, vec3 N, vec3 L) {
     float bias = constBias * (1.0 + slope);
     float compareDepth = currentDepth - bias;
 
-    float mapSize = max(shadowMapParams.x, 1.0);
+    float mapSize = max(shadowSlotParams2[slot].z, 1.0);
     float texelSize = 1.0 / mapSize;
 
     float softness = shadowSlotParams[slot].w;  // emitter size (world units)

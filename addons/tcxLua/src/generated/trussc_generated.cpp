@@ -505,6 +505,7 @@ void tcx::lua::Bindings::setTrussCGeneratedBindings(const std::shared_ptr<sol::s
     lua->set_function("isPrivate", [](const std::string & addr) { return trussc::isPrivate(addr); });
     lua->set_function("isProximityClose", []() { return trussc::isProximityClose(); });
     lua->set_function("isRecording", []() { return trussc::isRecording(); });
+    lua->set_function("isShadowPass", []() { return trussc::isShadowPass(); });
     lua->set_function("isShiftPressed", []() { return trussc::isShiftPressed(); });
     lua->set_function("isStringInString", [](const std::string & haystack, const std::string & needle) { return trussc::isStringInString(haystack, needle); });
     lua->set_function("isStrokeEnabled", []() { return trussc::isStrokeEnabled(); });

@@ -36,9 +36,11 @@ void tcxLuaGenShard_00(const std::shared_ptr<sol::state>& lua) {
         t["destroy"] = &trussc::LightNode::destroy;
         t["disable"] = &trussc::LightNode::disable;
         t["disableEvents"] = &trussc::LightNode::disableEvents;
+        t["disableShadow"] = &trussc::LightNode::disableShadow;
         t["draw"] = &trussc::LightNode::draw;
         t["enable"] = &trussc::LightNode::enable;
         t["enableEvents"] = &trussc::LightNode::enableEvents;
+        t["enableShadow"] = sol::overload([](trussc::LightNode& self) -> decltype(auto) { return self.enableShadow(); }, [](trussc::LightNode& self, int resolution) -> decltype(auto) { return self.enableShadow(resolution); });
         t["findByInstanceId"] = &trussc::LightNode::findByInstanceId;
         t["findHitNode"] = &trussc::LightNode::findHitNode;
         t["findHitNodeFromScreen"] = &trussc::LightNode::findHitNodeFromScreen;
@@ -74,6 +76,12 @@ void tcxLuaGenShard_00(const std::shared_ptr<sol::state>& lua) {
         t["getScaleX"] = &trussc::LightNode::getScaleX;
         t["getScaleY"] = &trussc::LightNode::getScaleY;
         t["getScaleZ"] = &trussc::LightNode::getScaleZ;
+        t["getShadowAreaCenter"] = &trussc::LightNode::getShadowAreaCenter;
+        t["getShadowAreaRadius"] = &trussc::LightNode::getShadowAreaRadius;
+        t["getShadowBias"] = &trussc::LightNode::getShadowBias;
+        t["getShadowResolution"] = &trussc::LightNode::getShadowResolution;
+        t["getShadowSamples"] = &trussc::LightNode::getShadowSamples;
+        t["getShadowSoftness"] = &trussc::LightNode::getShadowSoftness;
         t["getTypeName"] = &trussc::LightNode::getTypeName;
         t["getVisible"] = &trussc::LightNode::getVisible;
         t["getX"] = &trussc::LightNode::getX;
@@ -83,9 +91,11 @@ void tcxLuaGenShard_00(const std::shared_ptr<sol::state>& lua) {
         t["hasName"] = &trussc::LightNode::hasName;
         t["insertChild"] = sol::overload([](trussc::LightNode& self, size_t index, trussc::LightNode::Ptr child) { return self.insertChild(index, child); }, [](trussc::LightNode& self, size_t index, trussc::LightNode::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::LightNode::isActive;
+        t["isCastShadow"] = &trussc::LightNode::isCastShadow;
         t["isDead"] = &trussc::LightNode::isDead;
         t["isEventsEnabled"] = &trussc::LightNode::isEventsEnabled;
         t["isMouseOver"] = &trussc::LightNode::isMouseOver;
+        t["isShadowEnabled"] = &trussc::LightNode::isShadowEnabled;
         t["isVisible"] = &trussc::LightNode::isVisible;
         t["localToGlobal"] = [](trussc::LightNode& self, const trussc::Vec3 & local) { return self.localToGlobal(local); };
         t["moveToBack"] = &trussc::LightNode::moveToBack;
@@ -98,6 +108,7 @@ void tcxLuaGenShard_00(const std::shared_ptr<sol::state>& lua) {
         t["setAmbient"] = sol::overload([](trussc::LightNode& self, const trussc::Color & color) -> decltype(auto) { return self.setAmbient(color); }, [](trussc::LightNode& self, float r, float g, float b) -> decltype(auto) { return self.setAmbient(r, g, b); }, [](trussc::LightNode& self, float r, float g, float b, float a) -> decltype(auto) { return self.setAmbient(r, g, b, a); });
         t["setAttenuation"] = &trussc::LightNode::setAttenuation;
         t["setCameraContext"] = &trussc::LightNode::setCameraContext;
+        t["setCastShadow"] = &trussc::LightNode::setCastShadow;
         t["setDiffuse"] = sol::overload([](trussc::LightNode& self, const trussc::Color & color) -> decltype(auto) { return self.setDiffuse(color); }, [](trussc::LightNode& self, float r, float g, float b) -> decltype(auto) { return self.setDiffuse(r, g, b); }, [](trussc::LightNode& self, float r, float g, float b, float a) -> decltype(auto) { return self.setDiffuse(r, g, b, a); });
         t["setDirectional"] = sol::overload([](trussc::LightNode& self) -> decltype(auto) { return self.setDirectional(); }, [](trussc::LightNode& self, const trussc::Vec3 & direction) -> decltype(auto) { return self.setDirectional(direction); }, [](trussc::LightNode& self, float dx, float dy, float dz) -> decltype(auto) { return self.setDirectional(dx, dy, dz); });
         t["setEuler"] = sol::overload([](trussc::LightNode& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::LightNode& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
@@ -118,6 +129,10 @@ void tcxLuaGenShard_00(const std::shared_ptr<sol::state>& lua) {
         t["setScaleX"] = &trussc::LightNode::setScaleX;
         t["setScaleY"] = &trussc::LightNode::setScaleY;
         t["setScaleZ"] = &trussc::LightNode::setScaleZ;
+        t["setShadowArea"] = &trussc::LightNode::setShadowArea;
+        t["setShadowBias"] = &trussc::LightNode::setShadowBias;
+        t["setShadowSamples"] = &trussc::LightNode::setShadowSamples;
+        t["setShadowSoftness"] = &trussc::LightNode::setShadowSoftness;
         t["setSpecular"] = sol::overload([](trussc::LightNode& self, const trussc::Color & color) -> decltype(auto) { return self.setSpecular(color); }, [](trussc::LightNode& self, float r, float g, float b) -> decltype(auto) { return self.setSpecular(r, g, b); }, [](trussc::LightNode& self, float r, float g, float b, float a) -> decltype(auto) { return self.setSpecular(r, g, b, a); });
         t["setSpot"] = sol::overload([](trussc::LightNode& self) -> decltype(auto) { return self.setSpot(); }, [](trussc::LightNode& self, float innerHalfAngle) -> decltype(auto) { return self.setSpot(innerHalfAngle); }, [](trussc::LightNode& self, float innerHalfAngle, float outerHalfAngle) -> decltype(auto) { return self.setSpot(innerHalfAngle, outerHalfAngle); }, [](trussc::LightNode& self, const trussc::Vec3 & position, const trussc::Vec3 & direction) -> decltype(auto) { return self.setSpot(position, direction); }, [](trussc::LightNode& self, const trussc::Vec3 & position, const trussc::Vec3 & direction, float innerHalfAngle) -> decltype(auto) { return self.setSpot(position, direction, innerHalfAngle); }, [](trussc::LightNode& self, const trussc::Vec3 & position, const trussc::Vec3 & direction, float innerHalfAngle, float outerHalfAngle) -> decltype(auto) { return self.setSpot(position, direction, innerHalfAngle, outerHalfAngle); }, [](trussc::LightNode& self, float px, float py, float pz, float dx, float dy, float dz) -> decltype(auto) { return self.setSpot(px, py, pz, dx, dy, dz); }, [](trussc::LightNode& self, float px, float py, float pz, float dx, float dy, float dz, float innerHalfAngle) -> decltype(auto) { return self.setSpot(px, py, pz, dx, dy, dz, innerHalfAngle); }, [](trussc::LightNode& self, float px, float py, float pz, float dx, float dy, float dz, float innerHalfAngle, float outerHalfAngle) -> decltype(auto) { return self.setSpot(px, py, pz, dx, dy, dz, innerHalfAngle, outerHalfAngle); });
         t["setVisible"] = &trussc::LightNode::setVisible;

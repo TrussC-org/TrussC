@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 // =============================================================================
 // tcWindowContext.h - per-window state container (internal)
 // =============================================================================
@@ -58,7 +60,13 @@ inline constexpr int maxShadowLights = 4;
 static_assert(std::extent_v<decltype(ShadowStorage::colorAttachments)> == maxShadowLights,
     "shadow storage must match the shader's slot count");
 
-// A light list saved by a Scene3D camera pass; chained so Light destruction can scrub it.
+// Saved material pointers are scrubbed if a callback destroys their Material.
+struct SavedMaterialState {
+    Material* material = nullptr;
+    SavedMaterialState* previous = nullptr;
+};
+
+// A saved Scene3D list participates in Light destruction cleanup.
 struct SavedLightList {
     Light* lights[maxLights]{};
     size_t count = 0;
@@ -80,11 +88,22 @@ struct ShadowSlotState {
     int current = -1;
     bool inPass = false;
     uint64_t allocationFailures = 0;
+    // Internal observations for the automatic-shadow counter tests.
+    uint64_t automaticCacheAllocations = 0;
+    uint64_t automaticScratchAllocations = 0;
+    uint64_t automaticPreparations = 0;
+    uint64_t automaticTraversals = 0;
+    uint64_t automaticNodes = 0;
     std::shared_ptr<ShadowStorage> storage;
     RenderTarget target;
-    std::unique_ptr<TargetPassScope> scope;
+    std::optional<TargetPassScope> scope;
     Mat4  viewProj[maxShadowLights]{};
-    int   lightIndex[maxShadowLights]{};
+    Light* lightOwner[maxShadowLights]{};
+    // Automatic receivers use a frame snapshot, whose source node has a
+    // separate lifetime. Either destruction invalidates this association.
+    Light* lightLifetimeOwner[maxShadowLights]{};
+    bool automatic[maxShadowLights]{};
+    int resolution[maxShadowLights]{};
     float bias[maxShadowLights]{};
     float softness[maxShadowLights]{};
     int   samples[maxShadowLights]{};
@@ -261,6 +280,7 @@ struct WindowContext {
     std::vector<Light*> activeLights;
     SavedLightList* savedLightLists = nullptr;
     Material* currentMaterial = nullptr;
+    SavedMaterialState* savedMaterials = nullptr;
     float pbrExposure = 1.0f;              // global exposure scalar (pre-ACES tonemap)
     Environment* currentEnvironment = nullptr;
 
@@ -403,6 +423,7 @@ ResizeEventArgs framebufferResizeArgs(int width, int height, float dpi);
 float appSizeDpi(float dpi);
 // Framebuffer pointer position/motion to App units, following the global mode.
 float appPointerScale(float dpi);
+uint64_t shadowWindowLifetimeKey(const WindowContext& context);
 uint64_t resourceFrameKey(); // Base getFrameCount key for internal resource consumers.
 uint64_t deviceFrameCount(); // GPU upload guard; independent of window draw counts.
 
@@ -423,6 +444,8 @@ bool runWindowTick(std::chrono::steady_clock::time_point now, double sourceDurat
 // ---------------------------------------------------------------------------
 
 inline RenderTarget& currentTarget() { return *currentWindowContext().currentTarget; }
+inline bool isAutomaticShadowReplay() { return currentTarget().automaticShadowReplay; }
+
 inline sgl_pipeline active2D(BlendMode mode) {
     return currentTarget().immediatePipeline(fillSelection(mode, currentTarget().depthTestEnabled, currentTarget().customBlendId));
 }

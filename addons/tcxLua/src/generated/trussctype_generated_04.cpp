@@ -195,6 +195,7 @@ void tcxLuaGenShard_04(const std::shared_ptr<sol::state>& lua) {
         t["hitTest"] = [](trussc::RectNodeButton& self, trussc::Vec2 local) { return self.hitTest(local); };
         t["insertChild"] = sol::overload([](trussc::RectNodeButton& self, size_t index, trussc::RectNodeButton::Ptr child) { return self.insertChild(index, child); }, [](trussc::RectNodeButton& self, size_t index, trussc::RectNodeButton::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::RectNodeButton::isActive;
+        t["isCastShadow"] = &trussc::RectNodeButton::isCastShadow;
         t["isClipping"] = &trussc::RectNodeButton::isClipping;
         t["isDead"] = &trussc::RectNodeButton::isDead;
         t["isEnabled"] = &trussc::RectNodeButton::isEnabled;
@@ -211,6 +212,7 @@ void tcxLuaGenShard_04(const std::shared_ptr<sol::state>& lua) {
         t["removeChild"] = &trussc::RectNodeButton::removeChild;
         t["setActive"] = &trussc::RectNodeButton::setActive;
         t["setCameraContext"] = &trussc::RectNodeButton::setCameraContext;
+        t["setCastShadow"] = &trussc::RectNodeButton::setCastShadow;
         t["setClipping"] = &trussc::RectNodeButton::setClipping;
         t["setEnabled"] = &trussc::RectNodeButton::setEnabled;
         t["setEuler"] = sol::overload([](trussc::RectNodeButton& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::RectNodeButton& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });

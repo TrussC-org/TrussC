@@ -96,6 +96,7 @@ void tcxLuaGenShard_11(const std::shared_ptr<sol::state>& lua) {
         t["hasName"] = &trussc::CameraNode::hasName;
         t["insertChild"] = sol::overload([](trussc::CameraNode& self, size_t index, trussc::CameraNode::Ptr child) { return self.insertChild(index, child); }, [](trussc::CameraNode& self, size_t index, trussc::CameraNode::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::CameraNode::isActive;
+        t["isCastShadow"] = &trussc::CameraNode::isCastShadow;
         t["isClearEnabled"] = &trussc::CameraNode::isClearEnabled;
         t["isDead"] = &trussc::CameraNode::isDead;
         t["isEventsEnabled"] = &trussc::CameraNode::isEventsEnabled;
@@ -112,6 +113,7 @@ void tcxLuaGenShard_11(const std::shared_ptr<sol::state>& lua) {
         t["resetFbo"] = &trussc::CameraNode::resetFbo;
         t["setActive"] = &trussc::CameraNode::setActive;
         t["setCameraContext"] = &trussc::CameraNode::setCameraContext;
+        t["setCastShadow"] = &trussc::CameraNode::setCastShadow;
         t["setClearColor"] = &trussc::CameraNode::setClearColor;
         t["setEuler"] = sol::overload([](trussc::CameraNode& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::CameraNode& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
         t["setEulerDeg"] = &trussc::CameraNode::setEulerDeg;

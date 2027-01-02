@@ -230,6 +230,7 @@ void tcxLuaGenShard_08(const std::shared_ptr<sol::state>& lua) {
         t["hitTest"] = [](trussc::ScrollBar& self, trussc::Vec2 local) { return self.hitTest(local); };
         t["insertChild"] = sol::overload([](trussc::ScrollBar& self, size_t index, trussc::ScrollBar::Ptr child) { return self.insertChild(index, child); }, [](trussc::ScrollBar& self, size_t index, trussc::ScrollBar::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::ScrollBar::isActive;
+        t["isCastShadow"] = &trussc::ScrollBar::isCastShadow;
         t["isClipping"] = &trussc::ScrollBar::isClipping;
         t["isDead"] = &trussc::ScrollBar::isDead;
         t["isEventsEnabled"] = &trussc::ScrollBar::isEventsEnabled;
@@ -246,6 +247,7 @@ void tcxLuaGenShard_08(const std::shared_ptr<sol::state>& lua) {
         t["setBarColor"] = &trussc::ScrollBar::setBarColor;
         t["setBarWidth"] = &trussc::ScrollBar::setBarWidth;
         t["setCameraContext"] = &trussc::ScrollBar::setCameraContext;
+        t["setCastShadow"] = &trussc::ScrollBar::setCastShadow;
         t["setClipping"] = &trussc::ScrollBar::setClipping;
         t["setEuler"] = sol::overload([](trussc::ScrollBar& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::ScrollBar& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });
         t["setEulerDeg"] = &trussc::ScrollBar::setEulerDeg;

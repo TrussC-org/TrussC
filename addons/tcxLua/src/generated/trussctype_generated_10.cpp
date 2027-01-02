@@ -158,6 +158,7 @@ void tcxLuaGenShard_10(const std::shared_ptr<sol::state>& lua) {
         t["hitTest"] = [](trussc::LayerNode& self, trussc::Vec2 local) { return self.hitTest(local); };
         t["insertChild"] = sol::overload([](trussc::LayerNode& self, size_t index, trussc::LayerNode::Ptr child) { return self.insertChild(index, child); }, [](trussc::LayerNode& self, size_t index, trussc::LayerNode::Ptr child, bool keepGlobalPosition) { return self.insertChild(index, child, keepGlobalPosition); });
         t["isActive"] = &trussc::LayerNode::isActive;
+        t["isCastShadow"] = &trussc::LayerNode::isCastShadow;
         t["isClearEnabled"] = &trussc::LayerNode::isClearEnabled;
         t["isClipping"] = &trussc::LayerNode::isClipping;
         t["isDead"] = &trussc::LayerNode::isDead;
@@ -173,6 +174,7 @@ void tcxLuaGenShard_10(const std::shared_ptr<sol::state>& lua) {
         t["removeChild"] = &trussc::LayerNode::removeChild;
         t["setActive"] = &trussc::LayerNode::setActive;
         t["setCameraContext"] = &trussc::LayerNode::setCameraContext;
+        t["setCastShadow"] = &trussc::LayerNode::setCastShadow;
         t["setClearColor"] = &trussc::LayerNode::setClearColor;
         t["setClipping"] = &trussc::LayerNode::setClipping;
         t["setEuler"] = sol::overload([](trussc::LayerNode& self, const trussc::Vec3 & euler) { return self.setEuler(euler); }, [](trussc::LayerNode& self, float pitch, float yaw, float roll) { return self.setEuler(pitch, yaw, roll); });

@@ -424,6 +424,7 @@ public:
 
 private:
     void drawGenerated_(int vertexCount, int instanceCount, sg_buffer indices, sg_index_type indexType) {
+        if (internal::isAutomaticShadowReplay()) return;
         if (vertexCount < 0 || instanceCount < 0) {
             static OnceGate negativeCount{1.0};
             if (negativeCount.isFirstTime()) {
@@ -929,6 +930,7 @@ public:
 
     // Draw fullscreen quad with shader
     void draw() {
+        if (internal::isAutomaticShadowReplay()) return;
         if (!loaded) return;
 
         // Ensure render pass is active (swapchain or FBO)

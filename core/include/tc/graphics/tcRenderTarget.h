@@ -449,6 +449,7 @@ enum class TargetPassPhase { Preparing, Rendering, Finalizing };
 enum class TargetPassStart { Initial, Resume, Clear };
 
 struct RenderTarget {
+    bool automaticShadowReplay = false;
     uint64_t ownerId = nextTargetOwnerId();
     int width = 0;
     int height = 0;
@@ -738,6 +739,8 @@ struct ShadowStorage {
     sg_image colorImage = {}, depthImage = {};
     sg_view colorAttachments[4] = {}, colorTexture = {}, depthAttachment = {};
     sg_sampler sampler = {};
+    sg_shader copyShader = {};
+    sg_pipeline copyPipeline = {};
     int resolution = 0;
     size_t imageBytes = 0;
     ShadowStorage* retiredNext = nullptr;

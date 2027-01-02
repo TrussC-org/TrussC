@@ -253,6 +253,7 @@ void internal::RenderContext::drawSuperellipse(Vec3 pos, Vec2 size, float n) {
 bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text, Vec3 pos,
                                                         Direction h, Direction v,
                                                         bool screenFixed, float extraScale) {
+    if (internal::isAutomaticShadowReplay()) return true;
     // Absence-of-context handling only (not a semantic gate): with no camera
     // context yet (headless / before the first camera setup) or a degenerate
     // viewport there is nothing to project through.
@@ -381,6 +382,7 @@ bool internal::RenderContext::drawBitmapStringBillboard(const std::string& text,
 // ---------------------------------------------------------------------------
 void internal::RenderContext::drawBitmapString2D(const std::string& text, float x, float y, float scale,
                                                  Direction h, Direction v, bool screenFixed) {
+    if (internal::isAutomaticShadowReplay()) return;
     if (text.empty()) return;
     ensureFontAtlasForText(text);
     const auto& atlas = internal::bitmapFontAtlas();

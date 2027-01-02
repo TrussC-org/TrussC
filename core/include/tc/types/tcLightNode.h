@@ -53,6 +53,20 @@ public:
     LightNode& setProjectorAspect(float aspect) { light_.setProjectorAspect(aspect); return *this; }
     LightNode& setIesProfile(const IesProfile* profile) { light_.setIesProfile(profile); return *this; }
 
+    LightNode& enableShadow(int resolution = 1024) { light_.enableShadow(resolution); return *this; }
+    LightNode& disableShadow() { light_.disableShadow(); return *this; }
+    bool isShadowEnabled() const { return light_.isShadowEnabled(); }
+    int getShadowResolution() const { return light_.getShadowResolution(); }
+    LightNode& setShadowBias(float bias) { light_.setShadowBias(bias); return *this; }
+    float getShadowBias() const { return light_.getShadowBias(); }
+    LightNode& setShadowArea(const Vec3& center, float radius) { light_.setShadowArea(center, radius); return *this; }
+    const Vec3& getShadowAreaCenter() const { return light_.getShadowAreaCenter(); }
+    float getShadowAreaRadius() const { return light_.getShadowAreaRadius(); }
+    LightNode& setShadowSoftness(float size) { light_.setShadowSoftness(size); return *this; }
+    float getShadowSoftness() const { return light_.getShadowSoftness(); }
+    LightNode& setShadowSamples(int taps) { light_.setShadowSamples(taps); return *this; }
+    int getShadowSamples() const { return light_.getShadowSamples(); }
+
 private:
     SceneKind sceneKind() const override { return SceneKind::Light; }
     static bool normalize(Vec3& value) {
