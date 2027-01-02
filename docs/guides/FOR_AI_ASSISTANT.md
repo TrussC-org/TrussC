@@ -4146,8 +4146,8 @@ void Font::forEachGlyph(const std::string & text, float x, float y, Direction h,
 void Font::forEachGlyphHorizontal(const std::string & text, float x, float y, Direction h, Direction v, const GlyphVisitor & visitor, const Mat4 * matrix = nullptr) const  // Visits glyphs positioned by horizontal text layout.
 void Font::forEachGlyphVertical(const std::string & text, float x, float y, Direction h, Direction v, const GlyphVisitor & visitor, const Mat4 * matrix = nullptr) const  // Visit each glyph placed by the vertical text layout.
 void Font::forEachGlyphWithMatrix(const std::string & text, float x, float y, Direction h, Direction v, const GlyphVisitor & visitor, const Mat4 & matrix) const  // Protected layout helper that uses a supplied model matrix for baseline grid fitting.
-Direction Font::getAlignH() const  // Returns the font's stored horizontal alignment.
-Direction Font::getAlignV() const  // Returns the font's stored vertical alignment.
+Direction Font::getAlignH() const ⚠️deprecated  // Deprecated: use setTextAlign or explicit drawString alignment. Removed in v1.0.0.
+Direction Font::getAlignV() const ⚠️deprecated  // Deprecated: use setTextAlign or explicit drawString alignment. Removed in v1.0.0.
 float Font::getAscent() const  // Returns the font's ascent above the baseline.
 const internal::AtlasState * Font::getAtlas(size_t index) const  // Returns a glyph atlas page for inspection.
 size_t Font::getAtlasCount() const  // Returns the number of atlas pages.
@@ -4186,7 +4186,7 @@ bool Font::kinsokuLineStart(uint32_t cp) const  // Test whether a codepoint is p
 LoadResult Font::load(const fs::path & nameOrPath, int size, int faceIndex = 0)  // Loads a font from a file, a system font name, or a Web URL.
 void Font::loadAsync(const fs::path & nameOrPath, int size, int faceIndex = 0)  // Load a font asynchronously and report completion through an event.
 void Font::resetLineHeight()  // Restores the font's default line spacing.
-void Font::setAlign(Direction h, Direction v) [+1]  // Stores horizontal and optional vertical alignment settings.
+void Font::setAlign(Direction h, Direction v) [+1] ⚠️deprecated  // Deprecated: use setTextAlign or explicit drawString alignment. Removed in v1.0.0.
 void Font::setDefaultOversampling(int n)  // Set the oversampling default for newly constructed fonts.
 Font & Font::setGridFit(bool enabled)  // Set whether drawn baseline offsets are rounded to whole units.
 void Font::setHangingPunctuation(bool enabled)  // Controls whether prohibited line-start characters hang beyond the wrapping boundary.
