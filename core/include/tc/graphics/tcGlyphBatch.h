@@ -27,11 +27,11 @@ public:
     void setFont(const Font& font) {
         clear();
         font_ = font;
-        updateSingleFaceBaseline();
+        updateBaseline();
     }
     void setAlign(Direction h, Direction v) {
         alignH_ = h; alignV_ = v;
-        updateSingleFaceBaseline();
+        updateBaseline();
     }
     void setAlignToInk(bool enabled) { alignToInk_ = enabled; }
     void setWritingMode(WritingMode mode) { font_.setWritingMode(mode); }
@@ -170,23 +170,24 @@ private:
     template<bool UseFallbacks>
     void appendCodepoint(uint32_t codepoint, const Mat4& matrix, const Color& color) {
         if (!font_.atlasManager_ || codepoint == '\n' || codepoint == '\t') return;
-        auto* glyph = font_.selectFace<UseFallbacks>(codepoint)->getOrLoadGlyph(codepoint);
+        auto* face = font_.selectFace<UseFallbacks>(codepoint);
+        const auto* glyph = face->getOrLoadGlyph(codepoint);
         if (!glyph || !glyph->isValid()) return;
         const float s = 1.0f / font_.dpiScale_;
         float x = 0, baseline = 0;
         if (alignToInk_) {
-            const auto center = font_.getGlyphInkBox(codepoint).getCenter();
+            const auto box = face->getGlyphInkBox(codepoint);
+            const auto center = Rect(box.x * s, box.y * s, box.width * s, box.height * s).getCenter();
             x = -center.x;
             baseline = -center.y;
         } else {
             if (alignH_ == Direction::Center) x = -glyph->getAdvance() * s / 2;
             if (alignH_ == Direction::Right) x = -glyph->getAdvance() * s;
-            if constexpr (UseFallbacks) baseline = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
-            else baseline = singleFaceBaseline_;
+            baseline = baseline_;
             // Grid fit uses the final model, including the batch transform.
             if (font_.gridFitLands(matrix)) baseline = std::round(baseline);
         }
-        append<UseFallbacks>({codepoint, x, baseline, 0, 0, 0, 1}, matrix, color);
+        append<UseFallbacks>({codepoint, x, baseline, 0, 0, 0, 1}, face, glyph, matrix, color);
     }
     void appendString(const std::string& text, float x, float y,
                       const Mat4& matrix, const Color& color) {
@@ -200,7 +201,8 @@ private:
                           const Mat4& matrix, const Color& color) {
         if (!font_.atlasManager_) return;
         font_.forEachGlyphWithMatrix(text, x, y, alignH_, alignV_, [&](const Font::PlacedGlyph& placed) {
-            append<UseFallbacks>(placed, matrix, color);
+            auto* face = font_.selectFace<UseFallbacks>(placed.codepoint);
+            append<UseFallbacks>(placed, face, face->getOrLoadGlyph(placed.codepoint), matrix, color);
         }, matrix);
     }
     friend struct internal::FontAtlasCompactionTestAccess;
@@ -310,6 +312,7 @@ private:
             facesChanged = facesChanged || generations[i].first != atlasGenerations_[i].first;
         activeRuns_ = 0;
         for (auto& run : runs_) { run.vertices.clear(); run.dirty = true; }
+        if (facesChanged) updateBaseline();
         if (facesChanged && !inputs_.empty()) {
             placements_.clear();
             const auto h = alignH_, v = alignV_;
@@ -318,6 +321,7 @@ private:
             for (const auto& input : inputs_) {
                 alignH_ = input.h;
                 alignV_ = input.v;
+                updateBaseline();
                 alignToInk_ = input.ink;
                 font_.setWritingMode(input.mode);
                 if (input.single) appendCodepoint<true>(input.codepoint, input.matrix, input.color);
@@ -325,6 +329,7 @@ private:
             }
             alignH_ = h;
             alignV_ = v;
+            updateBaseline();
             alignToInk_ = ink;
             font_.setWritingMode(mode);
         } else {
@@ -333,16 +338,21 @@ private:
         atlasGenerations_.swap(generations);
     }
     template<bool UseFallbacks>
-    void append(const Font::PlacedGlyph& placed, const Mat4& matrix, const Color& color) {
-        const auto* glyph = font_.selectFace<UseFallbacks>(placed.codepoint)->getOrLoadGlyph(placed.codepoint);
+    void append(const Font::PlacedGlyph& placed, internal::FontAtlasManager* face,
+                const internal::GlyphInfo* glyph, const Mat4& matrix, const Color& color) {
         if (!glyph || !glyph->isValid() || glyph->getWidth() <= 0 || glyph->getHeight() <= 0) return;
         placements_.push_back({placed, matrix, color});
-        appendVertices<UseFallbacks>(placed, matrix, color);
+        appendVertices<UseFallbacks>(placed, face, glyph, matrix, color);
     }
     template<bool UseFallbacks>
     void appendVertices(const Font::PlacedGlyph& placed, const Mat4& matrix, const Color& color) {
         auto* face = font_.selectFace<UseFallbacks>(placed.codepoint);
         const auto* glyph = face->getOrLoadGlyph(placed.codepoint);
+        appendVertices<UseFallbacks>(placed, face, glyph, matrix, color);
+    }
+    template<bool UseFallbacks>
+    void appendVertices(const Font::PlacedGlyph& placed, internal::FontAtlasManager* face,
+                        const internal::GlyphInfo* glyph, const Mat4& matrix, const Color& color) {
         if (!glyph || !glyph->isValid() || glyph->getWidth() <= 0 || glyph->getHeight() <= 0) return;
         const size_t index = glyph->getAtlasIndex();
         bool newRun = !activeRuns_ || runs_[activeRuns_ - 1].atlasIndex != index;
@@ -380,15 +390,13 @@ private:
         }
         page.dirty = true;
     }
-    void updateSingleFaceBaseline() {
-        // This batch owns a committed Font copy: only setFont/setAlign can
-        // change its single-face baseline. Keep it unrounded; grid fitting
-        // still depends on each add's matrix. Arriving fallback faces continue
-        // to use live metrics and replay their retained inputs.
-        if (font_.fallbacks_.empty())
-            singleFaceBaseline_ = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
+    void updateBaseline() {
+        // This batch owns a committed Font copy. Recompute on setFont/setAlign
+        // and when refreshAtlas detects arriving faces, including input replay.
+        // Keep it unrounded: grid fitting depends on each add's final matrix.
+        baseline_ = font_.firstBaselineOffset(font_.getLineHeight(), alignV_);
     }
-    float singleFaceBaseline_ = 0;
+    float baseline_ = 0;
     Mat4 transform_ = Mat4::identity();
     Color color_{1, 1, 1, 1};
     Font font_;

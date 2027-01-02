@@ -2141,21 +2141,31 @@ private:
             cursorX += g->getAdvance() * s;
         }
     }
+    // Resolved only for this draw call, after layout has preloaded the glyphs.
+    // No selected glyph survives an add/draw or an atlas invalidation.
+    struct AtlasPlacedGlyph {
+        PlacedGlyph placed;
+        internal::FontAtlasManager* face;
+        const internal::GlyphInfo* glyph;
+    };
+    AtlasPlacedGlyph resolvePlacedGlyph(const PlacedGlyph& placed) const {
+        auto* face = faceFor(placed.codepoint);
+        return {placed, face, face->getOrLoadGlyph(placed.codepoint)};
+    }
 protected:
-
 
     // Unified atlas-quad emit for both horizontal and vertical layouts.
     // Consumes PlacedGlyph stream produced by forEachGlyph*.
     void emitPlacedGlyphsToAtlas(const std::vector<PlacedGlyph>& placed) const {
-        // Choose outside the glyph loop; the single-face specialization uses
-        // the original direct atlas accesses without fallback tests.
-        if (fallbacks_.empty()) return emitPlacedGlyphsToAtlasImpl<false>(placed);
-        return emitPlacedGlyphsToAtlasImpl<true>(placed);
+        if (!atlasManager_ || placed.empty()) return;
+        std::vector<AtlasPlacedGlyph> resolved;
+        resolved.reserve(placed.size());
+        for (const auto& pg : placed) resolved.push_back(resolvePlacedGlyph(pg));
+        emitResolvedGlyphsToAtlas(resolved);
     }
 
 private:
-    template<bool UseFallbacks>
-    void emitPlacedGlyphsToAtlasImpl(const std::vector<PlacedGlyph>& placed) const {
+    void emitResolvedGlyphsToAtlas(const std::vector<AtlasPlacedGlyph>& placed) const {
         if (!atlasManager_ || placed.empty()) return;
 
         // Publish all new coverage and enabled mips at the consuming flush.
@@ -2183,11 +2193,10 @@ private:
 
                 sgl_begin_quads();
 
-                for (const PlacedGlyph& pg : placed) {
-                    if constexpr (UseFallbacks) {
-                        if (faceFor(pg.codepoint) != manager) continue;
-                    }
-                    const internal::GlyphInfo* g = manager->getOrLoadGlyph(pg.codepoint);
+                for (const auto& entry : placed) {
+                    if (entry.face != manager) continue;
+                    const auto& pg = entry.placed;
+                    const auto* g = entry.glyph;
                     if (!g || !g->isValid() || g->getAtlasIndex() != atlasIdx) continue;
                     if (g->getWidth() <= 0 || g->getHeight() <= 0) continue;
 
@@ -2243,12 +2252,12 @@ protected:
                             Direction h, Direction v) const {
         if (!atlasManager_ || text.empty()) return;
 
-        std::vector<PlacedGlyph> placed;
+        std::vector<AtlasPlacedGlyph> placed;
         placed.reserve(text.size());
         forEachGlyphHorizontal(text, x, y, h, v,
-            [&](const PlacedGlyph& pg) { placed.push_back(pg); });
+            [&](const PlacedGlyph& pg) { placed.push_back(resolvePlacedGlyph(pg)); });
 
-        emitPlacedGlyphsToAtlas(placed);
+        emitResolvedGlyphsToAtlas(placed);
     }
 
     // -------------------------------------------------------------------------
@@ -2544,12 +2553,12 @@ protected:
                                     Direction h, Direction v) const {
         if (!atlasManager_ || text.empty()) return;
 
-        std::vector<PlacedGlyph> placed;
+        std::vector<AtlasPlacedGlyph> placed;
         placed.reserve(text.size());
         forEachGlyphVertical(text, x, y, h, v,
-            [&](const PlacedGlyph& pg) { placed.push_back(pg); });
+            [&](const PlacedGlyph& pg) { placed.push_back(resolvePlacedGlyph(pg)); });
 
-        emitPlacedGlyphsToAtlas(placed);
+        emitResolvedGlyphsToAtlas(placed);
     }
 
     // -------------------------------------------------------------------------

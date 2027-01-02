@@ -285,6 +285,67 @@ struct CpuApp : App {
 
 struct PictureApp : App {
     Fbo fbo;
+    void independentAlignmentChecks() {
+        Font font;
+        check("alignment main loads", bool(font.load(fixture, 36)));
+        font.setGridFit(false);
+        internal::FontFallbackTestAccess::pendingFace(font, fallbackFile);
+        GlyphBatch batch;
+        batch.setFont(font);
+        const std::array directions{Direction::Top, Direction::Center, Direction::Bottom, Direction::Baseline};
+        const std::array<uint32_t, 2> codepoints{U'A', U'日'};
+        const std::array<std::string, 2> strings{"A", "日"};
+        auto matrix = [](size_t column, size_t row) {
+            return Mat4::translate(100.f + float(column) * 180, 80.f + float(row) * 130, 0)
+                * Mat4::scale(0.75f);
+        };
+        auto add = [&] {
+            for (size_t row = 0; row < 2; ++row) {
+                batch.setAlignToInk(row == 1);
+                for (size_t column = 0; column < directions.size(); ++column) {
+                    batch.setAlign(Direction::Center, directions[column]);
+                    for (auto cp : codepoints) batch.add(cp, matrix(column, row), Color(1));
+                }
+            }
+        };
+        add(); // Cold glyphs, before the asynchronous face has been published.
+        settleFallbacks();
+        auto compare = [&](const char* label) {
+            fbo.begin(0, 0, 0, 1);
+            batch.draw();
+            fbo.end();
+            Pixels actual, expected;
+            check("independent batch readback", fbo.readPixels(actual));
+            fbo.begin(0, 0, 0, 1);
+            setColor(1);
+            for (size_t row = 0; row < 2; ++row) for (size_t column = 0; column < directions.size(); ++column) {
+                pushMatrix();
+                setMatrix(matrix(column, row));
+                for (size_t i = 0; i < codepoints.size(); ++i) {
+                    if (row == 1) {
+                        const auto center = font.getGlyphInkBox(codepoints[i]).getCenter();
+                        font.drawString(strings[i], -center.x, -center.y, Direction::Left, Direction::Baseline);
+                    } else font.drawString(strings[i], 0, 0, Direction::Center, directions[column]);
+                }
+                popMatrix();
+            }
+            fbo.end();
+            check("independent reference readback", fbo.readPixels(expected));
+            check(label, actual.getTotalBytes() == expected.getTotalBytes() &&
+                std::memcmp(actual.getData(), expected.getData(), actual.getTotalBytes()) == 0);
+        };
+        compare("arriving fallback replays each independent alignment and ink pivot");
+        font.clearAtlas();
+        compare("atlas clear reacquires glyphs without changing independent alignment");
+        for (int spacing = 0; spacing < 3; ++spacing) {
+            font.resetLineHeight();
+            if (spacing == 1) font.setLineHeightEm(1.5f);
+            if (spacing == 2) font.setLineHeight(40);
+            batch.setFont(font);
+            add();
+            compare("fallback independent alignment follows committed line height");
+        }
+    }
     bool render(Font& font, const std::string& text, Pixels& pixels, bool batch = false) {
         fbo.begin(0, 0, 0, 1);
         setColor(1, 1, 1);
@@ -347,6 +408,7 @@ struct PictureApp : App {
         fbo.end();
         check("pending GlyphBatch reads", fbo.readPixels(actual.getData()));
         check("pending GlyphBatch relayout matches completed font", std::memcmp(actual.getData(), expected.getData(), actual.getTotalBytes()) == 0);
+        independentAlignmentChecks();
         if (!pictureDir.empty()) comparisons();
         gpuCompleted = true;
         exitApp();
