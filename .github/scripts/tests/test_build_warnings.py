@@ -128,6 +128,54 @@ class WarningTests(unittest.TestCase):
                 self.assertTrue(gate.scan([line.replace('/', '\\')], entries))
         self.assertTrue(gate.scan(['other.cpp:2: warning: new diagnostic'], entries))
 
+    def test_web_availability_diagnostics(self):
+        entries = gate.load_allowlist(gate.ALLOWLIST)
+        messages = [
+            'not available on Web (works on: macos, windows, linux)',
+            'not available on Web (works on: linux) use WebSocket',
+            'not available on Web without pthreads (works on: macos, windows, linux)',
+            'not available with the WebGPU backend (works with: webgl2, opengl) use asynchronous readback',
+        ]
+        ordinary = 'app.cpp:12:3: warning: unused result [-Wunused-result]'
+        for message in messages:
+            warning = (f'/checkout/addons/tcxHap/src/tcxHapPlayer.h:851:9: warning: '
+                       f'{message} [-Wuser-defined-warnings]')
+            for line in (warning, warning.replace('/', '\\'), f'\x1b[33m{warning}\x1b[0m'):
+                with self.subTest(line=line):
+                    self.assertFalse(gate.scan([line], entries))
+                    self.assertEqual(gate.scan([line, ordinary], entries), [(2, ordinary)])
+            # Both the exact message prefix and the diagnostic group are required.
+            for line in (warning.replace(' [-Wuser-defined-warnings]', ''),
+                         warning.replace('-Wuser-defined-warnings', '-Wdeprecated-declarations'),
+                         warning.replace('warning: not available', 'warning: other: not available')):
+                with self.subTest(line=line):
+                    self.assertEqual(gate.scan([line], entries), [(1, line)])
+        unrelated = 'app.cpp:13:3: warning: custom application diagnostic [-Wuser-defined-warnings]'
+        self.assertEqual(gate.scan([unrelated], entries), [(1, unrelated)])
+
+    def test_web_availability_passes_streaming_and_saved_log_gates(self):
+        availability = ('app.cpp:1:3: warning: not available on Web '
+                        '(works on: linux) [-Wuser-defined-warnings]')
+        for extra in ('', 'app.cpp:2:3: warning: unused result [-Wunused-result]',
+                      'app.cpp:2:3: warning: another message [-Wuser-defined-warnings]'):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
+                log = Path(directory) / 'build.log'
+                output = availability + '\n' + (extra + '\n' if extra else '')
+                command = [sys.executable, '-c', f'print({output!r}, end="")']
+                with patch.dict(os.environ, {gate.BUILD_LOG_ENV: str(log)}):
+                    if extra:
+                        with self.assertRaisesRegex(RuntimeError, '1 unexpected warning'):
+                            gate.run_build(command, echo=False)
+                    else:
+                        self.assertEqual(gate.run_build(command, echo=False).returncode, 0)
+                self.assertIn(output, log.read_text(encoding='utf-8'))
+                checked = subprocess.run([sys.executable, str(SCRIPT), str(log)],
+                                         capture_output=True, text=True, encoding='utf-8')
+                self.assertEqual(checked.returncode, int(bool(extra)), checked.stderr)
+                self.assertIn(f'{int(bool(extra))} unexpected warning(s)', checked.stdout)
+                if extra:
+                    self.assertIn(extra, checked.stdout)
+
     def test_capture_preserves_output_status_and_gate_fails_closed(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as directory:
             log = Path(directory) / 'build.log'
