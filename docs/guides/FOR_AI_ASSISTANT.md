@@ -334,6 +334,16 @@ relative; half-size is width/2, height/2). String adds use Font layout. `setTran
 straight alpha; colors keep float RGB. Blend and scissor are captured at draw time. Glyphs draw in add order, with one
 draw per consecutive run on the same atlas page (A/B/A uses three draws).
 
+GlyphBatch uses its own color (default white) and alignment (default Left/Top). It does not read global `setColor()` or `setTextAlign()`. Set both before `add()` on a batch already configured with `setFont(font)`:
+
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+
 Bitmap text, including camera billboards and `drawBitmapStringHighlight`, follows
 `setBlendMode()` on windows and Fbos. To keep a diagnostic label alpha blended:
 
@@ -588,12 +598,33 @@ destroy()               Mark for deferred removal (see below!)
 moveToFront()           Z-order: redraw last → on top of siblings
 moveToBack()            Z-order: redraw first → behind siblings
 setActive(false)        Skip update AND draw
-setVisible(false)       Hide this node and its subtree (update keeps running)
+setVisible(false)       Hide this subtree; update, timers and keys keep running (see disable/hide recipe)
 enableEvents()          Required to receive mouse events
 setPos(x, y)
 setRot(radians)
 setScale(s)
 ```
+
+To stop updates, frame timers and keys on a child node (`dialog` is a tcApp member):
+
+```cpp
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
+
+Cancel async timers separately on the main thread, with the returned ID stored in a tcApp member `timerId`. This example handles `setActive(false)` called on the timer owner itself. Deactivating an ancestor does not call descendant state callbacks; cancel descendant async timers explicitly:
+
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
+
+Call without holding a mutex the callback needs, since cancellation waits for a running callback.
+
 Z-order is the child list order — `moveToFront/Back` reorder siblings
 in place. Typical use: bring a clicked card to the top of a stack:
 ```cpp
@@ -1176,7 +1207,24 @@ void draw() override {
 **Key concepts:**
 - `Light`: Directional, Point, or Spot (with cone falloff). Also supports projector texture and IES profiles
 - `Material`: presets (`Material::gold()`, silver, copper, iron, bronze, emerald, ruby; `plastic(color, roughness)`, `rubber(color)`) or custom via `setBaseColor()` / `setMetallic()` (0–1) / `setRoughness()` (0.045–1) / `setNormalMap()`. Colors are 0–1. Up to 8 lights.
-- `setMaterial()` activates PBR for all subsequent `mesh.draw()` calls until `clearMaterial()`
+- `setMaterial()` selects GPU PBR for non-point meshes with normals until `clearMaterial()`. Lit meshes use the Material base color; `setColor()` does not tint them. Set the base color on the selected Material (`material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`:
+
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
+
 - Destroying a `Material` or `Environment` automatically clears its reference from every window context; later draws use unlit rendering or no IBL, respectively. Destruction touches window context state and must run on the main thread, like `Light` destruction.
 
 **Shadow mapping:**
@@ -1681,14 +1729,16 @@ void tcApp::draw() {
 ```
 - `draw()` does not call `update()`. After changing the stroke, call `outline.update();` once; an unchanged `update()` does nothing (`StrokeMesh::update`).
 
-Lots of text: `Font::drawString` lays the text out again on every call. `GlyphBatch` builds it once and draws it many times (`GlyphBatch`).
+Lots of text: `Font::drawString` lays the text out again on every call. `GlyphBatch` builds it once and draws it many times (`GlyphBatch`). It uses its own color and alignment, independent of global `setColor()` and `setTextAlign()`. Set them before `add()`:
 ```cpp
 Font font;        // tcApp member
 GlyphBatch label; // tcApp member
 void tcApp::setup() {
     font.load(TC_FONT_SANS, 24);
     label.setFont(font);
-    label.add("Score", 20, 40);
+    label.setColor(Color(1, 0, 0));
+    label.setAlign(Direction::Center, Direction::Center);
+    label.add("Score", 200, 100);
 }
 void tcApp::draw() {
     label.draw();
@@ -1967,13 +2017,36 @@ Put **plain state only** in the constructor. Calling `addChild()` / `addMod()` /
 
 ### How do I structure a whole scene?
 
-App itself is the scene-graph root (App inherits RectNode and is window-sized). Make each element a Node subclass, compose with `addChild()`, and write almost nothing in `tcApp::update()` (the tree updates itself recursively). **Draw order = sibling order.** For scene switching, keep scenes as siblings and toggle `setActive(false)` (an inactive subtree costs nothing and gets no events). Remove nodes with `destroy()` (sets a flag, removed safely outside update/draw; `isDead()` is true immediately after). To see the structure while building, use the bundled **tcxNodeInspector** (one line in `setup()` → hierarchy + inspector + gizmo).
+App itself is the scene-graph root (App inherits RectNode and is window-sized). Make each element a Node subclass, compose with `addChild()`, and write almost nothing in `tcApp::update()` (the tree updates itself recursively). **Draw order = sibling order.** For scene switching, keep scenes as siblings and toggle `setActive(false)` (updates, frame timers, drawing, keys and mouse hits stop for the subtree; async timers continue — see the cancellation example below). Remove nodes with `destroy()` (sets a flag, removed safely outside update/draw; `isDead()` is true immediately after). To see the structure while building, use the bundled **tcxNodeInspector** (one line in `setup()` → hierarchy + inspector + gizmo).
 
 ### Disable / hide / remove a node? (setActive / setVisible / destroy)
 
 Three different things:
-- **`setActive(false)`**: **stops** the node entirely (disable) — neither `update()` nor `draw()` runs, no mouse events. **Children stop too** (an inactive subtree costs nothing). For pausing or scene switching. Resume with `setActive(true)`.
-- **`setVisible(false)`**: **hides** the node **and its whole subtree** — none of them draw, and the mouse can't hit them — but `update()` and timers keep running. Hiding a panel hides its buttons too; to hide only a node's own drawing, skip it inside `draw()`.
+- **`setActive(false)`**: skips `update()`, `draw()`, frame timers (`callAfter`, `callEvery`, `callEveryCatchUp`), keys and mouse hits for the node and its children. Use it for pausing or scene switching; resume with `setActive(true)`. Async timers (`callAfterAsync` / `callEveryAsync`) continue. Cancel them yourself when deactivating their owner. With a `timerId` member holding the returned async timer ID, cancel on the main thread when `setActive(false)` is called on this timer owner. Deactivating an ancestor does not call descendant state callbacks; cancel descendant async timers explicitly:
+
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
+
+The callback runs on the scheduler thread. Reading `isActive()` there is not synchronized because the active flag is a plain `bool`; cancellation is the safer choice. `cancelAsyncTimer()` waits for a running callback, so hold no mutex the callback needs when using the cancellation example above.
+
+- **`setVisible(false)`**: hides the node and its subtree and stops mouse hit testing. `update()`, timers and key events keep running. Use `setActive(false)` to stop updates, frame timers, drawing, keys and mouse hits. With a child node in the tcApp member `dialog`:
+
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
+
+Hiding keeps an existing mouse grab, so drag and release can still arrive; use `setActive(false)` as above to drop it. Hiding a panel hides its buttons too.
+
 - **`destroy()`**: actually **removes** the node. It is generally **thread-safe and callable any time**, setting a flag so removal is **deferred** to outside update/draw — safe to call mid-traversal. `isDead()` is true right after.
 So: setActive / setVisible to temporarily stop/hide, destroy when you're done with it.
 
@@ -6659,6 +6732,25 @@ Sound sfx = bundle.build();
 - **Sound, ChipSound**: Audio playback / procedural sound
 
 ## Common Pitfalls
+
+Lit meshes use the Material base color; `setColor()` does not tint them. Set the base color on the selected Material (`material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`:
+
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
+
 1. **Color is 0–1, not 0–255.** Use `Color::fromBytes()` to convert.
 2. **Angles use TAU (2π), not PI.** Half turn = `TAU * 0.5`.
 3. **Use `destroy()` for nodes.** It defers removal to the end of the update cycle and is safe from any thread; `removeChild()` erases immediately. Check `isDead()` to skip destroyed nodes.

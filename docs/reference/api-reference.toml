@@ -19154,16 +19154,61 @@ description.en = "Sets the material's base color."
 description.ja = "マテリアルのベースカラーを設定する。"
 description.ko = "재질의 베이스 컬러를 설정한다."
 details.en = '''
+- While a Material is selected, lit meshes use its base color; `setColor()` does not tint them. Set the Material base color instead (here `material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - Accepts a `Color` or `setBaseColor(float r, float g, float b, float a = 1.0f)`. Components use the `0.0f`–`1.0f` color scale and are stored without clamping or gamma conversion.
 - In PBR rendering, RGB provides the albedo for nonmetals and the reflection tint for metals. A base color texture multiplies RGB and alpha when set.
 - Returns `Material&` referring to this material for chaining.
 '''
 details.ja = '''
+- Material の選択中、ライティング付きメッシュはそのベースカラーを使い、`setColor()` では着色できません。代わりに Material のベースカラーを設定してください（ここでは `material` は tcApp のメンバーです）。GPU PBR 経路では、頂点 RGBA（ある場合）とベースカラーテクスチャを Material のベース RGBA に掛け合わせます。`clearMaterial()` でライティングなしの描画に戻り、頂点色のないメッシュは `setColor()` を使います。
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - `Color`、または `setBaseColor(float r, float g, float b, float a = 1.0f)` で指定します。成分は `0.0f`〜`1.0f` の色の尺度で、範囲の制限やガンマ変換を行わずに保存します。
 - PBR 描画では、RGB が非金属のアルベドと金属の反射色に使われます。ベースカラーテクスチャが設定されている場合は、その RGB とアルファを掛けます。
 - このマテリアル自身の `Material&` を返すため、呼び出しを連結できます。
 '''
 details.ko = '''
+- Material이 선택된 동안 조명이 적용되는 메시는 해당 기본 색상을 사용하며 `setColor()`로 착색할 수 없습니다. 대신 Material의 기본 색상을 설정합니다(여기서 `material`은 tcApp 멤버입니다). GPU PBR 경로에서는 정점 RGBA(있는 경우)와 기본 색상 텍스처를 Material의 기본 RGBA에 곱합니다. `clearMaterial()`을 호출하면 조명 없는 그리기로 돌아가며 정점 색상이 없는 메시는 `setColor()`를 사용합니다.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - `Color` 또는 `setBaseColor(float r, float g, float b, float a = 1.0f)`로 지정합니다. 성분은 `0.0f`–`1.0f` 색상 척도를 사용하며 범위 제한이나 감마 변환 없이 저장합니다.
 - PBR 렌더링에서는 RGB를 비금속의 알베도와 금속의 반사 색상으로 사용합니다. 베이스 컬러 텍스처가 설정되어 있으면 해당 RGB와 알파를 곱합니다.
 - 이 재질을 가리키는 `Material&`를 반환하므로 호출을 연결할 수 있습니다.
@@ -19181,20 +19226,65 @@ description.en = "Sets the base color texture map."
 description.ja = "ベースカラーテクスチャを設定する。"
 description.ko = "베이스 컬러 텍스처를 설정한다."
 details.en = '''
+- While a Material is selected, lit meshes use its base color; `setColor()` does not tint them. Set the Material base color instead (here `material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - Stores a `const Texture*`; pass `nullptr` to remove the map. Returns `Material&` referring to this material for chaining.
-- In PBR rendering, the sampled RGB multiplies the base color RGB, and the sampled alpha multiplies the base color alpha. With no map, only the base color factor is used.
+- In PBR rendering, the sampled RGB multiplies the base color RGB, and the sampled alpha multiplies the base color alpha. With no map, there is no texture contribution.
 - All material texture setters store pointers without copying textures, taking ownership, or checking allocation. Keep each referenced texture alive at the same address while the material may use it; copying a material copies these pointers.
 - Setting a texture pointer does not upload pixel data or allocate a texture. For texture operations and thread rules, see `Texture`; for material lifecycle rules, see `Material`.
 '''
 details.ja = '''
+- Material の選択中、ライティング付きメッシュはそのベースカラーを使い、`setColor()` では着色できません。代わりに Material のベースカラーを設定してください（ここでは `material` は tcApp のメンバーです）。GPU PBR 経路では、頂点 RGBA（ある場合）とベースカラーテクスチャを Material のベース RGBA に掛け合わせます。`clearMaterial()` でライティングなしの描画に戻り、頂点色のないメッシュは `setColor()` を使います。
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - `const Texture*` を保存します。マップを解除するには `nullptr` を渡してください。このマテリアル自身の `Material&` を返すため、呼び出しを連結できます。
-- PBR 描画では、サンプリングした RGB をベースカラーの RGB に、アルファをベースカラーのアルファに掛けます。マップがない場合はベースカラー係数だけを使用します。
+- PBR 描画では、サンプリングした RGB をベースカラーの RGB に、アルファをベースカラーのアルファに掛けます。マップがない場合は、テクスチャによる乗算はありません。
 - マテリアルのすべてのテクスチャ設定関数は、テクスチャのコピー、所有権の取得、割り当て状態の確認を行わずにポインターを保存します。マテリアルが使用する可能性がある間は、参照先のテクスチャを同じアドレスで生存させてください。マテリアルをコピーすると、これらのポインターもコピーされます。
 - テクスチャのポインターを設定しても、ピクセルデータのアップロードやテクスチャの割り当ては行いません。テクスチャの操作とスレッドの扱いは `Texture`、マテリアルのライフサイクルは `Material` を参照してください。
 '''
 details.ko = '''
+- Material이 선택된 동안 조명이 적용되는 메시는 해당 기본 색상을 사용하며 `setColor()`로 착색할 수 없습니다. 대신 Material의 기본 색상을 설정합니다(여기서 `material`은 tcApp 멤버입니다). GPU PBR 경로에서는 정점 RGBA(있는 경우)와 기본 색상 텍스처를 Material의 기본 RGBA에 곱합니다. `clearMaterial()`을 호출하면 조명 없는 그리기로 돌아가며 정점 색상이 없는 메시는 `setColor()`를 사용합니다.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - `const Texture*`를 저장합니다. 맵을 해제하려면 `nullptr`를 전달하세요. 이 재질을 가리키는 `Material&`를 반환하므로 호출을 연결할 수 있습니다.
-- PBR 렌더링에서는 샘플링한 RGB를 베이스 컬러의 RGB에, 알파를 베이스 컬러의 알파에 곱합니다. 맵이 없으면 베이스 컬러 계수만 사용합니다.
+- PBR 렌더링에서는 샘플링한 RGB를 베이스 컬러의 RGB에, 알파를 베이스 컬러의 알파에 곱합니다. 맵이 없으면 텍스처에 의한 곱셈은 없습니다.
 - 모든 재질 텍스처 설정 함수는 텍스처 복사, 소유권 획득, 할당 상태 확인 없이 포인터를 저장합니다. 재질이 사용할 가능성이 있는 동안 참조된 텍스처를 같은 주소에서 유지해야 합니다. 재질을 복사하면 이 포인터들도 복사됩니다.
 - 텍스처 포인터를 설정해도 픽셀 데이터 업로드나 텍스처 할당은 수행하지 않습니다. 텍스처 작업과 스레드 규칙은 `Texture`를, 재질의 수명 주기 규칙은 `Material`을 참조하세요.
 '''
@@ -19973,6 +20063,21 @@ description.en = "Draws the mesh."
 description.ja = "メッシュを描画する。"
 description.ko = "메시를 그린다."
 details.en = '''
+- While a Material is selected, lit meshes use its base color; `setColor()` does not tint them. Set the Material base color instead (here `material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - Non-empty attribute arrays should match the vertex count. Drawing retains existing entries and fills missing normals with `(0, 0, 1)`, colors with white `(1, 1, 1, 1)`, UVs with `(0, 0)`, and tangents with zero (shader derivatives). Short arrays warn through `OnceGate{60.0}`; CPU arrays are unchanged. Check before drawing:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
@@ -19992,6 +20097,21 @@ void tcApp::draw() { mesh.draw(); }
 - GPU PBR and point draws capture their state when called and execute later in layer submission order, sharing the render target's depth buffer with 2D drawing.
 '''
 details.ja = '''
+- Material の選択中、ライティング付きメッシュはそのベースカラーを使い、`setColor()` では着色できません。代わりに Material のベースカラーを設定してください（ここでは `material` は tcApp のメンバーです）。GPU PBR 経路では、頂点 RGBA（ある場合）とベースカラーテクスチャを Material のベース RGBA に掛け合わせます。`clearMaterial()` でライティングなしの描画に戻り、頂点色のないメッシュは `setColor()` を使います。
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - 空でない属性配列は頂点数に合わせてください。描画時は既存の値を保持し、不足分の法線は `(0, 0, 1)`、色は白 `(1, 1, 1, 1)`、UV は `(0, 0)`、接線はゼロ（シェーダー微分）で補います。短い配列は `OnceGate{60.0}` で警告し、CPU 配列は変更しません。描画前に確認できます:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
@@ -20011,6 +20131,21 @@ void tcApp::draw() { mesh.draw(); }
 - GPU PBR 描画と点の描画は呼び出し時の状態を記録し、あとでレイヤーへの登録順に実行します。2D 描画と描画先の深度バッファを共有します。
 '''
 details.ko = '''
+- Material이 선택된 동안 조명이 적용되는 메시는 해당 기본 색상을 사용하며 `setColor()`로 착색할 수 없습니다. 대신 Material의 기본 색상을 설정합니다(여기서 `material`은 tcApp 멤버입니다). GPU PBR 경로에서는 정점 RGBA(있는 경우)와 기본 색상 텍스처를 Material의 기본 RGBA에 곱합니다. `clearMaterial()`을 호출하면 조명 없는 그리기로 돌아가며 정점 색상이 없는 메시는 `setColor()`를 사용합니다.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - 비어 있지 않은 속성 배열은 정점 수와 맞추세요. 그릴 때 기존 값은 유지하고 부족한 노멀은 `(0, 0, 1)`, 색상은 흰색 `(1, 1, 1, 1)`, UV는 `(0, 0)`, 탄젠트는 0(셰이더 미분)으로 채웁니다. 짧은 배열은 `OnceGate{60.0}`로 경고하며 CPU 배열은 변경하지 않습니다. 그리기 전에 확인하세요:
 ```cpp
 void tcApp::draw() { if (mesh.isValid()) mesh.draw(); }
@@ -23166,6 +23301,14 @@ description.en = "Schedules a callback to run once on the background scheduler."
 description.ja = "バックグラウンドのスケジューラでコールバックを一度実行するよう予約する。"
 description.ko = "백그라운드 스케줄러에서 콜백을 한 번 실행하도록 예약한다."
 details.en = '''
+- `setActive(false)` pauses frame timers (`callAfter`, `callEvery`, `callEveryCatchUp`), but does not stop async timers (`callAfterAsync`, `callEveryAsync`). Cancel an async timer yourself when deactivating its owner. Canceling is safer than checking `isActive()` in the callback: the callback runs on the scheduler thread and the plain `bool` active flag is not synchronized. `cancelAsyncTimer(id)` waits for a running callback; hold no mutex the callback needs. Here `timerId` is a tcApp member holding the ID returned by either async scheduling call. Call `setActive(false)` on this timer owner on the main thread. Deactivating an ancestor does not call this override on descendants; cancel their async timers explicitly.
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `delay` is in seconds and negative values are treated as zero. Returns a `uint64_t` timer ID for `cancelAsyncTimer()`.
 - Timing uses a steady clock independently of updates and drawing, so inactive or invisible nodes do not pause it. Callbacks share one scheduler thread; a slow callback can delay other timers.
 - The callback runs off the main thread. Protect shared state with a mutex, never draw, access GPU resources, or edit the Node tree directly, and use `runOnMainThread()` for main-thread work.
@@ -23174,6 +23317,14 @@ details.en = '''
 - Available in C++ on native platforms (macOS, Windows, Linux, Android, and iOS) and on Web with pthreads (`-pthread`); it is not exposed to Lua. Without pthreads, use `callAfter(delay, callback)` instead.
 '''
 details.ja = '''
+- `setActive(false)` はフレームタイマー（`callAfter`、`callEvery`、`callEveryCatchUp`）を一時停止しますが、非同期タイマー（`callAfterAsync`、`callEveryAsync`）は止めません。所有ノードを無効にするときは、非同期タイマーを自分でキャンセルしてください。コールバックはスケジューラスレッドで実行され、アクティブ状態のフラグは同期されていない通常の `bool` なので、そこで `isActive()` を確認するよりキャンセルする方が安全です。`cancelAsyncTimer(id)` は実行中のコールバックを待つため、そのコールバックが必要とする mutex を保持せずに呼んでください。ここでは `timerId` は、どちらかの非同期予約関数が返した ID を保持する tcApp メンバーです。このタイマーの所有ノードに、メインスレッドで `setActive(false)` を呼んでください。祖先を無効にしても子孫のこのオーバーライドは呼ばれないため、子孫の非同期タイマーは明示的にキャンセルしてください。
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `delay` の単位は秒で、負の値は 0 として扱います。`cancelAsyncTimer()` に渡せる `uint64_t` のタイマー ID を返します。
 - 更新や描画とは独立した単調時計で時間を測るため、ノードが非アクティブや非表示でも停止しません。コールバックは 1 本のスケジューラスレッドを共有し、時間のかかるコールバックはほかのタイマーを遅らせる場合があります。
 - コールバックはメインスレッド以外で実行します。共有状態は mutex で保護し、描画、GPU リソースへのアクセス、Node ツリーの直接変更は行わないでください。メインスレッドでの処理には `runOnMainThread()` を使用してください。
@@ -23182,6 +23333,14 @@ details.ja = '''
 - ネイティブ環境（macOS、Windows、Linux、Android、iOS）と pthreads を有効にした Web（`-pthread`）の C++ で利用できます。Lua には公開していません。pthreads がない場合は `callAfter(delay, callback)` を使ってください。
 '''
 details.ko = '''
+- `setActive(false)`는 프레임 타이머(`callAfter`, `callEvery`, `callEveryCatchUp`)를 일시 정지하지만 비동기 타이머(`callAfterAsync`, `callEveryAsync`)는 중단하지 않습니다. 소유 노드를 비활성화할 때 비동기 타이머를 직접 취소합니다. 콜백은 스케줄러 스레드에서 실행되고 활성 플래그는 동기화되지 않은 일반 `bool`이므로 콜백에서 `isActive()`를 확인하는 것보다 취소가 안전합니다. `cancelAsyncTimer(id)`는 실행 중인 콜백을 기다리므로 콜백이 필요로 하는 mutex를 잡지 않고 호출합니다. 여기서 `timerId`는 두 비동기 예약 함수 중 하나가 반환한 ID를 저장하는 tcApp 멤버입니다. 이 타이머의 소유 노드에서 메인 스레드로 `setActive(false)`를 호출합니다. 조상을 비활성화해도 하위 노드의 이 재정의 함수는 호출되지 않으므로 하위 노드의 비동기 타이머를 명시적으로 취소합니다.
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `delay`의 단위는 초이며 음수는 0으로 처리합니다. `cancelAsyncTimer()`에 전달할 수 있는 `uint64_t` 타이머 ID를 반환합니다.
 - 업데이트나 그리기와 독립적인 단조 시계로 시간을 측정하므로 노드가 비활성이거나 표시되지 않아도 일시 정지하지 않습니다. 콜백은 하나의 스케줄러 스레드를 공유하므로 오래 걸리는 콜백은 다른 타이머를 지연시킬 수 있습니다.
 - 콜백은 메인 스레드 밖에서 실행합니다. 공유 상태는 mutex로 보호하고 그리기, GPU 리소스 접근, Node 트리의 직접 변경은 하지 마세요. 메인 스레드 작업에는 `runOnMainThread()`를 사용하세요.
@@ -23231,6 +23390,14 @@ description.en = "Schedules a repeating callback on the background scheduler."
 description.ja = "バックグラウンドのスケジューラでコールバックを繰り返し実行するよう予約する。"
 description.ko = "백그라운드 스케줄러에서 콜백을 반복 실행하도록 예약한다."
 details.en = '''
+- `setActive(false)` pauses frame timers (`callAfter`, `callEvery`, `callEveryCatchUp`), but does not stop async timers (`callAfterAsync`, `callEveryAsync`). Cancel an async timer yourself when deactivating its owner. Canceling is safer than checking `isActive()` in the callback: the callback runs on the scheduler thread and the plain `bool` active flag is not synchronized. `cancelAsyncTimer(id)` waits for a running callback; hold no mutex the callback needs. Here `timerId` is a tcApp member holding the ID returned by either async scheduling call. Call `setActive(false)` on this timer owner on the main thread. Deactivating an ancestor does not call this override on descendants; cancel their async timers explicitly.
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `interval` is in seconds; a positive interval first fires after one interval. Returns a `uint64_t` timer ID for `cancelAsyncTimer()`.
 - Repeating timers advance from the previous absolute due time rather than from callback completion, avoiding accumulated drift. If the next due time is already past, it is reset to the current time rather than replaying every missed interval.
 - A zero or negative interval currently schedules a single callback without repetition.
@@ -23238,6 +23405,14 @@ details.en = '''
 - See `Node::callAfterAsync` for the shared scheduler-thread, synchronization, lifetime, and C++ platform rules (Web requires pthreads).
 '''
 details.ja = '''
+- `setActive(false)` はフレームタイマー（`callAfter`、`callEvery`、`callEveryCatchUp`）を一時停止しますが、非同期タイマー（`callAfterAsync`、`callEveryAsync`）は止めません。所有ノードを無効にするときは、非同期タイマーを自分でキャンセルしてください。コールバックはスケジューラスレッドで実行され、アクティブ状態のフラグは同期されていない通常の `bool` なので、そこで `isActive()` を確認するよりキャンセルする方が安全です。`cancelAsyncTimer(id)` は実行中のコールバックを待つため、そのコールバックが必要とする mutex を保持せずに呼んでください。ここでは `timerId` は、どちらかの非同期予約関数が返した ID を保持する tcApp メンバーです。このタイマーの所有ノードに、メインスレッドで `setActive(false)` を呼んでください。祖先を無効にしても子孫のこのオーバーライドは呼ばれないため、子孫の非同期タイマーは明示的にキャンセルしてください。
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `interval` の単位は秒です。正の間隔では、最初の呼び出しは 1 間隔後になります。`cancelAsyncTimer()` に渡せる `uint64_t` のタイマー ID を返します。
 - 繰り返し時は、コールバックの完了時刻ではなく前回の絶対予定時刻から次の予定を進め、ずれの蓄積を避けます。次の予定時刻がすでに過ぎている場合は、取りこぼした間隔をすべて再実行せず、現在時刻に設定し直します。
 - 間隔が 0 以下の場合は現在、繰り返さずにコールバックを一度だけ予約します。
@@ -23245,6 +23420,14 @@ details.ja = '''
 - スケジューラスレッド、同期、寿命、C++ の対応環境（Web では pthreads が必要）という共通の規則は `Node::callAfterAsync` を参照してください。
 '''
 details.ko = '''
+- `setActive(false)`는 프레임 타이머(`callAfter`, `callEvery`, `callEveryCatchUp`)를 일시 정지하지만 비동기 타이머(`callAfterAsync`, `callEveryAsync`)는 중단하지 않습니다. 소유 노드를 비활성화할 때 비동기 타이머를 직접 취소합니다. 콜백은 스케줄러 스레드에서 실행되고 활성 플래그는 동기화되지 않은 일반 `bool`이므로 콜백에서 `isActive()`를 확인하는 것보다 취소가 안전합니다. `cancelAsyncTimer(id)`는 실행 중인 콜백을 기다리므로 콜백이 필요로 하는 mutex를 잡지 않고 호출합니다. 여기서 `timerId`는 두 비동기 예약 함수 중 하나가 반환한 ID를 저장하는 tcApp 멤버입니다. 이 타이머의 소유 노드에서 메인 스레드로 `setActive(false)`를 호출합니다. 조상을 비활성화해도 하위 노드의 이 재정의 함수는 호출되지 않으므로 하위 노드의 비동기 타이머를 명시적으로 취소합니다.
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `interval`의 단위는 초입니다. 양수 간격에서는 첫 호출을 한 간격 뒤에 실행합니다. `cancelAsyncTimer()`에 전달할 수 있는 `uint64_t` 타이머 ID를 반환합니다.
 - 반복 시 콜백 완료 시각이 아니라 직전의 절대 예정 시각에서 다음 일정을 진행하여 오차가 누적되지 않도록 합니다. 다음 예정 시각이 이미 지났으면 놓친 간격을 모두 재실행하지 않고 현재 시각으로 다시 설정합니다.
 - 간격이 0 이하이면 현재는 반복하지 않고 콜백을 한 번만 예약합니다.
@@ -24728,16 +24911,43 @@ description.en = "Returns the node's visible flag."
 description.ja = "ノードの表示フラグを返す。"
 description.ko = "노드의 표시 플래그를 반환한다."
 details.en = '''
+- `setVisible(false)` hides this node and its subtree and stops mouse hit testing. Updates, timers, and key events keep running. Use `setActive(false)` to stop updates, frame timers, drawing, keys, and mouse hits; async timers need separate cancellation (see `Node::callAfterAsync`). Here `dialog` is a tcApp member pointing to a child node.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - Returns this node's stored flag, which defaults to `true`; it does not check this node's active state or any ancestor's flags.
 - See `Node::setActive` for the active and visible state rules.
 - This API is available in C++ only.
 '''
 details.ja = '''
+- `setVisible(false)` は、このノードと子孫を非表示にし、マウスの当たり判定を止めます。更新、タイマー、キーイベントは続きます。更新、フレームタイマー、描画、キー、マウスの当たり判定を止めるには `setActive(false)` を使ってください。非同期タイマーは別途キャンセルが必要です（`Node::callAfterAsync` を参照してください）。ここでは `dialog` は子ノードを指す tcApp メンバーです。
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - このノードが保持するフラグを返します。既定値は `true` で、このノードのアクティブ状態や祖先のフラグは確認しません。
 - アクティブ状態と表示状態の規則は `Node::setActive` を参照してください。
 - この API は C++ のみで利用できます。
 '''
 details.ko = '''
+- `setVisible(false)`는 이 노드와 하위 트리를 숨기고 마우스 히트 판정을 중단합니다. 업데이트, 타이머, 키 이벤트는 계속 실행합니다. 업데이트, 프레임 타이머, 그리기, 키, 마우스 히트 판정을 중단하려면 `setActive(false)`를 사용합니다. 비동기 타이머는 별도로 취소해야 합니다(`Node::callAfterAsync`를 참조합니다). 여기서 `dialog`는 자식 노드를 가리키는 tcApp 멤버입니다.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - 이 노드가 저장한 플래그를 반환합니다. 기본값은 `true`이며 이 노드의 활성 상태나 조상의 플래그는 확인하지 않습니다.
 - 활성 상태와 표시 상태의 규칙은 `Node::setActive`를 참조하세요.
 - 이 API는 C++에서만 사용할 수 있습니다.
@@ -24971,6 +25181,14 @@ description.en = "Sets the node's active state."
 description.ja = "ノードのアクティブ状態を設定する。"
 description.ko = "노드의 활성 상태를 설정한다."
 details.en = '''
+- `setActive(false)` pauses frame timers (`callAfter`, `callEvery`, `callEveryCatchUp`), but does not stop async timers (`callAfterAsync`, `callEveryAsync`). Cancel an async timer yourself when deactivating its owner. Canceling is safer than checking `isActive()` in the callback: the callback runs on the scheduler thread and the plain `bool` active flag is not synchronized. `cancelAsyncTimer(id)` waits for a running callback; hold no mutex the callback needs. Here `timerId` is a tcApp member holding the ID returned by either async scheduling call. Call `setActive(false)` on this timer owner on the main thread. Deactivating an ancestor does not call this override on descendants; cancel their async timers explicitly.
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `setActive(false)` skips updates, drawing, Mod updates and drawing, frame timer processing, keyboard events, and mouse hit testing for this node and its descendants.
 - `setVisible(false)` skips drawing and mouse hit testing for the subtree, while updates, frame timers, and keyboard events continue. Neither flag pauses async timers.
 - `setActive(false)` immediately drops a mouse grab held by this node or a descendant. That node receives no further drag or release; the release goes to the hit node as usual. Reactivating the subtree does not restore the grab.
@@ -24986,6 +25204,14 @@ struct tcApp : tc::App {
 - This API is available in C++ only.
 '''
 details.ja = '''
+- `setActive(false)` はフレームタイマー（`callAfter`、`callEvery`、`callEveryCatchUp`）を一時停止しますが、非同期タイマー（`callAfterAsync`、`callEveryAsync`）は止めません。所有ノードを無効にするときは、非同期タイマーを自分でキャンセルしてください。コールバックはスケジューラスレッドで実行され、アクティブ状態のフラグは同期されていない通常の `bool` なので、そこで `isActive()` を確認するよりキャンセルする方が安全です。`cancelAsyncTimer(id)` は実行中のコールバックを待つため、そのコールバックが必要とする mutex を保持せずに呼んでください。ここでは `timerId` は、どちらかの非同期予約関数が返した ID を保持する tcApp メンバーです。このタイマーの所有ノードに、メインスレッドで `setActive(false)` を呼んでください。祖先を無効にしても子孫のこのオーバーライドは呼ばれないため、子孫の非同期タイマーは明示的にキャンセルしてください。
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `setActive(false)` にすると、このノードと子孫の更新、描画、Mod の更新と描画、フレームタイマーの処理、キーボードイベント、マウスの当たり判定をスキップします。
 - `setVisible(false)` にすると、サブツリーの描画とマウスの当たり判定をスキップしますが、更新、フレームタイマー、キーボードイベントは続きます。どちらのフラグも非同期タイマーは停止しません。
 - `setActive(false)` は、このノードまたは子孫が保持するマウスの捕捉を直ちに解除します。そのノードには以後のドラッグとリリースは届かず、リリースは通常どおりヒットしたノードに届きます。再び有効にしても捕捉は戻りません。
@@ -25001,6 +25227,14 @@ struct tcApp : tc::App {
 - この API は C++ のみで利用できます。
 '''
 details.ko = '''
+- `setActive(false)`는 프레임 타이머(`callAfter`, `callEvery`, `callEveryCatchUp`)를 일시 정지하지만 비동기 타이머(`callAfterAsync`, `callEveryAsync`)는 중단하지 않습니다. 소유 노드를 비활성화할 때 비동기 타이머를 직접 취소합니다. 콜백은 스케줄러 스레드에서 실행되고 활성 플래그는 동기화되지 않은 일반 `bool`이므로 콜백에서 `isActive()`를 확인하는 것보다 취소가 안전합니다. `cancelAsyncTimer(id)`는 실행 중인 콜백을 기다리므로 콜백이 필요로 하는 mutex를 잡지 않고 호출합니다. 여기서 `timerId`는 두 비동기 예약 함수 중 하나가 반환한 ID를 저장하는 tcApp 멤버입니다. 이 타이머의 소유 노드에서 메인 스레드로 `setActive(false)`를 호출합니다. 조상을 비활성화해도 하위 노드의 이 재정의 함수는 호출되지 않으므로 하위 노드의 비동기 타이머를 명시적으로 취소합니다.
+```cpp
+void tcApp::onActiveChanged(bool active) {
+    if (!active) {
+        cancelAsyncTimer(timerId);
+    }
+}
+```
 - `setActive(false)`는 이 노드와 자손의 업데이트, 그리기, Mod 업데이트와 그리기, 프레임 타이머 처리, 키보드 이벤트, 마우스 히트 판정을 건너뜁니다.
 - `setVisible(false)`는 하위 트리의 그리기와 마우스 히트 판정을 건너뛰지만 업데이트, 프레임 타이머, 키보드 이벤트는 계속 실행합니다. 어느 플래그도 비동기 타이머를 일시 정지하지 않습니다.
 - `setActive(false)`는 이 노드 또는 자손이 보유한 마우스 캡처를 즉시 해제합니다. 해당 노드는 이후 드래그나 릴리스를 받지 않으며 릴리스는 평소처럼 히트한 노드로 전달됩니다. 하위 트리를 다시 활성화해도 캡처는 복구되지 않습니다.
@@ -25362,16 +25596,43 @@ description.en = "Sets the node's visible state."
 description.ja = "ノードの表示状態を設定する。"
 description.ko = "노드의 표시 상태를 설정한다."
 details.en = '''
+- `setVisible(false)` hides this node and its subtree and stops mouse hit testing. Updates, timers, and key events keep running. Use `setActive(false)` to stop updates, frame timers, drawing, keys, and mouse hits; async timers need separate cancellation (see `Node::callAfterAsync`). Here `dialog` is a tcApp member pointing to a child node.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - The flag defaults to `true`. When its value changes, the setter stores it and immediately calls `onVisibleChanged(visible)` on this node; setting the same value does nothing.
 - See `Node::setActive` for how visibility affects descendants, drawing, events, and timers.
 - This API is available in C++ only.
 '''
 details.ja = '''
+- `setVisible(false)` は、このノードと子孫を非表示にし、マウスの当たり判定を止めます。更新、タイマー、キーイベントは続きます。更新、フレームタイマー、描画、キー、マウスの当たり判定を止めるには `setActive(false)` を使ってください。非同期タイマーは別途キャンセルが必要です（`Node::callAfterAsync` を参照してください）。ここでは `dialog` は子ノードを指す tcApp メンバーです。
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - フラグの既定値は `true` です。値が変わると、新しい値を保存してから、このノードの `onVisibleChanged(visible)` を直ちに呼びます。同じ値を設定しても何もしません。
 - 表示状態が子孫、描画、イベント、タイマーに与える影響は `Node::setActive` を参照してください。
 - この API は C++ のみで利用できます。
 '''
 details.ko = '''
+- `setVisible(false)`는 이 노드와 하위 트리를 숨기고 마우스 히트 판정을 중단합니다. 업데이트, 타이머, 키 이벤트는 계속 실행합니다. 업데이트, 프레임 타이머, 그리기, 키, 마우스 히트 판정을 중단하려면 `setActive(false)`를 사용합니다. 비동기 타이머는 별도로 취소해야 합니다(`Node::callAfterAsync`를 참조합니다). 여기서 `dialog`는 자식 노드를 가리키는 tcApp 멤버입니다.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - 플래그의 기본값은 `true`입니다. 값이 바뀌면 새 값을 저장한 뒤 이 노드의 `onVisibleChanged(visible)`를 즉시 호출합니다. 같은 값을 설정하면 아무 작업도 하지 않습니다.
 - 표시 상태가 자손, 그리기, 이벤트, 타이머에 미치는 영향은 `Node::setActive`를 참조하세요.
 - 이 API는 C++에서만 사용할 수 있습니다.
@@ -61315,6 +61576,21 @@ description.en = "Set the current drawing color."
 description.ja = "描画に使う色を設定する。"
 description.ko = "그리기에 사용할 색상을 설정한다."
 details.en = '''
+- While a Material is selected, lit meshes use its base color; `setColor()` does not tint them. Set the Material base color instead (here `material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - TrussC colors use float channels in the 0-1 range instead of 0-255; `setColor(1, 0, 0)` is pure red. There are three overloads: `setColor(r, g, b, a = 1)`, grayscale `setColor(gray, a = 1)`, and `setColor(const Color&)`, which also accepts the named colors in the `colors` namespace (`colors::white`, `colors::crimson`, ...).
 - This color applies to both fill and stroke: whichever of `fill()` / `noFill()` is active decides which one is actually drawn, but both use the same current color until you call `setColor` again.
 - `setColorHSB`, `setColorOKLCH`, and `setColorOKLab` set the same underlying color from a different color space; after any of them, `getColor()` returns the equivalent sRGB value, not the original HSB/OKLCH/OKLab numbers.
@@ -61322,12 +61598,42 @@ details.en = '''
 '''
 of_notes.en = "Range 0-1 instead of 0-255"
 details.ja = '''
+- Material の選択中、ライティング付きメッシュはそのベースカラーを使い、`setColor()` では着色できません。代わりに Material のベースカラーを設定してください（ここでは `material` は tcApp のメンバーです）。GPU PBR 経路では、頂点 RGBA（ある場合）とベースカラーテクスチャを Material のベース RGBA に掛け合わせます。`clearMaterial()` でライティングなしの描画に戻り、頂点色のないメッシュは `setColor()` を使います。
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - TrussC の色は 0-255 ではなく、0-1 の範囲の float チャンネルで表します。`setColor(1, 0, 0)` は純粋な赤になります。オーバーロードは 3 つあります。`setColor(r, g, b, a = 1)`、グレースケール用の `setColor(gray, a = 1)`、そして `setColor(const Color&)` です。後者は `colors` 名前空間の名前付きカラー（`colors::white`、`colors::crimson` など）も受け取れます。
 - この色は塗りつぶしと輪郭の両方に使われます。`fill()` / `noFill()` のどちらが有効かによって実際に描かれるのはどちらか一方になりますが、次に `setColor` を呼ぶまで両方が同じ色を共有します。
 - `setColorHSB`、`setColorOKLCH`、`setColorOKLab` は、別の色空間から同じ内部の色を設定します。これらを呼んだ後に `getColor()` を呼ぶと、元の HSB/OKLCH/OKLab の数値ではなく、それに相当する sRGB の値が返ります。
 - 設定した色は、次に `setColor*` 系の関数を呼ぶまで有効です。`pushStyle()` / `popStyle()` を使うと、他の描画スタイルと一緒にこの色も保存・復元できます。
 '''
 details.ko = '''
+- Material이 선택된 동안 조명이 적용되는 메시는 해당 기본 색상을 사용하며 `setColor()`로 착색할 수 없습니다. 대신 Material의 기본 색상을 설정합니다(여기서 `material`은 tcApp 멤버입니다). GPU PBR 경로에서는 정점 RGBA(있는 경우)와 기본 색상 텍스처를 Material의 기본 RGBA에 곱합니다. `clearMaterial()`을 호출하면 조명 없는 그리기로 돌아가며 정점 색상이 없는 메시는 `setColor()`를 사용합니다.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - TrussC의 색상은 0-255가 아니라 0-1 범위의 float 채널로 표현합니다. `setColor(1, 0, 0)`은 순수한 빨강이 됩니다. 오버로드는 세 가지입니다. `setColor(r, g, b, a = 1)`, 그레이스케일용 `setColor(gray, a = 1)`, 그리고 `setColor(const Color&)`입니다. 후자는 `colors` 네임스페이스의 이름 붙은 색상(`colors::white`, `colors::crimson` 등)도 받을 수 있습니다.
 - 이 색상은 채우기와 외곽선 모두에 적용됩니다. `fill()` / `noFill()` 중 어느 것이 활성인지에 따라 실제로 그려지는 쪽은 하나뿐이지만, 다음에 `setColor`를 호출하기 전까지 둘은 같은 색을 공유합니다.
 - `setColorHSB`, `setColorOKLCH`, `setColorOKLab`은 다른 색공간에서 같은 내부 색상을 설정합니다. 이들을 호출한 후 `getColor()`를 호출하면 원래의 HSB/OKLCH/OKLab 수치가 아니라 그에 대응하는 sRGB 값이 반환됩니다.
@@ -62087,6 +62393,21 @@ description.en = "Selects a material for subsequent mesh drawing."
 description.ja = "以降のメッシュ描画に使うマテリアルを選択する。"
 description.ko = "이후 메시 그리기에 사용할 재질을 선택한다."
 details.en = '''
+- While a Material is selected, lit meshes use its base color; `setColor()` does not tint them. Set the Material base color instead (here `material` is a tcApp member). On the GPU PBR path, vertex RGBA (when present) and the base color texture multiply the Material base RGBA. `clearMaterial()` restores unlit drawing; meshes without vertex colors then use `setColor()`.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - GPU PBR defaults to `AlphaMode::Opaque`. `Cutout` discards alpha below `getAlphaCutoff()` (default `0.5`); alpha is base color × vertex color × base color texture. Cutout shadows use the same alpha. `Blend` enables alpha blending and depth testing, with depth writes off; it casts a full opaque shadow (there is no API for partial Blend shadows). Opaque and Cutout test and write depth.
 - Blend meshes are not sorted automatically; draw opaque objects first, then Blend objects back to front.
 ```cpp
@@ -62111,6 +62432,21 @@ void tcApp::draw() {
 ```
 '''
 details.ja = '''
+- Material の選択中、ライティング付きメッシュはそのベースカラーを使い、`setColor()` では着色できません。代わりに Material のベースカラーを設定してください（ここでは `material` は tcApp のメンバーです）。GPU PBR 経路では、頂点 RGBA（ある場合）とベースカラーテクスチャを Material のベース RGBA に掛け合わせます。`clearMaterial()` でライティングなしの描画に戻り、頂点色のないメッシュは `setColor()` を使います。
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - GPU PBR の既定値は `AlphaMode::Opaque` です。`Cutout` はベース色 × 頂点色 × ベース色テクスチャのアルファが `getAlphaCutoff()`（既定値 `0.5`）未満なら破棄し、影にも同じアルファを使います。`Blend` はアルファブレンドと深度判定を有効にし、深度を書き込まず、完全に不透明な影を落とします（Blend の部分的な影を指定する API はありません）。Opaque と Cutout は深度の判定と書き込みを行います。
 - Blend メッシュは自動で並べ替えません。不透明な物体の後に、Blend の物体を奥から手前へ描画してください。
 ```cpp
@@ -62135,6 +62471,21 @@ void tcApp::draw() {
 ```
 '''
 details.ko = '''
+- Material이 선택된 동안 조명이 적용되는 메시는 해당 기본 색상을 사용하며 `setColor()`로 착색할 수 없습니다. 대신 Material의 기본 색상을 설정합니다(여기서 `material`은 tcApp 멤버입니다). GPU PBR 경로에서는 정점 RGBA(있는 경우)와 기본 색상 텍스처를 Material의 기본 RGBA에 곱합니다. `clearMaterial()`을 호출하면 조명 없는 그리기로 돌아가며 정점 색상이 없는 메시는 `setColor()`를 사용합니다.
+```cpp
+void tcApp::draw() {
+    material.setBaseColor(1, 0, 0);
+    setMaterial(material);
+    drawSphere(100);
+}
+```
+```cpp
+void tcApp::drawUnlit() {
+    clearMaterial();
+    setColor(0, 0, 1);
+    drawSphere(60);
+}
+```
 - GPU PBR의 기본값은 `AlphaMode::Opaque`입니다. `Cutout`은 기본 색상 × 정점 색상 × 기본 색상 텍스처의 알파가 `getAlphaCutoff()`(기본값 `0.5`)보다 작으면 버리며 그림자에도 같은 알파를 사용합니다. `Blend`는 알파 블렌딩과 깊이 판정을 켜고 깊이 기록을 끄며 완전히 불투명한 그림자를 만듭니다(Blend의 부분 그림자 API는 없습니다). Opaque와 Cutout은 깊이를 판정하고 기록합니다.
 - Blend 메시는 자동 정렬되지 않습니다. 불투명 물체를 먼저 그리고 Blend 물체를 뒤에서 앞으로 그리세요.
 ```cpp
@@ -62637,6 +62988,13 @@ description.en = "Sets the alignment anchor for Font and bitmap text."
 description.ja = "Font とビットマップテキストの揃えの基準点を設定する。"
 description.ko = "Font 및 비트맵 텍스트의 정렬 기준점을 설정한다."
 details.en = '''
+- This setting does not apply to GlyphBatch. Use `batch.setAlign()` before `add()` on a batch already configured with `setFont(font)`.
+```cpp
+void tcApp::buildLabel() {
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - For N horizontal lines, the Font block is `N * lineHeight` tall: `Top`, `Center`, and `Bottom` anchor the block, with `(lineHeight - (ascent - descent)) / 2` above and below each metric box; `Baseline` anchors the first line's baseline.
 - Sets the horizontal anchor `h` (`Left`, `Center`, or `Right`) and vertical anchor `v` (`Top`, `Center`, `Bottom`, or `Baseline`) used by every `drawBitmapString` overload and by `drawBitmapStringHighlight` for the (x, y) position passed to them. The default is `(Left, Top)`.
 - The horizontal anchor is measured against each string's own width at draw time, so it follows the text as its content changes between calls; for multi-line text, `Center` centers each line on x and `Right` aligns each line’s right edge to x, as with horizontal `Font::drawString`.
@@ -62645,6 +63003,13 @@ details.en = '''
 - This value is part of the saved drawing style, so it is captured and restored by `pushStyle()`/`popStyle()`.
 '''
 details.ja = '''
+- この設定は GlyphBatch には適用されません。`setFont(font)` で設定済みのバッチに、`add()` の前に `batch.setAlign()` を使ってください。
+```cpp
+void tcApp::buildLabel() {
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - 横書きの Font テキストは N 行で高さ `N * lineHeight` のブロックを作り、`Top`・`Center`・`Bottom` はブロックを基準に、各メトリクスボックスの上下に `(lineHeight - (ascent - descent)) / 2` を配置します。`Baseline` は先頭行のベースラインを基準にします。
 - `drawBitmapString` のすべてのオーバーロードと `drawBitmapStringHighlight` が、引数の (x, y) をどこに合わせるかを決める、水平方向の基準 `h`（`Left`、`Center`、`Right`）と垂直方向の基準 `v`（`Top`、`Center`、`Bottom`、`Baseline`）を設定します。既定値は `(Left, Top)` です。
 - 水平方向の基準点は描画のたびに、その文字列自身の幅を使って計算されます。そのため呼び出しごとにテキストの内容が変わっても追従します。複数行テキストでは、横書きの `Font::drawString` と同じく、`Center` は各行の中央を x に、`Right` は各行の右端を x に揃えます。
@@ -62653,6 +63018,13 @@ details.ja = '''
 - この値は描画スタイルの一部として保存されるため、`pushStyle()` / `popStyle()` で保存・復元されます。
 '''
 details.ko = '''
+- 이 설정은 GlyphBatch에 적용되지 않습니다. `setFont(font)`로 설정한 배치에서 `add()` 전에 `batch.setAlign()`을 사용합니다.
+```cpp
+void tcApp::buildLabel() {
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - 가로쓰기 Font 텍스트는 N줄로 높이가 `N * lineHeight`인 블록을 만들며 `Top`, `Center`, `Bottom`은 블록을 기준으로 각 메트릭 상자 위아래에 `(lineHeight - (ascent - descent)) / 2`를 배치합니다. `Baseline`은 첫 줄의 기준선을 기준으로 합니다.
 - `drawBitmapString`의 모든 오버로드와 `drawBitmapStringHighlight`가 전달받은 (x, y)를 어디에 맞출지 정하는, 수평 기준 `h`(`Left`, `Center`, `Right`)와 수직 기준 `v`(`Top`, `Center`, `Bottom`, `Baseline`)를 설정합니다. 기본값은 `(Left, Top)`입니다.
 - 수평 기준점은 그릴 때마다 해당 문자열 자신의 너비를 기준으로 다시 계산되므로, 호출마다 텍스트 내용이 바뀌어도 따라갑니다. 여러 줄 텍스트에서는 가로쓰기 `Font::drawString`과 같이 `Center`는 각 줄의 중앙을 x에, `Right`는 각 줄의 오른쪽 끝을 x에 맞춥니다.
@@ -69536,18 +69908,45 @@ description.en = "Handles a key press."
 description.ja = "キーの押下を処理する。"
 description.ko = "키 누름을 처리한다."
 details.en = '''
+- `setVisible(false)` hides this node and its subtree and stops mouse hit testing. Updates, timers, and key events keep running. Use `setActive(false)` to stop updates, frame timers, drawing, keys, and mouse hits; async timers need separate cancellation (see `Node::callAfterAsync`). Here `dialog` is a tcApp member pointing to a child node.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - Override `bool onKeyPress(const KeyEventArgs& e)` or `bool onKeyPress(int key)`; the base event-argument overload forwards to the simpler overload, which returns `false`. `e` also provides modifier keys and `isRepeat`.
 - Keys are sent through the active tree rather than only to the hovered or selected node. Children are visited in reverse draw order before their parent; a node or Mod returning `true` stops the remaining traversal.
 - Inactive subtrees and children marked dead are skipped; visibility and the event-enabled flag are not checked.
 - See `Node::onMousePress` for App ordering, earlier listener consumption, and the order of a node's handler and its Mods.
 '''
 details.ja = '''
+- `setVisible(false)` は、このノードと子孫を非表示にし、マウスの当たり判定を止めます。更新、タイマー、キーイベントは続きます。更新、フレームタイマー、描画、キー、マウスの当たり判定を止めるには `setActive(false)` を使ってください。非同期タイマーは別途キャンセルが必要です（`Node::callAfterAsync` を参照してください）。ここでは `dialog` は子ノードを指す tcApp メンバーです。
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - `bool onKeyPress(const KeyEventArgs& e)` または `bool onKeyPress(int key)` をオーバーライドします。基底実装のイベント引数版は簡易版に転送し、簡易版は `false` を返します。`e` では修飾キーと `isRepeat` も取得できます。
 - キーは、ホバー中や選択中のノードだけでなく、アクティブなツリーへ送られます。親より先に子を描画の逆順で呼び、ノードまたは Mod が `true` を返すと残りの呼び出しを止めます。
 - 非アクティブな部分ツリーと削除予定の子は除外します。表示状態とイベントフラグは確認しません。
 - App との呼び出し順、それ以前のリスナーによる処理済みの扱い、ノードのハンドラと Mod の順序については `Node::onMousePress` を参照してください。
 '''
 details.ko = '''
+- `setVisible(false)`는 이 노드와 하위 트리를 숨기고 마우스 히트 판정을 중단합니다. 업데이트, 타이머, 키 이벤트는 계속 실행합니다. 업데이트, 프레임 타이머, 그리기, 키, 마우스 히트 판정을 중단하려면 `setActive(false)`를 사용합니다. 비동기 타이머는 별도로 취소해야 합니다(`Node::callAfterAsync`를 참조합니다). 여기서 `dialog`는 자식 노드를 가리키는 tcApp 멤버입니다.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - Node 파생 클래스에서 `bool onKeyPress(const KeyEventArgs& e)` 또는 `bool onKeyPress(int key)`를 재정의합니다. 기본 이벤트 인자 버전은 간단한 버전으로 전달하며, 간단한 버전은 `false`를 반환합니다. `e`는 보조 키와 `isRepeat`도 제공합니다.
 - 키는 호버하거나 선택한 노드에만 보내지 않고 활성 트리를 통해 전달합니다. 부모보다 먼저 자식을 그리기 역순으로 방문하며, 노드나 Mod가 `true`를 반환하면 남은 순회를 중단합니다.
 - 비활성 하위 트리와 삭제 표시된 자식은 제외합니다. 표시 상태와 이벤트 플래그는 확인하지 않습니다.
@@ -69568,16 +69967,43 @@ description.en = "Handles a key release."
 description.ja = "キーのリリースを処理する。"
 description.ko = "키 해제를 처리한다."
 details.en = '''
+- `setVisible(false)` hides this node and its subtree and stops mouse hit testing. Updates, timers, and key events keep running. Use `setActive(false)` to stop updates, frame timers, drawing, keys, and mouse hits; async timers need separate cancellation (see `Node::callAfterAsync`). Here `dialog` is a tcApp member pointing to a child node.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - Override `bool onKeyRelease(const KeyEventArgs& e)` or `bool onKeyRelease(int key)`; the base event-argument overload forwards to the simpler overload, which returns `false`. The event-argument overload provides modifier keys and `isRepeat`.
 - Release uses the same tree traversal as `Node::onKeyPress`: active children are visited in reverse draw order before their parent, and `true` stops the remaining traversal. Visibility and the event-enabled flag do not gate delivery.
 - A key press does not reserve its release for the same node; release starts a new traversal. See `Node::onMousePress` for shared input-handler ordering.
 '''
 details.ja = '''
+- `setVisible(false)` は、このノードと子孫を非表示にし、マウスの当たり判定を止めます。更新、タイマー、キーイベントは続きます。更新、フレームタイマー、描画、キー、マウスの当たり判定を止めるには `setActive(false)` を使ってください。非同期タイマーは別途キャンセルが必要です（`Node::callAfterAsync` を参照してください）。ここでは `dialog` は子ノードを指す tcApp メンバーです。
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - `bool onKeyRelease(const KeyEventArgs& e)` または `bool onKeyRelease(int key)` をオーバーライドします。基底実装のイベント引数版は簡易版に転送し、簡易版は `false` を返します。イベント引数版では修飾キーと `isRepeat` を取得できます。
 - リリースは `Node::onKeyPress` と同じ順序でツリーへ送られます。親より先にアクティブな子を描画の逆順で呼び、`true` が返ると残りの呼び出しを止めます。表示状態とイベントフラグは呼び出しを制限しません。
 - キーの押下を受け取っても、同じノードへのリリースは予約されません。リリース時に新たにツリーをたどります。入力ハンドラ共通の呼び出し順については `Node::onMousePress` を参照してください。
 '''
 details.ko = '''
+- `setVisible(false)`는 이 노드와 하위 트리를 숨기고 마우스 히트 판정을 중단합니다. 업데이트, 타이머, 키 이벤트는 계속 실행합니다. 업데이트, 프레임 타이머, 그리기, 키, 마우스 히트 판정을 중단하려면 `setActive(false)`를 사용합니다. 비동기 타이머는 별도로 취소해야 합니다(`Node::callAfterAsync`를 참조합니다). 여기서 `dialog`는 자식 노드를 가리키는 tcApp 멤버입니다.
+```cpp
+void tcApp::closeDialog() {
+    dialog->setVisible(false);
+}
+void tcApp::pauseDialog() {
+    dialog->setActive(false);
+}
+```
 - `bool onKeyRelease(const KeyEventArgs& e)` 또는 `bool onKeyRelease(int key)`를 재정의합니다. 기본 이벤트 인자 버전은 간단한 버전으로 전달하며, 간단한 버전은 `false`를 반환합니다. 이벤트 인자 버전은 보조 키와 `isRepeat`를 제공합니다.
 - 해제는 `Node::onKeyPress`와 같은 순서로 트리에 전달합니다. 부모보다 먼저 활성 자식을 그리기 역순으로 방문하며 `true`를 반환하면 남은 순회를 중단합니다. 표시 상태와 이벤트 플래그는 전달을 제한하지 않습니다.
 - 키 누름을 받았다고 같은 노드에 해제가 예약되지는 않습니다. 해제 시 트리를 새로 순회합니다. 입력 핸들러의 공통 호출 순서는 `Node::onMousePress`를 참조하세요.
@@ -76506,6 +76932,14 @@ description.en = "Stores glyphs for repeated drawing; use it instead of drawStri
 description.ja = "グリフを保持して繰り返し描画します。文字列やグリフごとの配置を再利用するときに、drawString の代わりに使います。"
 description.ko = "글리프를 저장하여 반복해서 그립니다. 텍스트나 글리프별 배치를 재사용할 때 drawString 대신 사용합니다."
 details.en = '''
+- GlyphBatch uses its own color (default white) and alignment (default Left/Top); it does not read global `setColor()` or `setTextAlign()`. Set them on the batch before `add()`. Here `batch` is a tcApp member already configured with `setFont(font)`; draw it with `batch.draw()` in `draw()`.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - GlyphBatch reuses built text and gives each glyph its own color and matrix (for rotation, for example). Font::drawString normally draws text, but rebuilding its layout on every call can be costly. GlyphBatch builds the text once and draws it repeatedly. Like Mesh, it separates building from drawing with draw().
 
 Create the batch, set a loaded font, add once, and draw every frame:
@@ -76546,6 +76980,14 @@ void tcApp::rebuildText() {
 - Configure Font options before setFont(); see GlyphBatch::setFont for copying behavior. Rebuild after Font::clearAtlas.
 '''
 details.ja = '''
+- GlyphBatch は独自の色（既定値は白）と揃え（既定値は Left/Top）を使い、グローバルの `setColor()` や `setTextAlign()` は読み取りません。`add()` の前にバッチ側で設定してください。ここでは `batch` は `setFont(font)` で設定済みの tcApp メンバーです。`draw()` で `batch.draw()` を呼んで描画します。
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - GlyphBatch は、一度組み立てたテキストを繰り返し描画し、一文字ずつ色や Matrix（回転など）を指定するために使います。通常は Font::drawString で文字を描画しますが、呼び出すたびに配置を再構築するため、処理が重くなる場合があります。GlyphBatch は組み立てたテキストを再利用できます。使い方は Mesh と似ていて、構築するコードと描画するコード（draw）を分けます。
 
 バッチを作り、読み込み済みのフォントを設定して一度追加し、毎フレーム描画します。
@@ -76586,6 +77028,14 @@ void tcApp::rebuildText() {
 - Font のオプションは setFont() より先に設定します。コピーの動作は GlyphBatch::setFont を参照してください。Font::clearAtlas 後は再構築してください。
 '''
 details.ko = '''
+- GlyphBatch는 자체 색상(기본값 흰색)과 정렬(기본값 Left/Top)을 사용하며 전역 `setColor()`나 `setTextAlign()`을 읽지 않습니다. `add()` 전에 배치에 설정합니다. 여기서 `batch`는 `setFont(font)`로 설정한 tcApp 멤버입니다. `draw()`에서 `batch.draw()`를 호출하여 그립니다.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - GlyphBatch는 한 번 구성한 텍스트를 반복해서 그리고 글리프마다 색상과 Matrix(회전 등)를 지정할 때 사용합니다. 보통 Font::drawString으로 텍스트를 그리지만 호출할 때마다 배치를 다시 구성하므로 처리 비용이 커질 수 있습니다. GlyphBatch는 구성한 텍스트를 재사용합니다. Mesh처럼 구성 코드와 그리기 코드(draw)를 분리합니다.
 
 배치를 만들고 로드된 폰트를 설정한 뒤 한 번 추가하고 매 프레임 그립니다.
@@ -76658,6 +77108,39 @@ description.ja = "以後の追加に使う水平・垂直揃えを設定しま�
 description.ko = "이후 추가에 사용할 가로/세로 정렬을 설정합니다. 기본값은 Font와 같은 Left/Top입니다."
 related = ["GlyphBatch::add", "GlyphBatch::setAlignToInk"]
 
+details.en = '''
+- GlyphBatch uses its own color (default white) and alignment (default Left/Top); it does not read global `setColor()` or `setTextAlign()`. Set them on the batch before `add()`. Here `batch` is a tcApp member already configured with `setFont(font)`; draw it with `batch.draw()` in `draw()`.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+'''
+
+details.ja = '''
+- GlyphBatch は独自の色（既定値は白）と揃え（既定値は Left/Top）を使い、グローバルの `setColor()` や `setTextAlign()` は読み取りません。`add()` の前にバッチ側で設定してください。ここでは `batch` は `setFont(font)` で設定済みの tcApp メンバーです。`draw()` で `batch.draw()` を呼んで描画します。
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+'''
+
+details.ko = '''
+- GlyphBatch는 자체 색상(기본값 흰색)과 정렬(기본값 Left/Top)을 사용하며 전역 `setColor()`나 `setTextAlign()`을 읽지 않습니다. `add()` 전에 배치에 설정합니다. 여기서 `batch`는 `setFont(font)`로 설정한 tcApp 멤버입니다. `draw()`에서 `batch.draw()`를 호출하여 그립니다.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+'''
+
 ["GlyphBatch::setAlignToInk"]
 category = "font"
 description.en = "Centers subsequent independent glyphs on their outline ink box instead of advance and line metrics."
@@ -76724,9 +77207,39 @@ category = "font"
 description.en = "Sets the color for later adds that omit a color; defaults to white (1,1,1,1)."
 description.ja = "色を省略した以後の追加に使う色を設定します。既定値は白 (1,1,1,1) です。"
 description.ko = "색상을 생략한 이후 추가에 사용할 색상을 설정합니다. 기본값은 흰색 (1,1,1,1)입니다."
-details.en = "A color passed to add replaces this setting for that add. The setting persists until setColor or resetColor, including across clear()."
-details.ja = "add に色を渡すと、その追加だけこの設定を置き換えます。設定は setColor または resetColor まで保持し、clear() でも残ります。"
-details.ko = "add에 전달한 색상은 해당 추가에서만 이 설정을 대체합니다. 설정은 setColor 또는 resetColor까지 유지하며 clear() 후에도 남습니다."
+details.en = '''
+- GlyphBatch uses its own color (default white) and alignment (default Left/Top); it does not read global `setColor()` or `setTextAlign()`. Set them on the batch before `add()`. Here `batch` is a tcApp member already configured with `setFont(font)`; draw it with `batch.draw()` in `draw()`.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+A color passed to add replaces this setting for that add. The setting persists until setColor or resetColor, including across clear().
+'''
+details.ja = '''
+- GlyphBatch は独自の色（既定値は白）と揃え（既定値は Left/Top）を使い、グローバルの `setColor()` や `setTextAlign()` は読み取りません。`add()` の前にバッチ側で設定してください。ここでは `batch` は `setFont(font)` で設定済みの tcApp メンバーです。`draw()` で `batch.draw()` を呼んで描画します。
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+add に色を渡すと、その追加だけこの設定を置き換えます。設定は setColor または resetColor まで保持し、clear() でも残ります。
+'''
+details.ko = '''
+- GlyphBatch는 자체 색상(기본값 흰색)과 정렬(기본값 Left/Top)을 사용하며 전역 `setColor()`나 `setTextAlign()`을 읽지 않습니다. `add()` 전에 배치에 설정합니다. 여기서 `batch`는 `setFont(font)`로 설정한 tcApp 멤버입니다. `draw()`에서 `batch.draw()`를 호출하여 그립니다.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
+add에 전달한 색상은 해당 추가에서만 이 설정을 대체합니다. 설정은 setColor 또는 resetColor까지 유지하며 clear() 후에도 남습니다.
+'''
 related = ["GlyphBatch::add", "GlyphBatch::resetColor", "GlyphBatch::clear"]
 
 ["GlyphBatch::getColor"]
@@ -76747,6 +77260,14 @@ related = ["GlyphBatch::setColor"]
 category = "font"
 description.en = "Appends retained text at a position or with a matrix, avoiding per-string matrix-stack changes."
 details.en = """
+- GlyphBatch uses its own color (default white) and alignment (default Left/Top); it does not read global `setColor()` or `setTextAlign()`. Set them on the batch before `add()`. Here `batch` is a tcApp member already configured with `setFont(font)`; draw it with `batch.draw()` in `draw()`.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - Use positioned strings to build labels once and draw them repeatedly. Set the batch Font first; omitted colors use the batch color. String layout follows Font::drawString, including wrapping, vertical forms and TCY.
 
 With a GlyphBatch member named batch configured with setFont(), add positioned text on the main thread in tcApp::setup, then call batch.draw() from draw():
@@ -76777,6 +77298,14 @@ void setup() {
 """
 description.ja = "文字列ごとの行列スタック操作を省き、位置または行列を指定して保持するテキストを追加します。"
 details.ja = """
+- GlyphBatch は独自の色（既定値は白）と揃え（既定値は Left/Top）を使い、グローバルの `setColor()` や `setTextAlign()` は読み取りません。`add()` の前にバッチ側で設定してください。ここでは `batch` は `setFont(font)` で設定済みの tcApp メンバーです。`draw()` で `batch.draw()` を呼んで描画します。
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - 位置付きの文字列でラベルを一度構築し、繰り返し描画します。先にバッチの Font を設定します。色を省略するとバッチ色を使います。文字列の配置は Font::drawString と同じで、折り返し、縦書き字形、縦中横を反映します。
 
 setFont() で設定済みの GlyphBatch メンバー batch を使い、メインスレッドの tcApp::setup で位置付きテキストを追加し、draw() で batch.draw() を呼びます。
@@ -76807,6 +77336,14 @@ void setup() {
 """
 description.ko = "문자열마다 행렬 스택을 조작하지 않고 위치 또는 행렬을 지정하여 유지할 텍스트를 추가합니다."
 details.ko = """
+- GlyphBatch는 자체 색상(기본값 흰색)과 정렬(기본값 Left/Top)을 사용하며 전역 `setColor()`나 `setTextAlign()`을 읽지 않습니다. `add()` 전에 배치에 설정합니다. 여기서 `batch`는 `setFont(font)`로 설정한 tcApp 멤버입니다. `draw()`에서 `batch.draw()`를 호출하여 그립니다.
+```cpp
+void tcApp::buildLabel() {
+    batch.setColor(Color(1, 0, 0));
+    batch.setAlign(Direction::Center, Direction::Center);
+    batch.add("Score", 200, 100);
+}
+```
 - 위치를 지정한 문자열로 레이블을 한 번 구성하고 반복해서 그립니다. 먼저 배치의 Font를 설정합니다. 색상을 생략하면 배치 색상을 사용합니다. 문자열 배치는 Font::drawString과 같으며 줄 바꿈, 세로쓰기 글리프 및 다테추요코를 반영합니다.
 
 setFont()로 설정한 GlyphBatch 멤버 batch를 사용하여 메인 스레드의 tcApp::setup에서 위치를 지정한 텍스트를 추가하고 draw()에서 batch.draw()를 호출합니다.
