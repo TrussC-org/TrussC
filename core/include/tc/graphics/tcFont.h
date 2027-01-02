@@ -1792,18 +1792,22 @@ public:
     bool isLoaded() const { return atlasManager_ != nullptr && !namedLoading_; }
 
     // -------------------------------------------------------------------------
-    // Alignment settings
+    // Legacy stored alignment (unused by layout; retained until v1.0.0)
     // -------------------------------------------------------------------------
+    [[deprecated("Use setTextAlign(h, v) or drawString(text, x, y, h, v) instead. Will be removed in v1.0.0")]]
     void setAlign(Direction h, Direction v) {
         alignH_ = h;
         alignV_ = v;
     }
 
+    [[deprecated("Use setTextAlign(h, v) or drawString(text, x, y, h, v) instead. Will be removed in v1.0.0")]]
     void setAlign(Direction h) {
         alignH_ = h;
     }
 
+    [[deprecated("Use setTextAlign(h, v) or drawString(text, x, y, h, v) instead. Will be removed in v1.0.0")]]
     Direction getAlignH() const { return alignH_; }
+    [[deprecated("Use setTextAlign(h, v) or drawString(text, x, y, h, v) instead. Will be removed in v1.0.0")]]
     Direction getAlignV() const { return alignV_; }
 
     // -------------------------------------------------------------------------

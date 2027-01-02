@@ -12001,38 +12001,50 @@ details.ko = '''
 
 ["Font::getAlignH"]
 keywords = ["anchor", "horizontal", "text"]
-description.en = "Returns the font's stored horizontal alignment."
-description.ja = "フォントに保存された水平方向の揃えを返す。"
-description.ko = "폰트에 저장된 수평 정렬을 반환한다."
+description.en = "Deprecated: use setTextAlign or explicit drawString alignment. Removed in v1.0.0."
+description.ja = "非推奨。setTextAlign または drawString の明示的な揃え引数を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. setTextAlign 또는 drawString의 명시적 정렬 인수를 사용한다. v1.0.0에서 제거된다."
 details.en = '''
 - Returns the `Direction` stored by `setAlign`; the default is `Direction::Left`.
-- Drawing, glyph iteration, and string outlines without explicit alignment use global text alignment instead; pass this value explicitly to use it.
+- Drawing, glyph iteration, and string outlines without explicit alignment use global text alignment instead. Use `setTextAlign(h, v)` for subsequent text or `drawString(text, x, y, h, v)` for one call.
 '''
 details.ja = '''
 - `setAlign` が保存した `Direction` を返します。既定値は `Direction::Left` です。
-- 揃えを明示しない描画、グリフの走査、文字列の輪郭生成は、代わりにグローバルなテキスト揃えを使います。この値を使う場合は引数として明示してください。
+- 揃えを明示しない描画、グリフの走査、文字列の輪郭生成は、代わりにグローバルなテキスト揃えを使います。以後のテキストには `setTextAlign(h, v)`、1 回の描画には `drawString(text, x, y, h, v)` を使ってください。
 '''
 details.ko = '''
 - `setAlign`이 저장한 `Direction`을 반환합니다. 기본값은 `Direction::Left`입니다.
-- 정렬을 명시하지 않은 그리기, 글리프 순회 및 문자열 윤곽선 생성은 전역 텍스트 정렬을 사용합니다. 이 값을 사용하려면 인수로 명시하세요.
+- 정렬을 명시하지 않은 그리기, 글리프 순회 및 문자열 윤곽선 생성은 전역 텍스트 정렬을 사용합니다. 이후 텍스트에는 `setTextAlign(h, v)`, 한 번의 그리기에는 `drawString(text, x, y, h, v)`를 사용하세요.
+'''
+related = ["setTextAlign", "Font::drawString"]
+snippet = '''
+void tcApp::draw() {
+    setTextAlign(Direction::Center, Direction::Center); font.drawString("Hello", getWidth() / 2, getHeight() / 2);
+}
 '''
 
 ["Font::getAlignV"]
 keywords = ["anchor", "vertical", "text"]
-description.en = "Returns the font's stored vertical alignment."
-description.ja = "フォントに保存された垂直方向の揃えを返す。"
-description.ko = "폰트에 저장된 수직 정렬을 반환한다."
+description.en = "Deprecated: use setTextAlign or explicit drawString alignment. Removed in v1.0.0."
+description.ja = "非推奨。setTextAlign または drawString の明示的な揃え引数を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. setTextAlign 또는 drawString의 명시적 정렬 인수를 사용한다. v1.0.0에서 제거된다."
 details.en = '''
 - Returns the vertical `Direction` stored by the two-argument `setAlign`; the default is `Direction::Top`.
-- Drawing, glyph iteration, and string outlines without explicit alignment use global text alignment instead; pass this value explicitly to use it.
+- Drawing, glyph iteration, and string outlines without explicit alignment use global text alignment instead. Use `setTextAlign(h, v)` for subsequent text or `drawString(text, x, y, h, v)` for one call.
 '''
 details.ja = '''
 - 引数が 2 個の `setAlign` が保存した垂直方向の `Direction` を返します。既定値は `Direction::Top` です。
-- 揃えを明示しない描画、グリフの走査、文字列の輪郭生成は、代わりにグローバルなテキスト揃えを使います。この値を使う場合は引数として明示してください。
+- 揃えを明示しない描画、グリフの走査、文字列の輪郭生成は、代わりにグローバルなテキスト揃えを使います。以後のテキストには `setTextAlign(h, v)`、1 回の描画には `drawString(text, x, y, h, v)` を使ってください。
 '''
 details.ko = '''
 - 인수가 두 개인 `setAlign`이 저장한 수직 `Direction`을 반환합니다. 기본값은 `Direction::Top`입니다.
-- 정렬을 명시하지 않은 그리기, 글리프 순회 및 문자열 윤곽선 생성은 전역 텍스트 정렬을 사용합니다. 이 값을 사용하려면 인수로 명시하세요.
+- 정렬을 명시하지 않은 그리기, 글리프 순회 및 문자열 윤곽선 생성은 전역 텍스트 정렬을 사용합니다. 이후 텍스트에는 `setTextAlign(h, v)`, 한 번의 그리기에는 `drawString(text, x, y, h, v)`를 사용하세요.
+'''
+related = ["setTextAlign", "Font::drawString"]
+snippet = '''
+void tcApp::draw() {
+    setTextAlign(Direction::Center, Direction::Center); font.drawString("Hello", getWidth() / 2, getHeight() / 2);
+}
 '''
 
 ["Font::getAscent"]
@@ -12676,9 +12688,9 @@ details.ko = '''
 
 ["Font::setAlign"]
 keywords = ["anchor", "justify", "text"]
-description.en = "Stores horizontal and optional vertical alignment settings."
-description.ja = "水平方向と任意の垂直方向の揃え設定を保存する。"
-description.ko = "수평 및 선택적인 수직 정렬 설정을 저장한다."
+description.en = "Deprecated: use setTextAlign or explicit drawString alignment. Removed in v1.0.0."
+description.ja = "非推奨。setTextAlign または drawString の明示的な揃え引数を使う。v1.0.0 で削除される。"
+description.ko = "사용 중단됨. setTextAlign 또는 drawString의 명시적 정렬 인수를 사용한다. v1.0.0에서 제거된다."
 details.en = '''
 - `setAlign(h, v)` stores both `Direction` values; `setAlign(h)` changes only the horizontal value. The stored defaults are `Direction::Left` and `Direction::Top`.
 - `getAlignH()` and `getAlignV()` return these values, but the default `drawString()`, `forEachGlyph()`, and `getStringPath()` overloads use global `setTextAlign()` settings. Pass explicit alignment arguments to those functions to choose alignment per call.
@@ -12690,6 +12702,12 @@ details.ja = '''
 details.ko = '''
 - `setAlign(h, v)`는 두 `Direction` 값을 저장하고, `setAlign(h)`는 수평 값만 변경합니다. 저장된 값의 기본값은 `Direction::Left`와 `Direction::Top`입니다.
 - `getAlignH()`와 `getAlignV()`는 이 값을 반환하지만, `drawString()`, `forEachGlyph()`, `getStringPath()`의 기본 오버로드는 전역 `setTextAlign()` 설정을 사용합니다. 호출마다 정렬을 선택하려면 해당 함수에 정렬 인수를 명시하세요.
+'''
+related = ["setTextAlign", "Font::drawString"]
+snippet = '''
+void tcApp::draw() {
+    setTextAlign(Direction::Center, Direction::Center); font.drawString("Hello", getWidth() / 2, getHeight() / 2);
+}
 '''
 
 ["Font::setHangingPunctuation"]

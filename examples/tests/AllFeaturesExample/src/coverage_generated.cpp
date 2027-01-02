@@ -1890,8 +1890,6 @@ struct Cover_Font : af::Scope<Font> {
         (void)af::val<Font>().enableWrap(af::val<bool>());
         (void)af::val<const Font>().forEachGlyph(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<Direction>(), af::val<Direction>(), af::val<const GlyphVisitor>());
         (void)af::val<const Font>().forEachGlyph(af::val<const std::string>(), af::val<float>(), af::val<float>(), af::val<const GlyphVisitor>());
-        (void)af::val<const Font>().getAlignH();
-        (void)af::val<const Font>().getAlignV();
         (void)af::val<const Font>().getAscent();
         (void)af::val<const Font>().getAtlas(af::val<size_t>());
         (void)af::val<const Font>().getAtlasCount();
@@ -1929,8 +1927,6 @@ struct Cover_Font : af::Scope<Font> {
         (void)af::val<Font>().loadAsync(af::val<const fs::path>(), af::val<int>(), af::val<int>());
         (void)af::val<Font>().onLoad;
         (void)af::val<Font>().resetLineHeight();
-        (void)af::val<Font>().setAlign(af::val<Direction>(), af::val<Direction>());
-        (void)af::val<Font>().setAlign(af::val<Direction>());
         (void)af::val<Font>().setDefaultOversampling(af::val<int>());
         (void)af::val<Font>().setGridFit(af::val<bool>());
         (void)af::val<Font>().setHangingPunctuation(af::val<bool>());
