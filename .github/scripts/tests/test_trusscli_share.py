@@ -83,8 +83,10 @@ elif args[:1] == ["api"]:
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
-    def cli(self, answers="y\ny\nn\n", *args, expected=0):
-        result = subprocess.run([str(CLI), "share", "-p", str(self.project), *args],
+    def cli(self, answers="y\ny\nn\n", *args, expected=0, destination=True):
+        # Every real run names its destination; destination=False exercises the refusal.
+        named = ["--github-pages"] if destination else []
+        result = subprocess.run([str(CLI), "share", *named, "-p", str(self.project), *args],
                                 cwd=self.base, env=self.env, input=answers,
                                 capture_output=True, text=True, timeout=40, encoding="utf-8")
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
@@ -316,8 +318,8 @@ elif args[:1] == ["api"]:
         import time
         pid = self.fake_viewer()
         master, terminal = pty.openpty()
-        process = subprocess.Popen([str(CLI), "share", "-p", str(self.project)], cwd=self.base,
-                                   env=self.env, stdin=terminal, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen([str(CLI), "share", "--github-pages", "-p", str(self.project)],
+                                   cwd=self.base, env=self.env, stdin=terminal, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         os.close(terminal)
         try:
             deadline = time.monotonic() + 10
@@ -449,7 +451,7 @@ os.execv(real, [real, *args])
         self.env.update(SHARE_REAL_GIT=shutil.which("git"), SHARE_PUSH_LOG=str(push_log),
                         SHARE_FOREIGN=foreign, SHARE_RACE_PUSH="2" if mode == "listing" else "1")
         output = self.cli("", "--unshare", expected=1) if mode == "unshare" else self.cli("y\ny\ny\n", expected=1)
-        self.assertIn("gh-pages changed on GitHub during share; run share again", output)
+        self.assertIn("gh-pages changed on GitHub during share; run `trusscli share --github-pages` again", output)
         self.assertEqual(self.refs().split()[0], foreign)
         pushes = [json.loads(line) for line in push_log.read_text(encoding="utf-8").splitlines()]
         self.assertEqual(len(pushes), 2 if mode == "listing" else 1)
@@ -527,7 +529,7 @@ os.execv(real, [real, *args])
     def test_long_whitespace_js(self):
         (self.web / "myApp.js").write_text("new WebAssembly.Memory({" + " " * 200000 + "shared:true})", encoding="utf-8")
         # Keep the pre-fix crash reproduction from producing a core file.
-        result = subprocess.run([str(CLI), "share", "-p", str(self.project)], env=self.env,
+        result = subprocess.run([str(CLI), "share", "--github-pages", "-p", str(self.project)], env=self.env,
                                 input="", capture_output=True, text=True, encoding="utf-8", timeout=15,
                                 preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -549,7 +551,7 @@ time.sleep(120)
         app.chmod(0o755)
         self.env.update(TRUSSC_INTERNAL_SHARE_NATIVE_BIN=str(app), SHARE_PID=str(pid))
         try:
-            result = subprocess.run([str(CLI), "share", "-p", str(self.project)], env=self.env,
+            result = subprocess.run([str(CLI), "share", "--github-pages", "-p", str(self.project)], env=self.env,
                                     input="skip\nn\n", capture_output=True, text=True, encoding="utf-8", timeout=35,
                                     preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -650,12 +652,51 @@ else:
         self.assertEqual([line for line in actual if not line.endswith("refs/heads/gh-pages")], expected)
         self.assertSingleCommit()
 
+    def assert_no_destination_refusal(self, output):
+        self.assertIn("needs a destination", output)
+        self.assertIn("--github-pages", output)
+        self.assertIn("Example:\n  trusscli share --github-pages", output)
+
+    def test_no_destination_does_nothing(self):
+        # Fakes that record any call: git, gh, cmake and the Web build directory all stay untouched.
+        calls = self.base / "calls.log"
+        for name in ("git", "cmake"):
+            fake = self.fakebin / name
+            fake.write_text('#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' % (name, calls), encoding="utf-8")
+            fake.chmod(0o755)
+        before = sorted(str(p.relative_to(self.project)) for p in self.project.rglob("*") if ".git" not in p.parts)
+        for args in ((), ("--unshare",)):
+            # Empty stdin: a prompt of any kind would read EOF and could not succeed.
+            output = self.cli("", *args, expected=1, destination=False)
+            self.assert_no_destination_refusal(output)
+            self.assertNotIn("Publish", output)
+        # Without -p the project is not even looked up.
+        result = subprocess.run([str(CLI), "share"], cwd=self.base, env=self.env, input="",
+                                capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assert_no_destination_refusal(result.stdout + result.stderr)
+        # Only trusscli's startup version check (read-only, aimed at the TrussC root, run for every
+        # command) may call git; nothing touches the project, its remote or cmake.
+        logged = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+        self.assertEqual({line for line in logged if "rev-parse HEAD:tools/trusscli" not in line}, set(), logged)
+        self.assertFalse(any(str(self.project) in line for line in logged), logged)
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.refs())
+        self.assertEqual(sorted(str(p.relative_to(self.project)) for p in self.project.rglob("*")
+                                if ".git" not in p.parts), before)
+
+    def test_destination_reaches_existing_flow(self):
+        self.assertIn("Pages:", self.cli("y\ny\ny\n"))
+        self.assertTrue(self.refs())
+        self.assertIn("Listing removed", self.cli("", "--unshare"))
+
     def test_help_and_completions(self):
         for shell in ("bash", "zsh"):
             result = subprocess.run([str(CLI), "completion", shell], env=self.env,
                                     capture_output=True, text=True, encoding="utf-8", check=True)
             self.assertIn("share", result.stdout)
             self.assertIn("--unshare", result.stdout)
+            self.assertIn("--github-pages", result.stdout)
             self.assertIn("pack", result.stdout)
             self.assertIn("dist", result.stdout)
         result = subprocess.run([str(CLI), "share", "--help"], env=self.env,
@@ -666,6 +707,7 @@ else:
         self.assertEqual({re.search(r"\s{2,}(\S.*)$", line.lstrip()).start(1) + len(line) - len(line.lstrip())
                           for line in lines}, {30})
         self.assertIn("Requires a screenshot", result.stdout)
+        self.assertIn("--github-pages", result.stdout)
 
     def test_missing_sdk_requires_separate_consent(self):
         del self.env["TRUSSC_INTERNAL_SHARE_WEB_DIR"]
@@ -693,7 +735,7 @@ else:
         self.test_missing_sdk_requires_separate_consent()
         pid, terminal = pty.fork()
         if pid == 0:
-            os.execve(str(CLI), [str(CLI), "share", "-p", str(self.project)], self.env)
+            os.execve(str(CLI), [str(CLI), "share", "--github-pages", "-p", str(self.project)], self.env)
         output = b""
         status = None
         sent = False

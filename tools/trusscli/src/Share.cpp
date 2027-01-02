@@ -177,7 +177,7 @@ int run(const fs::path& project, const string& name, const string& version,
         git({"update-ref", "HEAD", commit});
         const auto pushed = command({"git", "-C", stage.string(), "push",
             "--force-with-lease=refs/heads/gh-pages:" + inspected, transport, "HEAD:refs/heads/gh-pages"});
-        if (pushed.code != 0) throw runtime_error("gh-pages changed on GitHub during share; run share again (or check git credentials)");
+        if (pushed.code != 0) throw runtime_error("gh-pages changed on GitHub during share; run `trusscli share --github-pages` again (or check git credentials)");
         inspected = commit;
     };
     if (unshare) {
@@ -225,7 +225,7 @@ int run(const fs::path& project, const string& name, const string& version,
             } else captured = services.capture(candidate, error);
             if (!captured) {
                 cout << "Screenshot failed: " << error << "\n";
-                cout << "A screenshot is required; publication canceled. Add screenshot.png or screenshot.jpg and run share again.\n";
+                cout << "A screenshot is required; publication canceled. Add screenshot.png or screenshot.jpg and run `trusscli share --github-pages` again.\n";
                 return 1;
             }
         }

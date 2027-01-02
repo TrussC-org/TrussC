@@ -50,17 +50,17 @@ XVFB_PID=$!
 export DISPLAY=:92153
 ```
 
-No framework API grants camera/microphone permissions. If a permission dialog prevents capture, dismiss/approve it in the OS, or supply a reviewed `screenshot.png`/`screenshot.jpg` in the project root and rerun share. A failed capture exits with an error; `skip` cancels publication. A screenshot is required for every published site.
+No framework API grants camera/microphone permissions. If a permission dialog prevents capture, dismiss/approve it in the OS, or supply a reviewed `screenshot.png`/`screenshot.jpg` in the project root and rerun `share --github-pages`. A failed capture exits with an error; `skip` cancels publication. A screenshot is required for every published site.
 
 ```sh
-"$TC_SHARE" share
+"$TC_SHARE" share --github-pages
 ```
 
 First do a dry publishing rehearsal: if asked `Download now? [Y/n]`, decide only whether to install the displayed SDK/cache item. That prompt occurs before the build and grants no upload permission. Inspect the screenshot in the OS viewer; choose `retake` if needed, then `y`. Check the displayed staged file names, sizes, total, and any `Bundled into ...data` asset list. The site must include `screenshot.png` or `screenshot.jpg`, `.trussc-share`, `.nojekyll`, `index.html`, JS, WASM, and optional data, without native binaries/source/private files. Answer `n` at `Publish these files ... ? [y/N]`. Expect `Publish canceled; nothing pushed.` and no gh-pages branch. A newly captured screenshot stays in scratch until publication is confirmed; canceling leaves no screenshot in the project. A screenshot supplied by the user remains in place. With piped answers/CI, share prints the screenshot path without opening a viewer.
 
 ```sh
 git ls-remote --heads origin
-"$TC_SHARE" share
+"$TC_SHARE" share --github-pages
 ```
 
 For the actual run, approve the screenshot, answer `y` to publishing, then `y` to the separate `List this app on trussc.org/share? [y/N]` prompt. Expect `Pages: https://OWNER.github.io/REPO/` and the first-deploy notice before the listing question. The first deploy needs about a minute before the URL answers. Run `gh api repos/SLUG/pages -q .status` (replace `SLUG` with the owner/repo) to see `building` → `built`. Leaving the listing answer blank means No. Pthread/shared-memory outputs stop with a COOP/COEP error: GitHub Pages cannot supply those headers; no framework API enables those response headers on Pages. Use a non-threaded Web build for this trial.
@@ -84,7 +84,7 @@ Expect one commit with no `parent` line; the marker is `generator: trusscli shar
 Republish once with `y` for screenshot/publication and blank for listing. Verify one parentless commit again and no topic/JSON listing. Republish with listing Yes again before testing unshare.
 
 ```sh
-"$TC_SHARE" share --unshare
+"$TC_SHARE" share --github-pages --unshare
 git fetch origin gh-pages
 git rev-list --count origin/gh-pages
 git ls-tree -r --name-only origin/gh-pages

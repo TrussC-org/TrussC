@@ -1,6 +1,6 @@
 # feat: experiment with trusscli share on a branch
 
-This branch adds `trusscli share` and `trusscli share --unshare`. It builds the existing Web target, requires a reviewed native screenshot, confirms the upload, publishes one orphan commit to gh-pages, and offers a separate gallery listing. `.trussc-share` protects branches created by hand, and every push uses an explicit lease on the inspected commit (or an absent branch). Unshare removes the listing while keeping the app online.
+This branch adds `trusscli share --github-pages` and `trusscli share --github-pages --unshare`. It builds the existing Web target, requires a reviewed native screenshot, confirms the upload, publishes one orphan commit to gh-pages, and offers a separate gallery listing. `.trussc-share` protects branches created by hand, and every push uses an explicit lease on the inspected commit (or an absent branch). Unshare removes the listing while keeping the app online.
 
 This is a branch-only experiment. Do not open a PR to main. The owner has now exercised publish, listing, and unshare against real GitHub on Linux (`trussc-ask`, head `4593623d8`, `tettou771/trussc-share-test`). Earlier validation below was offline; this follow-up made no GitHub requests.
 
@@ -32,23 +32,23 @@ cd ~/share-trial
 gh auth status
 cd shareTest
 "$TC_SHARE" update --web
-"$TC_SHARE" share
+"$TC_SHARE" share --github-pages
 ```
 
 If an existing app ever gets pointed at the worktree by mistake, running your usual `trusscli update` in it restores TRUSSC_DIR.
 
-Run these publish commands only when the owner starts the online trial. The command lists all outgoing files and asks before pushing. Answer `n` at that prompt to try the build and screenshot preview without publishing. Native auto-capture temporarily builds with MCP development tools, launches with `TRUSSC_MCP=1`, calls the existing localhost HTTP MCP screenshot tool, and quits the app. Check the OS viewer, fade-ins, and retake. Skipping cancels publication; a failed capture returns an error. If a camera/microphone permission dialog prevents capture, supply a reviewed `screenshot.png` or `screenshot.jpg` and rerun share. No TrussC API grants those OS permissions. An accepted capture becomes `screenshot.png` in the project root only after publication is confirmed. Declining publication leaves the capture in scratch, which is removed; user-supplied screenshots remain in place. Piped answers print the screenshot path without opening a viewer.
+Run these publish commands only when the owner starts the online trial. The command lists all outgoing files and asks before pushing. Answer `n` at that prompt to try the build and screenshot preview without publishing. Native auto-capture temporarily builds with MCP development tools, launches with `TRUSSC_MCP=1`, calls the existing localhost HTTP MCP screenshot tool, and quits the app. Check the OS viewer, fade-ins, and retake. Skipping cancels publication; a failed capture returns an error. If a camera/microphone permission dialog prevents capture, supply a reviewed `screenshot.png` or `screenshot.jpg` and rerun `share --github-pages`. No TrussC API grants those OS permissions. An accepted capture becomes `screenshot.png` in the project root only after publication is confirmed. Declining publication leaves the capture in scratch, which is removed; user-supplied screenshots remain in place. Piped answers print the screenshot path without opening a viewer.
 
 Auto-capture builds its MCP development binary in a temporary build directory and removes it after sharing. It links to the project's `bin/data` for runtime assets. The project's normal native build directory, cache, and binary are preserved.
 
 The publish preview comes from the staged Git tree, including files ignored by global Git rules. It includes only the exact HTML (renamed to `index.html`), JS, WASM, and optional data products, plus the share marker and selected screenshot. A separate “Bundled into” list shows the `bin/data` inputs with sizes and symlink targets before confirmation.
 
-If Pages already serves another branch/path or uses a workflow, share stops before offering listing and prints a command to select `gh-pages:/`. It leaves that setting for the owner to change. If another writer changes gh-pages during share, the push stops; run `trusscli share` again to inspect and approve the current state.
+If Pages already serves another branch/path or uses a workflow, share stops before offering listing and prints a command to select `gh-pages:/`. It leaves that setting for the owner to change. If another writer changes gh-pages during share, the push stops; run `trusscli share --github-pages` again to inspect and approve the current state.
 
 Answer the separate listing prompt after publishing. To withdraw the listing later:
 
 ```sh
-trusscli share --unshare
+trusscli share --github-pages --unshare
 ```
 
 The first Pages deploy takes about a minute. Pthread/SharedArrayBuffer Web builds require headers that GitHub Pages cannot provide; share stops for these outputs. No service worker is added.
@@ -83,3 +83,8 @@ The screenshot viewer starts with all three standard handles on the null device 
 Offline regression fixtures cover recovery from 409, a genuine creation failure and its stderr, a conflicting source after POST failure, an empty successful POST response, canceled/repeated captures, preservation of supplied screenshots on cancel, and terminal/piped viewer behavior. The noisy sleeping viewer test checks null handles and output EOF while the viewer remains alive. `SHARE_REAL_TEST.md` now documents the roughly one-minute first deploy and `gh api repos/SLUG/pages -q .status` (`building` → `built`).
 
 Follow-up validation: all 45 share tests pass, including a second run inside the complete CLI sweep against the final rebuilt binary. All 44 CLI modules are verified: 518 tests, 4 skips (514 passed). The full runner initially passed 43/44 modules; the remaining module had a stale two-argument `launchDetached` test stub. Updating that stub to the new signature and rerunning the complete project-name module passed (5 tests, 1 skip). The original full-run failure is retained in the logs rather than relabeled as a clean single run. Encoding, generated-test-file, header-state, whitespace, and CLI guard checks pass. No GitHub access, downloads, or checkout Git metadata writes occurred; Git fixture writes were local and disposable. No new Xvfb/desktop or macOS/Windows runtime check was performed.
+
+
+## Explicit destination (#2153 follow-up 2)
+
+Owner decision 2027-01-02: publishing is hard to undo and more destinations are expected, so the command line names where it goes. `--github-pages` is the only destination. `trusscli share` or `trusscli share --unshare` without it prints the destinations with one example and exits 1; it builds nothing, runs no git/gh command and asks nothing. There is no default, alias, config key or environment variable for the destination, and the check lives in one place in `cmdShare`.

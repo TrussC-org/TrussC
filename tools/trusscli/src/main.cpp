@@ -3004,23 +3004,37 @@ static int cmdBuild(const vector<string>& args, bool rememberType = true, bool o
 static int cmdShare(const vector<string>& args) {
     string explicitPath;
     bool unshare = false;
+    bool githubPages = false;
     for (size_t i = 0; i < args.size(); ++i) {
         const string& arg = args[i];
         if (arg == "-h" || arg == "--help") {
-            cout << "Usage: trusscli share [options]\n\n"
+            cout << "Usage: trusscli share --github-pages [options]\n\n"
                  << "Experimental: publish a public GitHub project's Web build to Pages.\n"
+                 << "The destination must be named; without one nothing runs.\n"
                  << "Requires a screenshot; skipping it cancels publication.\n"
                  << "SDK downloads ask for consent before building. Publishing and gallery listing\n"
                  << "each ask separately after the preview.\n\n"
+                 << "Destinations:\n"
+                 << "      --github-pages          Publish to the repository's gh-pages branch\n\n"
                  << "Options:\n"
                  << "      --unshare               Remove the gallery listing; keep Pages\n"
                  << "  -p, --path <dir>            Project path (default: current project)\n"
                  << "  -h, --help                  Show this help\n";
             return 0;
         }
-        if (arg == "--unshare") unshare = true;
+        if (arg == "--github-pages") githubPages = true;
+        else if (arg == "--unshare") unshare = true;
         else if ((arg == "-p" || arg == "--path") && i + 1 < args.size()) explicitPath = args[++i];
         else { cerr << "Error: unknown or incomplete share option '" << arg << "'\n"; return 1; }
+    }
+    // The destination is explicit and checked only here: without one, nothing is built,
+    // contacted or changed.
+    if (!githubPages) {
+        cerr << "Error: share needs a destination. Available destinations:\n"
+             << "  --github-pages    publish the Web build to the repository's gh-pages branch\n\n"
+             << "Example:\n"
+             << "  trusscli share --github-pages\n";
+        return 1;
     }
     const string detected = explicitPath.empty() ? autoDetectProjectRoot("") : explicitPath;
     if (detected.empty()) { cerr << "Error: not inside a TrussC project\n"; return 1; }
@@ -3799,7 +3813,7 @@ _trusscli() {
             esac
             local -a opts
             case "$words[2]" in
-                share)  opts=('--unshare:Remove the gallery listing' '-p:Project path' '--path:Project path') ;;
+                share)  opts=('--github-pages:Publish to GitHub Pages' '--unshare:Remove the gallery listing' '-p:Project path' '--path:Project path') ;;
                 pack|dist)   opts=('--release:Release build' '--archive:Also write a zip / tar.gz' '--installer:Also build an installer (setup.exe, pacman package or .deb)' '--zip:Also write a zip / tar.gz' '--no-build:Package the existing build' '--dry-run:List the package contents only' '--init:Write a pack.json template' '-o:Output folder' '--output:Output folder' '--app-name:App name' '--app-version:App version' '--app-author:App author' '-j:Parallel jobs' '--jobs:Parallel jobs' '--verbose:Full build output' '-p:Project path' '--path:Project path') ;;
                 update) opts=('--verbose:Full configure output' '-p:Project path' '--path:Project path' '--web:Enable web' '--android:Enable android' '--ios:Enable ios' '--no-web:Disable web' '--no-android:Disable android' '--no-ios:Disable ios' '--graphics:Graphics backend' '--ide:IDE type' '--tc-root:TrussC root') ;;
                 build)  opts=('--check-web:Check Web API availability' '--web:Web build' '--android:Android build' '--ios:iOS build' '--debug:Debug build type' '--relwithdebinfo:RelWithDebInfo build type' '--release:Release build type' '--clean:Clean first' '--dry-run:Print cmake commands only' '--mcp:MCP development build' '--warnings:Enable -Wall -Wextra' '-j:Parallel jobs' '--jobs:Parallel jobs' '-p:Project path' '--path:Project path') ;;
@@ -3907,7 +3921,7 @@ _trusscli() {
                 build)  COMPREPLY=($(compgen -W "--check-web --web --android --ios --debug --relwithdebinfo --release --clean --dry-run --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 run)    COMPREPLY=($(compgen -W "--web --android --ios --session --debug --relwithdebinfo --release --mcp --warnings -j --jobs -p --path" -- "$cur")) ;;
                 clean)  COMPREPLY=($(compgen -W "--all -p --path" -- "$cur")) ;;
-                share)  COMPREPLY=($(compgen -W "--unshare -p --path" -- "$cur")) ;;
+                share)  COMPREPLY=($(compgen -W "--github-pages --unshare -p --path" -- "$cur")) ;;
                 pack|dist)   COMPREPLY=($(compgen -W "--release --archive --zip --installer --no-build --dry-run --init -o --output --app-name --app-version --app-author -j --jobs --verbose -p --path" -- "$cur")) ;;
             esac
             ;;
